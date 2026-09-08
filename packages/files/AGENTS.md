@@ -1,0 +1,27 @@
+# packages/files — Scoped Instructions
+
+Read the root `AGENTS.md` first. This file only adds what is specific to this boundary. Full rationale: [ADR-014](../../docs/adr/ADR-014-files-storage-foundation-v1.md) (Files / Storage Foundation v1 — the authoritative detail).
+
+## What's built (Files / Storage Foundation v1)
+
+A generic, tenant-safe file capability. Proteus knows files; a consuming product owns what they mean.
+
+- `@proteus/files` (safe barrel — pure types / constants / helpers / error classes, no `server-only`, no DB, no filesystem): `StoredFileView` / list types, the error classes, `UploadPolicy` + `clampUploadPolicy`, `sanitizeFilename` / `contentDispositionValue`, `detectMediaType` / `MEDIA_TYPE_SNIFF_BYTES`, `buildStorageKey` / `isSafeStorageKey`, the `StorageProvider` interface + storage error classes.
+- `@proteus/files/server` (`import "server-only"` on the barrel only; `src/server/*` avoid a transitive `server-only` import so `node:test` loads them directly): `createFilesService(deps?)` → `{ beginUpload, finishUpload, putGenerated, getFile, getReadableFile, listFiles, deleteFile, reconcile }`; `createLocalStorageProvider`; `getStorageProvider` (config-driven).
+
+## Rules
+
+- **Never write `StoredFile` rows anywhere but here.** All persistence goes through `@proteus/database/files` (allowlisted to this package only). No raw Prisma, no `@prisma/client` import.
+- **Binary content is NEVER stored in PostgreSQL.** The bytes live in a `StorageProvider`. `@proteus/files` streams — it never buffers a whole file; the SHA-256 and byte count are computed in ONE streaming pass, and only the first `MEDIA_TYPE_SNIFF_BYTES` are captured for sniffing.
+- **Storage keys are server-generated ONLY** (`buildStorageKey` → `tenants/<tenantId>/<yyyy>/<mm>/<fileId>`). Never derive a key from a filename / browser MIME / caller input, and never accept a key from an API/client request. `originalName` / `displayName` are sanitised METADATA ONLY — never a path, never a raw header.
+- **`TenantScope` on every operation.** Your `TenantContext` is a `TenantScope`; a maintenance script may pass `mintTenantScope({ tenantId })` to `reconcile`. `tenantId` is never a caller parameter; a forged scope is rejected by the repository (`ForgedTenantScopeError`).
+- **Upload policy is trusted, server-side, caller-supplied.** `UploadPolicy` (`allowedMediaTypes`, `maxBytes`, `allowZeroByte? = false`) comes from application code, never browser params. The **detected** media type (content sniffing) must satisfy `allowedMediaTypes`; the browser `Content-Type` and the filename extension are advisory only. `maxBytes` is clamped to the Proteus ceiling. Zero-byte files are rejected unless `allowZeroByte`.
+- **Size ceiling:** `PROTEUS_STORAGE_MAX_BYTES` (default 100 MiB, `@proteus/config`'s `getStorageEnv()`). Finite, positive, server-side. The streamed byte counter is authoritative; `Content-Length` is only for an early reject (the app's route does that).
+- **Lifecycle:** `PENDING` (placeholder metadata: `application/octet-stream` / 0 / `""`) → confirmed provider write → `markReady` with real `sizeBytes` / `checksumSha256` / `mediaType`. **PENDING rows are never served.** On any upload failure: best-effort provider delete + delete the PENDING row (`compensate`), then throw a typed error. A retry uses a NEW `fileId`/key.
+- **`reconcile(scope, { pendingOlderThanMs })`** is a plain callable maintenance function — NO background worker, NO cron, NO `@proteus/jobs` dependency. It only touches rows the DB knows about (stale `PENDING`; `READY` rows whose object is missing); it never enumerates provider objects.
+- **Append/read only surface.** No `update`/`delete` of a READY file's content fields. Hard delete: `provider.delete` then row delete; on provider-delete failure the row is kept and `FileDeleteFailedError` is thrown so the caller can retry; a dangling row surfaces as `FileObjectMissingError` and `reconcile` cleans it.
+- **Download is app-streamed and private.** `getReadableFile` returns a `{ stream, mediaType, sizeBytes, downloadName }`; the application pipes it after `requirePermission(<product permission>)`. No public / permanent / signed / presigned URLs in v1. `storageKey` never reaches a DTO or a client.
+- **NO `@proteus/access` and NO `@proteus/audit` import.** No `proteus.files.*` permission is defined — the consuming product's own domain permission gates a Files call. Durable audit is the product's domain event (`pilotapp.mission.evidence.added`), composed by the application; `@proteus/files` records nothing.
+- **Local provider security:** files under an absolute `PROTEUS_STORAGE_LOCAL_ROOT` **outside any web-served directory** (operator responsibility — `.env.example`); every path is `resolve(root, key)` and must stay inside `root`; write = temp file (`O_EXCL`, `0o640`) → `fsync` → `rename()`; symlinks are refused for read/head; delete is idempotent and never recursive; no raw filesystem path leaves this package.
+- **S3 / R2 / MinIO are NOT implemented.** The `StorageProvider` contract is S3-shaped so a future provider is additive; `PROTEUS_STORAGE_PROVIDER=s3` fails loudly in v1. No SDK dependency, no multipart, no signed URLs.
+- **Dependency direction (ADR-014 §37):** `files -> { config (runtime), database (runtime, via `@proteus/database/files`), tenancy (type-only), server-only }`. `database`, `config`, `tenancy`, `access`, `audit` never import `files`. Never import `apps/*`.

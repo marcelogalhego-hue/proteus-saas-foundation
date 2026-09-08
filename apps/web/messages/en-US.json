@@ -1,0 +1,246 @@
+{
+  "common": {
+    "or": "or"
+  },
+  "navigation": {
+    "primaryNav": "Primary",
+    "overview": "Overview",
+    "workspace": "Workspace",
+    "activity": "Activity",
+    "settings": "Settings",
+    "security": "Security",
+    "openNavigation": "Open navigation"
+  },
+  "shell": {
+    "userMenu": {
+      "account": "Account",
+      "signOut": "Sign out",
+      "signingOut": "Signing out…"
+    },
+    "emailVerificationBanner": {
+      "message": "Please verify your email address to secure your account."
+    }
+  },
+  "language": {
+    "label": "Language",
+    "en-US": "English",
+    "pt-BR": "Português (Brasil)"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Welcome back. Enter your credentials to continue.",
+      "passwordResetSuccess": "Your password has been reset. Sign in with your new password.",
+      "emailLabel": "Email",
+      "passwordLabel": "Password",
+      "forgotPassword": "Forgot password?",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "errorMissingFields": "Enter your email and password.",
+      "errorInvalidCredentials": "Incorrect email or password.",
+      "continueWithEmailCode": "Continue with email code",
+      "noAccount": "Don't have an account?",
+      "createOne": "Create one"
+    },
+    "signup": {
+      "title": "Create your account",
+      "subtitle": "Get started with Proteus in a few seconds.",
+      "nameLabel": "Name",
+      "emailLabel": "Email",
+      "passwordLabel": "Password",
+      "confirmPasswordLabel": "Confirm password",
+      "submit": "Create account",
+      "submitting": "Creating account…",
+      "errorEnterName": "Enter your name.",
+      "errorInvalidEmail": "Enter a valid email address.",
+      "errorPasswordLength": "Password must be at least {min} characters.",
+      "errorPasswordMismatch": "Passwords do not match.",
+      "errorGeneric": "Could not create your account. Try again.",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in"
+    },
+    "forgotPassword": {
+      "title": "Forgot your password?",
+      "subtitle": "Enter your email and we'll send you a link to reset it.",
+      "emailLabel": "Email",
+      "submit": "Send reset link",
+      "submitting": "Sending…",
+      "errorInvalidEmail": "Enter a valid email address.",
+      "backToSignIn": "Back to sign in",
+      "sentTitle": "Check your email",
+      "sentDescription": "If an account exists for <strong>{email}</strong>, we've sent a link to reset your password. The link expires in 1 hour."
+    },
+    "resetPassword": {
+      "title": "Set a new password",
+      "subtitle": "Choose a new password for your account.",
+      "newPasswordLabel": "New password",
+      "confirmPasswordLabel": "Confirm new password",
+      "submit": "Reset password",
+      "submitting": "Resetting…",
+      "errorPasswordLength": "Password must be at least {min} characters.",
+      "errorPasswordMismatch": "Passwords do not match.",
+      "errorInvalidToken": "This link is no longer valid. Request a new one and try again.",
+      "invalidTitle": "Link expired or invalid",
+      "invalidDescription": "This password reset link is no longer valid — it may have already been used or expired. Request a new one to continue.",
+      "requestNewLink": "Request a new link"
+    },
+    "emailVerification": {
+      "invalidTitle": "Link invalid or expired",
+      "invalidDescription": "This verification link is no longer valid. Request a new one below.",
+      "goToSignIn": "Go to sign in",
+      "nothingTitle": "Nothing to confirm here",
+      "nothingDescription": "If you clicked a verification link from your email, please use that link directly, or request a new one.",
+      "verifiedTitle": "Email verified",
+      "verifiedDescription": "Your email address has been confirmed.",
+      "goToDashboard": "Go to dashboard"
+    },
+    "resendVerification": {
+      "button": "Resend verification email",
+      "sending": "Sending…",
+      "sent": "Verification email sent — check your inbox."
+    },
+    "emailOtp": {
+      "step1Title": "Continue with email code",
+      "step1Subtitle": "We'll send a one-time code to your email. No password needed.",
+      "emailLabel": "Email",
+      "sendCode": "Send code",
+      "sending": "Sending…",
+      "errorInvalidEmail": "Enter a valid email address.",
+      "backToSignIn": "Back to sign in",
+      "step2Title": "Enter your code",
+      "step2Description": "If an account exists for <strong>{email}</strong>, a 6-digit code was sent. It expires in 5 minutes.",
+      "codeLabel": "Code",
+      "submit": "Sign in",
+      "submitting": "Verifying…",
+      "useDifferentEmail": "Use a different email",
+      "resend": "Resend code",
+      "resendIn": "Resend in {seconds}s",
+      "errorShort": "Enter the 6-digit code from your email.",
+      "errorExpired": "This code has expired. Request a new one.",
+      "errorTooMany": "Too many incorrect attempts. Request a new code.",
+      "errorInvalid": "Incorrect code."
+    },
+    "twoFactorChallenge": {
+      "title": "Two-factor verification",
+      "subtitleTotp": "Enter the 6-digit code from your authenticator app.",
+      "subtitleBackup": "Enter one of your backup codes.",
+      "codeLabel": "Code",
+      "backupCodeLabel": "Backup code",
+      "submit": "Verify",
+      "submitting": "Verifying…",
+      "useBackupCode": "Use a backup code instead",
+      "useAuthenticatorApp": "Use your authenticator app instead",
+      "errorEmpty": "Enter a code.",
+      "errorInvalidBackup": "Invalid or already-used backup code.",
+      "errorInvalid": "Invalid code."
+    },
+    "oauth": {
+      "continueWithGoogle": "Continue with Google",
+      "continueWithMicrosoft": "Continue with Microsoft",
+      "redirecting": "Redirecting…",
+      "errorGeneric": "Could not start sign-in. Try again."
+    }
+  },
+  "account": {
+    "security": {
+      "title": "Security",
+      "subtitle": "Manage two-factor authentication for your account.",
+      "twoFactor": {
+        "onTitle": "Two-factor authentication is on",
+        "offTitle": "Two-factor authentication is off",
+        "onDescription": "You'll be asked for a code from your authenticator app when you sign in.",
+        "offDescription": "Add an authenticator app as a second step when you sign in.",
+        "enableButton": "Enable two-factor authentication",
+        "regenerateButton": "Regenerate backup codes",
+        "disableButton": "Disable two-factor authentication",
+        "enablePasswordCta": "Enter your password to start setting up two-factor authentication.",
+        "disablePasswordCta": "Enter your password to confirm you want to disable two-factor authentication.",
+        "regeneratePasswordCta": "Enter your password to generate new backup codes. Old codes will stop working.",
+        "passwordLabel": "Password",
+        "continue": "Continue",
+        "generateNewCodes": "Generate new codes",
+        "pleaseWait": "Please wait…",
+        "cancel": "Cancel",
+        "scanTitle": "Scan this QR code",
+        "scanDescription": "Use an authenticator app (e.g. Google Authenticator, 1Password, Authy) to scan it, or enter the setup key manually.",
+        "setupKeyLabel": "Setup key (manual entry)",
+        "backupCodesLabel": "Backup codes",
+        "backupCodesDescription": "Store these somewhere safe. Each code can be used once if you lose access to your authenticator app.",
+        "savedAck": "I've saved these backup codes somewhere safe.",
+        "codeFromAppLabel": "Code from your authenticator app",
+        "confirmAndEnable": "Confirm and enable",
+        "confirming": "Confirming…",
+        "newCodesTitle": "New backup codes",
+        "newCodesDescription": "Your old backup codes no longer work. Store these somewhere safe.",
+        "done": "Done",
+        "errorEnterPassword": "Enter your password.",
+        "errorIncorrectPassword": "Incorrect password.",
+        "errorEnterCode": "Enter the 6-digit code from your authenticator app.",
+        "errorInvalidCode": "Invalid code. Check your authenticator app and try again."
+      }
+    }
+  },
+  "overview": {
+    "heading": "Overview",
+    "subheading": "A neutral evaluation surface for the Proteus Design System — no product data lives here.",
+    "new": "New",
+    "stats": {
+      "activeSessions": "Active Sessions",
+      "requests24h": "Requests (24h)",
+      "uptime": "Uptime",
+      "uptimeHint": "Rolling 30-day window.",
+      "aboutAria": "About {label}"
+    },
+    "activity": {
+      "title": "Recent activity",
+      "columnEvent": "Event",
+      "columnActor": "Actor",
+      "columnStatus": "Status",
+      "columnTime": "Time",
+      "events": {
+        "workspaceCreated": "Workspace created",
+        "memberInvited": "Member invited",
+        "settingsUpdated": "Settings updated",
+        "backgroundSync": "Background sync"
+      },
+      "actors": {
+        "system": "System",
+        "proteusUser": "Proteus User"
+      },
+      "status": {
+        "completed": "Completed",
+        "pending": "Pending",
+        "delayed": "Delayed"
+      },
+      "time": {
+        "twoMinutesAgo": "2 min ago",
+        "oneHourAgo": "1 hour ago",
+        "yesterday": "Yesterday",
+        "twoDaysAgo": "2 days ago"
+      }
+    },
+    "integrations": {
+      "emptyTitle": "No integrations configured yet",
+      "emptyBody": "Connect an integration to see its activity here.",
+      "connect": "Connect an integration"
+    },
+    "renameWorkspace": {
+      "title": "Rename workspace",
+      "nameLabel": "Workspace name",
+      "defaultName": "Untitled workspace",
+      "save": "Save"
+    }
+  },
+  "appearance": {
+    "triggerAria": "Appearance settings",
+    "title": "Appearance",
+    "description": "Evaluation tool for the Proteus Design System — not a final UX decision.",
+    "themeLabel": "Theme",
+    "colorModeLabel": "Color mode",
+    "colorMode": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    }
+  }
+}

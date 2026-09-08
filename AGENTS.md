@@ -1,0 +1,249 @@
+# Proteus SaaS Foundation — Agent Instructions
+
+## Project
+
+Proteus SaaS Foundation is an AI-native, self-hostable foundation for building modern SaaS applications.
+
+Read `ARCHITECTURE.md` for the consolidated architecture. Read `docs/adr/` for the authoritative decisions behind it.
+
+## Fundamental Rule
+
+> Proteus must never know Acme CRM. Acme CRM may depend on Proteus.
+
+Proteus is a reusable foundation. Never introduce product-specific business logic, terminology, models, routes, UI, or assumptions into the foundation.
+
+## ADRs Are Authoritative
+
+`docs/adr/` holds ACCEPTED Architecture Decision Records. They outrank `ARCHITECTURE.md`, this file, README.md, code comments, and any example or starter referenced during research.
+
+- Before changing an architectural decision (topology, tenancy, auth boundary, authorization model, data access, IDs/migrations, or governance), read the relevant ADR(s) first.
+- Never silently diverge from an ACCEPTED ADR to make code simpler or a test pass. If a decision genuinely needs to change, propose a new/updated ADR — do not just code around the existing one.
+- If `ARCHITECTURE.md` or this file ever disagrees with an ACCEPTED ADR, the ADR wins; fix the document.
+
+## Core Principles
+
+- Self-hostable by design.
+- Own the data.
+- Own the runtime.
+- Abstract external providers.
+- Prefer explicit architecture over hidden conventions.
+- Prefer maintainability and predictability over unnecessary complexity.
+- Keep modules independently understandable.
+- Preserve strict tenant isolation.
+- Security boundaries must never depend only on UI behavior.
+- International-first: Proteus is not built English-only and localized later — see "Repository Language & Internationalization" below.
+
+## Repository Language & Internationalization
+
+Two distinct rules — do not conflate them:
+
+- **Repository language:** all repository-authored and product-development content (README/AGENTS.md/CLAUDE.md files, architecture docs, ADRs, design docs, code comments meant as documentation, examples, sample data, developer-facing error/documentation text, transactional email *source* copy before localization, UI source keys/naming) is written in natural, professional American English (en-US) — organization/behavior/color/center, not organisation/behaviour/colour/centre. Code identifiers, APIs, protocol names, and established technical/library terminology keep their native conventions regardless. Portuguese (or any other language) never appears in repository documentation or source code except as actual localization content.
+- **Product UI localization:** `apps/web`'s user-facing product surfaces are internationalized via `next-intl`, with en-US as the canonical/default locale and pt-BR as the initial secondary locale. New product-facing copy is introduced through translation keys, not hardcoded strings. Full architecture, key conventions, locale resolution order, and how to add a locale: `docs/I18N.md`.
+
+## Stack
+
+- TypeScript
+- Next.js / App Router
+- React
+- Tailwind CSS
+- shadcn/ui
+- Node.js
+- pnpm
+- Turborepo
+- PostgreSQL
+- Prisma
+- Better Auth
+- Redis
+- BullMQ
+- FastAPI/Python for specialized AI workloads
+- Docker / Docker Compose
+
+Do not replace core technologies without an explicit architectural decision (new/updated ADR).
+
+## Package Boundaries (ADR-001)
+
+- Reusable capabilities belong in `packages/`. Applications under `apps/` consume those capabilities.
+- Packages never depend on apps. Avoid circular dependencies between packages.
+- Do not import product-specific code into reusable Proteus packages.
+- Do not create a package or app before it owns a real, demonstrable capability — no empty scaffolding "for later." See `ARCHITECTURE.md` Section 4/5 for what exists in v0.0.1 and what is deliberately deferred.
+- No deep imports into another package's internals; use stable workspace package names.
+
+## Tenancy and Fail-Closed Enforcement (ADR-002, ADR-003, ADR-011)
+
+- `Organization` (Better Auth) and `Tenant` (Proteus) are distinct entities. Never rename `organizationId` to `tenantId`, copy one into the other, or treat them as permanently equivalent — even where their values happen to coincide.
+- `Tenant` is mandatory infrastructure; `TenantMembership` is a valid, canonical `User`↔`Tenant` association on its own. `Organization` is a **separate, optional, PLANNED** capability — do not add an `Organization` model, an `organizationId` column, or an `Organization`↔`Tenant` binding as part of tenancy work; that is a future dedicated ADR (ADR-011).
+- `TenantMembership` is association only — it carries no role, permission, entitlement, or access decision (that is ADR-005).
+- Tenancy must be accessed through the Proteus tenancy abstraction (`TenantContext`), never assumed from a raw ID.
+- `TenantContext` is only constructed by the `@proteus/tenancy` resolver — never by client/browser input, feature code, or a cast.
+- Tenant resolution is fail-closed and ordered: authenticated actor → candidate tenant selection (explicit selector or the `proteus_active_tenant` candidate cookie; exactly one active membership auto-resolves, zero or many without a selector deny) → tenant exists → tenant is `ACTIVE` → actor has an `ACTIVE` `TenantMembership` → mint. Any missing, ambiguous, or errored step results in **deny** with a stable reason code — no partial context, no best-effort fallback.
+- Never trust a tenant identifier supplied by the client without full server-side revalidation.
+- Every tenant-owned repository/operation must go through a `TenantContext`-scoped factory; never accept a caller-supplied override of that scope. Proteus itself ships no tenant-owned domain model — those come from consuming products, each with its own mandatory negative cross-tenant tests.
+- PostgreSQL RLS is PLANNED, not active — do not enable RLS, add policies, or a bypass role before the dedicated future ADR exists (ADR-011).
+
+## Prisma / Data Access (ADR-006)
+
+- Apps and feature packages never import `PrismaClient` or the generated Prisma client directly. Use the repositories/factories exposed by `packages/database`.
+- Do not "fix" a typing error by exporting the raw Prisma client or by adding an optional `tenantId` parameter to bypass scoping.
+- Do not create a generic repository (`GenericRepository<T>`) or a repository per table. A repository exists only when it encapsulates real ownership, constraints, transactions, or access policy.
+- Raw SQL is isolated in named, parameterized modules inside `packages/database` only — never inline in app/feature code — and must have a tenant-scope leakage test.
+
+## SystemDataAccess (ADR-003, ADR-006)
+
+- Cross-tenant or administrative data access goes exclusively through `SystemDataAccess`, never through a regular tenant-scoped repository with a widened scope.
+- Every `SystemDataAccess` call requires a `SystemOperationContext` (actor/service identity, reason, correlation ID) and must be audited.
+- `SystemDataAccess` is never a shortcut to work around a typing error, and never used to speed up an ordinary feature that should go through the tenant-scoped path.
+
+## Migrations (ADR-007)
+
+- Use Prisma migrations for all schema changes. Never modify production data or schema manually when a migration is appropriate.
+- A migration that has been merged/shared/applied is **append-only** — never edit or rewrite it, including to make a test pass. Ship a corrective migration instead.
+- Destructive or potentially blocking changes follow expand → migrate/backfill → contract; do not ship a change that depends on retroactively editing an already-applied migration.
+- Do not delete migrations or persistent volumes merely to resolve a development problem.
+
+## IDs (ADR-007)
+
+- New Proteus-owned entities use UUIDv7, generated through the single centralized generator — never `autoincrement()`, ad hoc `cuid()`, or UUIDv4 for new Proteus-owned models.
+- Tables controlled by Better Auth keep their own adapter-supported ID format; never coerce them into Tenant IDs.
+- No ID — public or internal, Proteus-owned or Better-Auth-owned — is ever treated as authorizing by itself.
+
+## Authorization (ADR-004, ADR-005, ADR-012)
+
+- Better Auth authenticates. Tenancy resolves the `TenantContext`. Proteus Access (`packages/access`) authorizes. Do not couple application authorization to Better Auth internals; do not use `session.user.role` (or similar session data) to authorize; a valid `TenantMembership` is **not** an authorization decision (ADR-011).
+- Authorize by calling `@proteus/access/server`'s `authorize(...)` / `requirePermission(...)` — server-side, with an already-resolved `AuthenticatedActor` + `TenantContext`. Never add `if (role === ...)` in a route/action to bypass it.
+- Default is **deny**; the only ALLOW paths are the built-in OWNER role (`grantsAllInTenant`) and a matched role permission. Environment never changes an ALLOW outcome. Absence of information never produces an allow.
+- Access v1 is **tenant-scoped RBAC only**: a canonical dotted permission string, tenant-owned `Role` (one built-in `owner`) + `RolePermission` + `RoleAssignment` (multiple roles per user → union), a GLOBAL `PermissionDefinition` catalog synced from a code registry by an explicit deploy step (`syncPermissionRegistry`, **not** on app boot). No Organizations, no ABAC/policy engine, no policy DSL, no direct user→permission grants, no client permission summary, no durable audit DB — each is a separate future decision.
+- Permission, Policy, and Entitlement stay distinct and never merged: an entitlement never grants a permission that doesn't otherwise exist; billing/plan concepts never enter `Permission`. (Policy/Entitlement are not built in v1.)
+- Access persistence is reached only via `@proteus/database/access` (allowlisted to `@proteus/access`) — feature/app code must not create a `RoleAssignment` / `RolePermission` directly. `SystemDataAccess` is the sanctioned bootstrap/sync path.
+- Hiding something in the UI is never a substitute for a server-side authorization check. Reason codes returned to the client carry no sensitive detail.
+
+## Auditability (ADR-013)
+
+- **Durable audit is different from operational logging.** `packages/database/src/audit.ts` (`emitAuditEvent`) is the operational structured **stdout** sink — keep it. `@proteus/audit` is the **durable, append-only PostgreSQL** accountability record: who did what, to which resource, in which tenant, when, with what outcome.
+- Record audit only through `@proteus/audit/server` — `recordAuditEvent(input, ctx)` (requires an explicit `durability: "required" | "best_effort"`), `withAuditTransaction(tenantContext, cb)` (business mutation + audit in ONE transaction — use this when a missing audit line is unacceptable), `recordAuditEventTx(tx, …)`, `recordSystemAuditEvent(input, systemContext)`. Never write `AuditEvent` / `SystemAuditEvent` rows directly; never import `@proteus/database/audit` outside `packages/audit`.
+- The audit actor is taken from `TenantContext` / `SystemOperationContext` — the event input has **no** actor / tenant field. Do not pass an actor id.
+- `AuditEvent` is tenant-owned (RLS-ready); `SystemAuditEvent` is GLOBAL (tenant-less control-plane history). No synthetic "system tenant".
+- **Metadata is sanitised and the sanitizer throws** (never redacts): ≤ 4 KB, ≤ 2 nested object levels, ≤ 1 KB strings, no arrays / Dates / blobs / whole-entity dumps, and no password / token / secret / credential / cookie / session / API-key / OAuth / TOTP key. Pass identifiers and scalar deltas; the only nesting allowed is `changes: { field: { from, to } }`.
+- Audit is **append-only by API contract, NOT tamper-proof / not DB-immutable in v1** — never claim otherwise. `actorId` / `resourceId` are not FKs; history survives deletion.
+- Reading audit is default-deny and **caller-enforced**: `requirePermission("proteus.audit.read")` then `queryAuditEvents(...)`. `@proteus/audit` never imports `@proteus/access`. `proteus.audit.export` does not exist in v1.
+- Do not add an event bus / outbox / queue, a persisted event catalog, before/after snapshots, IP/User-Agent columns, a `requestId` column, DB-level immutability, or `proteus.audit.export` as part of Audit — each is a separate future decision. A Domain Events / Outbox foundation is separate and not built.
+
+## File Storage (ADR-014)
+
+- **Binary file content is NEVER stored in PostgreSQL.** `StoredFile` is tenant-owned metadata + a **server-generated** storage key; the bytes live behind a pluggable `StorageProvider`.
+- Store / fetch / delete files only through `@proteus/files/server`'s `createFilesService()` — `beginUpload` → `finishUpload` (two-step, streamed), `putGenerated` (server-generated files), `getFile` / `getReadableFile` / `listFiles`, `deleteFile`, `reconcile`. Never write `StoredFile` rows directly; never import `@proteus/database/files` outside `packages/files`.
+- **Storage keys are server-generated ONLY** (`tenants/<tenantId>/<yyyy>/<mm>/<fileId>`). Never derive a key from a filename / browser MIME / caller input; never accept a key from a request; never expose one in a DTO or to a client. `originalName` / `displayName` are sanitised METADATA ONLY — never a path, never a raw header.
+- Pass a `TenantScope` (your `TenantContext`) to every operation; `tenantId` is never a caller parameter; a forged scope is rejected. Uploads are **streamed** (never fully buffered); SHA-256 + byte count are one pass; only the head is sniffed. `checksumSha256` is a **content hash only** — never claim legal-evidence / tamper-proof / chain-of-custody.
+- The **`UploadPolicy`** (`allowedMediaTypes`, `maxBytes`, `allowZeroByte? = false`) is trusted, server-side, from application code — never browser params. The **detected** media type must satisfy the allowlist; browser `Content-Type` and the extension are advisory. Proteus hard ceiling is `PROTEUS_STORAGE_MAX_BYTES` (default 100 MiB, configurable up). Zero-byte files are rejected unless the policy allows them.
+- **Download is app-streamed and private** — no public / permanent / signed / presigned URLs. The application composes `requirePermission(<product permission>)` before a Files call. `@proteus/files` imports **neither `@proteus/access` nor `@proteus/audit`**; there is **no `proteus.files.*` permission**; durable audit is the consuming product's own domain event.
+- **Local provider:** `PROTEUS_STORAGE_LOCAL_ROOT` must be an absolute path OUTSIDE any web-served directory (no `public_html` / `apps/web/public` / static path) — **no deployment-specific path is hardcoded in source**. Every path is `resolve(root, key)` and must stay inside root; temp-then-`fsync`-then-`rename()` atomic write; symlinks refused for read/head; delete idempotent + non-recursive.
+- Do not add an S3 / R2 / MinIO provider, signed / presigned URLs, resumable / chunked upload, a checksum index / deduplication, thumbnails / image processing, `proteus.files.*` permissions, a `files → audit` dependency, a background reconciliation worker, or reference upload/download routes in `apps/web` as part of Files v1 — each is a separate future decision. **Tenant deletion is not object-safe** (the FK cascade deletes metadata, not physical objects) — a future Tenant Lifecycle ADR must orchestrate object cleanup.
+
+## External Providers
+
+- Core functionality must not require a hosted third-party SaaS.
+- Providers such as payment gateways, email services, object storage, and AI APIs must remain replaceable where practical, accessed through provider abstractions.
+- Baseline self-hostable options must be preserved.
+
+## Security
+
+Never:
+
+- commit secrets
+- commit `.env` files containing secrets
+- hard-code credentials or API keys
+- expose server secrets to client components
+- bypass authorization for convenience
+- trust a tenant identifier supplied by the client without server-side validation
+- weaken authentication or tenant isolation merely to make a test pass
+
+## Testing
+
+New behavior should have appropriate automated coverage:
+
+- unit tests for isolated logic
+- integration tests for package/database boundaries
+- E2E tests for critical user flows
+
+Critical authentication, authorization, tenancy, and billing behavior requires tests. Specifically:
+
+- every new tenant-owned repository/operation requires a **negative cross-tenant isolation test** (create two tenants, attempt a cross-tenant read/update/delete, and assert it fails);
+- every new protected Proteus Access action requires at least one enforcement test (unauthenticated actor, invalid membership, and a resource belonging to another tenant).
+
+## AI Development
+
+Coding agents are first-class contributors to this repository.
+
+Before changing code:
+
+1. Inspect the relevant existing implementation.
+2. Check whether an ADR governs the area you're touching; read it before proceeding.
+3. Understand package boundaries and dependencies.
+4. Prefer the smallest coherent change.
+5. Preserve existing public contracts unless the task explicitly changes them.
+6. Update tests and documentation when behavior changes.
+
+Do not invent APIs, database fields, environment variables, or architectural conventions without checking the repository (and its ADRs) first.
+
+## Scoped Instructions in High-Risk Directories (ADR-008)
+
+When a high-risk package is created — `packages/database`, `packages/auth`, `packages/tenancy`, `packages/access`, and similarly sensitive future packages — it must receive its own scoped `AGENTS.md` **at the time it is created**, explaining its specific invariants, boundaries, and escape hatches. Do not defer this to "later," and do not create such a package without one.
+
+`CLAUDE.md`, if it exists, is only a short bridge pointing to this file and to `docs/adr/` — it must never contain a second, divergent set of normative rules.
+
+## Commands and Environment
+
+- Use `pnpm` as the package manager. Do not introduce npm, Yarn, or Bun lockfiles.
+- Prefer repository-defined scripts over ad-hoc commands.
+
+## Resource-Constrained Environment (Shared VPS)
+
+Active development may happen directly on a resource-limited VPS (~4 GB RAM, ~2 GB swap) shared with other running services. Earlier sessions caused VPS lockups through memory pressure during remote development. **Stability and low resource consumption take priority over exhaustive local validation.**
+
+Without explicit authorization from the human operator, for the specific command:
+
+- Never run a full build — `pnpm build`, `npm run build`, `next build`, `turbo build`, or any repo-wide or app-wide build.
+- Never run repo-wide `lint`, `typecheck`, or test runs, nor Turborepo/pnpm fan-out over many packages (`turbo run ...` across the workspace, `pnpm -r ...`, broad `pnpm --filter ...` sweeps).
+- Never run more than one heavy CPU/memory process at a time, and never such processes in parallel.
+- Never leave Node, Next, `tsc`, test runners, watchers, or dev servers running in the background after a task; verify nothing was left running when the task ends.
+- Never run global cache-clean/prune or other bulk/destructive commands.
+- Never restart VPS infrastructure — OpenLiteSpeed, CyberPanel, Docker, PostgreSQL, or other services (see also "Destructive / Forbidden Operations").
+
+To validate a change, always prefer the **smallest possible check scoped to the files or package actually modified** — e.g. `tsc --noEmit` on the one touched package, `node --test test/<one-file>.mjs`, `eslint <changed-paths>`.
+
+Before running any command that could be heavy on CPU or memory, stop, state the exact command, and wait for authorization. When a change is finished, report which light validations were run; if a full build/typecheck/test seems warranted, recommend the exact command — do not run it.
+
+## Destructive / Forbidden Operations
+
+Never perform, without explicit authorization from the human operator:
+
+- destructive database, filesystem, Docker, or infrastructure operations
+- running a migration against a shared/production database
+- deleting migrations or persistent volumes to resolve a development problem
+- installing, removing, or upgrading dependencies beyond what the current task requires
+- starting containers, scaffolding apps/packages, or running project setup commands "to see if it works"
+
+## Git Rules
+
+- Do not run `git commit`, `git push`, create branches, rewrite history, or modify remotes unless explicitly instructed by the human operator.
+- Do not discard unrelated working-tree changes.
+
+## Documentation
+
+- Architectural decisions that materially change Proteus require an ADR, not just a note in `ARCHITECTURE.md` or this file.
+- Keep documentation synchronized with implementation; when a contract changes, update the relevant ADR/architecture doc in the same change set.
+- When a commercially relevant Proteus capability is completed, removed, or materially changed, update `docs/PRODUCT_CAPABILITIES.md` in the same change set. Planned capabilities must never be described there (or anywhere else) as already implemented.
+
+## Decision Priority
+
+When requirements conflict, prioritize:
+
+1. Security and tenant isolation
+2. Data integrity
+3. Architectural invariants
+4. Self-hostability
+5. Backward compatibility
+6. Maintainability
+7. Developer experience
+8. Performance optimization
+
+Do not optimize prematurely at the expense of architecture or correctness.

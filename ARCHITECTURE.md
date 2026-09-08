@@ -1,0 +1,421 @@
+# Proteus SaaS Foundation — Architecture
+
+## 0. Authoritative Decisions
+
+This document is a consolidated view of the architecture. Where it conflicts with an ACCEPTED Architecture Decision Record (ADR), **the ADR is authoritative** and this document must be corrected to match it — not the other way around. Do not silently override an ACCEPTED ADR by editing this file; propose an ADR change instead.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-001](docs/adr/ADR-001-monorepo-topology.md) | Monorepo Topology | ACCEPTED |
+| [ADR-002](docs/adr/ADR-002-tenant-model.md) | Tenant Model | ACCEPTED |
+| [ADR-003](docs/adr/ADR-003-tenant-enforcement.md) | Tenant Enforcement | ACCEPTED |
+| [ADR-004](docs/adr/ADR-004-better-auth-boundary.md) | Better Auth Boundary | ACCEPTED |
+| [ADR-005](docs/adr/ADR-005-proteus-access-v1.md) | Proteus Access V1 | ACCEPTED |
+| [ADR-006](docs/adr/ADR-006-prisma-data-access.md) | Prisma Data-Access Strategy | ACCEPTED |
+| [ADR-007](docs/adr/ADR-007-migration-id-strategy.md) | Migration and ID Strategy | ACCEPTED |
+| [ADR-008](docs/adr/ADR-008-agent-native-governance.md) | Agent-Native Governance | ACCEPTED |
+| [ADR-009](docs/adr/ADR-009-reverse-proxy-origin-compat.md) | Reverse-Proxy Origin Compatibility | ACCEPTED |
+| [ADR-011](docs/adr/ADR-011-tenancy-foundation-v1.md) | Tenancy Foundation v1 (refines ADR-002 / ADR-003) | ACCEPTED |
+| [ADR-012](docs/adr/ADR-012-access-rbac-foundation-v1.md) | Access / RBAC Foundation v1 (refines ADR-005) | ACCEPTED |
+| [ADR-013](docs/adr/ADR-013-audit-event-log-foundation-v1.md) | Audit / Event Log Foundation v1 | ACCEPTED |
+| [ADR-014](docs/adr/ADR-014-files-storage-foundation-v1.md) | Files / Storage Foundation v1 | ACCEPTED |
+
+---
+
+## 1. Purpose
+
+Proteus SaaS Foundation is an AI-native, self-hostable foundation for building modern SaaS applications.
+
+Its goal is to provide a reusable, production-oriented base for multiple products while keeping product-specific business logic outside the foundation.
+
+**Core rule:**
+
+> Proteus must never know Acme CRM. Acme CRM may depend on Proteus.
+
+---
+
+## 2. Product Principles
+
+### Self-hostable by design
+
+Proteus must not require mandatory third-party SaaS services for core functionality.
+
+> Own the data. Own the runtime. Abstract the providers.
+
+External services may be supported through adapters, but the system must remain operational with self-hosted infrastructure.
+
+### AI-native
+
+Proteus must be designed so that coding agents such as Codex and Claude Code can understand, extend, test, and maintain the system safely.
+
+Architecture, conventions, boundaries, security rules, and invariants must be explicitly documented — see Section 14 (Agent-Native Governance).
+
+### Reusable
+
+Business rules specific to a consuming SaaS product must not leak into Proteus.
+
+Proteus provides capabilities. Products provide domain logic.
+
+---
+
+## 3. Core Stack
+
+- TypeScript
+- Next.js with App Router
+- React
+- Tailwind CSS
+- shadcn/ui
+- Node.js
+- pnpm
+- Turborepo
+- PostgreSQL
+- Prisma
+- Better Auth
+- Redis
+- BullMQ
+- FastAPI / Python for specialized AI services
+- Docker
+- Docker Compose
+
+---
+
+## 4. v0.0.1 Topology (ADR-001)
+
+Only the following workspaces exist in the first milestone:
+
+    proteus-saas-foundation/
+    ├── apps/
+    │   └── web/
+    ├── packages/
+    │   ├── auth/
+    │   ├── tenancy/
+    │   ├── access/
+    │   ├── database/
+    │   ├── ui/
+    │   └── config/
+    ├── tooling/
+    │   ├── eslint/
+    │   ├── typescript/
+    │   └── testing/
+    ├── docs/
+    │   └── adr/
+    └── docker/
+
+Rules:
+
+- Apps may depend on packages. Packages never depend on apps.
+- Package dependencies are explicit, directional, and verified by lint/CI. Deep imports into another package's internals are forbidden; use stable workspace package names.
+- No package or app is created empty to anticipate a future milestone — a workspace is created only once it owns a real, demonstrable capability.
+
+---
+
+## 5. Deferred Capabilities (Not Part of v0.0.1)
+
+The following are part of the long-term vision for Proteus but are **deliberately not scaffolded yet**. Each becomes a `packages/*` or `apps/*` workspace only when a concrete capability justifies it — never in advance:
+
+- `packages/billing`, `packages/entitlements`, `packages/credits` — billing domain model (Section 11)
+- ~~`packages/storage` — object storage abstraction~~ — **superseded** by the now-real `packages/files` capability (ADR-014, Section 9b): Proteus exposes a generic *file* capability; physical storage is an implementation detail behind `StorageProvider`.
+- `packages/jobs` — Redis/BullMQ-based background jobs
+- `packages/notifications`
+- `packages/webhooks`
+- `packages/api`
+- `apps/worker` — background job runner
+- `apps/ai` — FastAPI-based AI service (Section 13)
+
+There is also no root-level `agents/` directory. Agent-facing instructions live as **scoped `AGENTS.md` files inside the relevant package**, created at the same time as that package (Section 14) — not centralized in a separate top-level folder.
+
+---
+
+## 6. Authentication — Better Auth Boundary (ADR-004)
+
+Better Auth owns: user identity, authentication, sessions, OAuth (Google, Microsoft), Email OTP, TOTP two-factor, and — once that work begins — organization lifecycle, memberships, and invitations. It does **not** own Tenant, permissions, policies, or entitlements. See `docs/AUTHENTICATION_METHODS.md` for the full, product-facing inventory of implemented vs. backlog authentication methods (Auth Foundation v1 is complete as of that document).
+
+`packages/auth` is the exclusive boundary for Better Auth:
+
+- It owns Better Auth configuration, the Prisma adapter, route handlers, and server/client calls.
+- It exposes neutral Proteus contracts instead of raw Better Auth types whenever the caller doesn't need a provider-specific concept: `AuthenticatedActor`, `AuthSession`, `OrganizationIdentity`, `MembershipIdentity`, plus login/logout/session/organization/membership/invitation operations.
+- Only `packages/auth`, and the authorized integration inside `packages/database`, may import Better Auth directly. Route handlers adapt requests to the facade; application code never queries Better Auth tables to make authorization decisions.
+- Swapping the provider in the future does not need to be plug-and-play, but the blast radius must stay concentrated in this boundary.
+
+**Rule: Better Auth authenticates. Proteus authorizes.**
+
+Session/cookie data never carries definitive authority over permissions or entitlements — that decision belongs to `packages/access` (Section 8). Membership is revalidated whenever a `TenantContext` is resolved (Section 7), not assumed from the session.
+
+The `packages/auth` route-handler adapter is also the one place a Proteus-owned request-compatibility layer may run **before** Better Auth sees a request. Today that is a single **opt-in, disabled-by-default** mode (`PROTEUS_PROXY_COMPAT`) that collapses an exact byte-identical duplicate of the browser `Origin` header produced by an affected reverse proxy, so Better Auth's own (unchanged) trusted-origin check can run normally. It makes no trust decision and never touches Better Auth config or internals — see [ADR-009](docs/adr/ADR-009-reverse-proxy-origin-compat.md) and `docs/PROXY_COMPATIBILITY.md`.
+
+---
+
+## 7. Tenancy (ADR-002, ADR-003, ADR-011)
+
+ADR-011 (Tenancy Foundation v1) refines the ADR-002 / ADR-003 sequencing. What is built and how it behaves is below; ADR-011 is authoritative for the detail.
+
+### Tenant vs. Organization
+
+`Tenant` and `Organization` are distinct entities, conceptually and in persistence (invariant: **`Tenant` ≠ `Organization`**, distinct ids, never treated as equivalent even where values coincide):
+
+- **`Tenant`** (Proteus-owned) is **mandatory infrastructure** — the data-isolation boundary present in every deployment.
+- **`TenantMembership`** (Proteus-owned) is the canonical `User` ↔ `Tenant` association. It is **complete on its own**: a product may run indefinitely on `Tenant` + `TenantMembership` with no `Organization` at all — Proteus must support individual-user / micro-SaaS products.
+- **`Organization`** is a **separate, OPTIONAL** capability — **PLANNED, not started, not required**. Proteus does not ship it in v1 and does not assume every `Tenant` acquires one. If a consuming product needs it, its relationship to `Tenant` and any Better Auth Organization-plugin integration are defined by a **future dedicated ADR** at that time. ADR-011 deliberately does **not** pre-commit to an `Organization` ↔ `Tenant` 1:1 binding, and supersedes the ADR-002 assumption that such a binding arrives in the initial tenancy sequence.
+
+`Tenant` is minimal: `id` (UUIDv7, native `uuid`), globally-unique `slug`, `name`, `status` (`PENDING | ACTIVE | SUSPENDED | ARCHIVED`), timestamps — **no** billing / plan / Stripe, branding, locale, role, permission, organization, or consuming-product fields. `TenantMembership` is association only — **no** role / permission / entitlement / access decision (that is ADR-005, not this phase). `User` has no fixed `tenantId`. Tenant-owned resources reference `Tenant.id` only.
+
+### TenantContext and Fail-Closed Enforcement
+
+`TenantContext` is an opaque/nominal branded type. Only the `@proteus/tenancy` resolver constructs one — never the client/browser, never feature code, never a cast (the brand does not survive a spread). Resolution, in order; any missing / ambiguous / errored step ⇒ **deny**, no partial context, no fallback:
+
+1. an **authenticated actor** exists — else `NOT_AUTHENTICATED`;
+2. a **candidate tenant** is selected — from an explicit selector or the `proteus_active_tenant` cookie (candidate only, revalidated every request); malformed ⇒ `INVALID_TENANT_SELECTOR`; with no candidate: exactly one `ACTIVE` membership auto-resolves, zero ⇒ `NO_TENANT_MEMBERSHIP`, two or more ⇒ `TENANT_SELECTION_REQUIRED` (never guesses);
+3. the **tenant exists** — else `TENANT_NOT_FOUND`;
+4. the tenant is **`ACTIVE`** — else `TENANT_INACTIVE`;
+5. the actor has an **`ACTIVE` `TenantMembership`** for it — else `NOT_A_TENANT_MEMBER`;
+6. only then is an **immutable `TenantContext`** minted.
+
+Any thrown error ⇒ `RESOLUTION_ERROR` + a safe audit event. Deny reasons are a closed, stable set. A client-supplied tenant id is always fully revalidated (steps 3–5) before it can influence a context.
+
+Tenant-owned operations go through repositories/factories built from a `TenantContext`; the factory captures the validated `tenantId` and **no method accepts a scope override**. Cross-tenant / administrative operations use `SystemDataAccess` (Section 9) — not available to ordinary feature packages.
+
+**Database isolation is layered** (ADR-011 §8): PRIMARY = the `TenantContext`-bound repository layer; SECONDARY = a Prisma client-extension + `AsyncLocalStorage` backstop that fails loud on a tenant-owned operation with no ambient scope; STRUCTURAL = an automated schema invariant (every model is GLOBAL or a well-formed tenant-owned model); FUTURE = PostgreSQL RLS (below).
+
+v1 ships **no consuming-product tenant-owned domain model** — the first ones come from consuming products (e.g. a pilot product), each with its own mandatory negative cross-tenant tests. The isolation guarantees are validated in v1 with test-only fixtures.
+
+### RLS
+
+PostgreSQL Row-Level Security is **PLANNED**, not an active or configurable control. The schema is **RLS-ready** (every tenant-owned model has the `tenant_id`-shaped column a policy needs), but RLS is **not enabled** until a dedicated future ADR (*"PostgreSQL RLS and Tenant Transaction Context"*) defines a least-privilege application role, `ENABLE`/`FORCE` policies, and a transaction-scoped tenant context (`SET LOCAL`) — enabling it prematurely risks pooling / context-leakage issues that are not yet resolved. When it lands it sits **beneath** the repository layer as an extra tier; the repository layer remains. See ADR-011 §"PostgreSQL Row-Level Security".
+
+---
+
+## 8. Authorization — Proteus Access V1 (ADR-005, ADR-012)
+
+ADR-012 (Access / RBAC Foundation v1) refines the ADR-005 sequencing. What is built and how it behaves is below; ADR-012 is authoritative for the detail.
+
+`packages/access` is a boundary of its own — application authorization is never coupled directly to Better Auth internals, and `TenantMembership` alone is never an authorization decision (ADR-011).
+
+**Tenant-scoped RBAC, fail-closed, server-only.** The order is **Auth → `TenantContext` (Tenancy) → Access decision → tenant-bound data access**. Access consumes an already-resolved `AuthenticatedActor` + opaque `TenantContext`; it never calls Auth, never re-resolves Tenancy. `authorize({ actor, tenant, permission, resource?, context? })` returns `{ allowed, reason, matchedRoleKeys? }` — **default deny**. The only two ALLOW paths:
+
+1. an assigned role has `grantsAllInTenant` (the built-in **OWNER**) → `OWNER_ROLE`;
+2. the requested permission is in the **union** of the actor's role permissions in this tenant → `ROLE_PERMISSION`.
+
+Everything else, and every unexpected error, denies. Environment never changes an ALLOW outcome. `requirePermission(...)` is the enforcement helper — returns on ALLOW, throws `AccessDeniedError` on DENY.
+
+- **Role** (tenant-owned, UUIDv7): `key` immutable, `name` mutable, a named bundle of permissions. Proteus ships **exactly one** built-in role — `owner`, created per tenant at provisioning, `isSystem` + `grantsAllInTenant`, undeletable. No generic `admin`/`member` — products define their own roles. The last OWNER assignment cannot be removed.
+- **Permission**: a canonical namespaced dotted string (`proteus.access.role.write`, `pilotapp.mission.close`). Code registry (`PROTEUS_ACCESS_PERMISSIONS` + each product's list, composed via `buildPermissionRegistry`) is the source of truth; **`PermissionDefinition`** (GLOBAL, id = the dotted string — a deliberate documented exception to ADR-007's UUIDv7 rule for a global catalog) is the synchronized persisted mirror, reconciled by the **explicit idempotent** `SystemDataAccess.syncPermissionRegistry(...)` deploy step (insert / reactivate / **deactivate-never-delete**), **not** run on app boot.
+- **RoleAssignment** (tenant-owned, UUIDv7): a separate table linking a tenant's `Role` to a `user.id` — **not** a field on `TenantMembership`. Multiple roles per user → permissions union. No direct `user → permission` grants in v1.
+- **`proteus.access.*` management permissions**: `proteus.access.role.write`, `proteus.access.assignment.write`. OWNER holds them via `grantsAllInTenant`.
+
+Permission, Policy, and Entitlement remain distinct (ADR-005). **V1 is RBAC only** — type-level (permission-string) decisions. Instance/ownership/attribute conditions, a policy DSL, explicit deny rules, and entitlements are **deferred** to a future ABAC/policy ADR; the conceptual future rule is that a contextual policy may *restrict* an RBAC ALLOW but never *manufacture* one. No speculative policy machinery is built in v1.
+
+**Database boundary:** Access persistence is exposed only through the internal `@proteus/database/access` subpath, lint-allowlisted to `@proteus/access` — so application code cannot write a `RoleAssignment`/`RolePermission` directly and bypass the permission checks. Every tenant-owned Access operation goes through the single `TenantContext`-bound `createAccessRepository(scope)` (no `tenantId` override; forged scope rejected); a cross-tenant role link is impossible at the DB composite-FK level. `SystemDataAccess` (allowlisted to `@proteus/tenancy` + `@proteus/access`) is the sole system/bootstrap path.
+
+**Provisioning:** application composition + one atomic `SystemDataAccess.provisionTenantWithOwnerAccess(...)` transaction (Tenant → owner membership → OWNER role → owner assignment). Tenancy does not depend on Access.
+
+**Logging:** every DENY and every admin mutation is logged (one structured line); **ALLOW decisions are not**. A durable Audit/Event Log database is a future foundation.
+
+**RLS:** every tenant-owned Access model is RLS-ready (ADR-011); RLS is **not enabled**.
+
+UI hiding is never a substitute for server-side enforcement. There is no client permission summary in v1. A reason code returned to the client never exposes sensitive detail; full detail goes to the structured log.
+
+---
+
+## 9. Data Access Strategy — Prisma (ADR-006)
+
+`packages/database` is the exclusive owner of the Prisma schema, generated client, connection, migrations, and transaction primitives. **The raw Prisma client is not exported through the common public entrypoint.**
+
+- The Better Auth adapter and other authorized infrastructure use explicit internal entrypoints.
+- Tenant-owned domains use small repositories per aggregate/boundary. A factory takes a `TenantContext` and returns operations already bound to that tenant; methods take IDs/data for the operation, never a replaceable `tenantId`.
+- Tenant-scoped transactions are opened by `packages/database`, which hands the callback repositories scoped to the same tenant and the same transaction client.
+- Raw queries live in internal, named, parameterized modules — never inline in application/feature code — and are covered by a tenant-scope leakage test.
+- There is no `GenericRepository<T>` and no one-repository-per-table pattern. A repository exists only where it encapsulates real ownership, constraints, transaction behavior, or access policy.
+
+### SystemDataAccess and SystemOperationContext
+
+Cross-tenant/system access is exposed **only** through `SystemDataAccess`, in a separate entrypoint, not importable from the standard entrypoint. Every call requires a `SystemOperationContext` carrying actor/service identity, a reason, and a correlation ID. Importers of `SystemDataAccess` are allowlisted, and every mutation made through it emits an audit record.
+
+`SystemDataAccess` is never a shortcut to work around a typing error, and never used to accelerate an ordinary feature that should go through the tenant-scoped path.
+
+---
+
+## 9a. Auditability — Audit / Event Log V1 (ADR-013)
+
+A **durable** accountability record — distinct from the operational structured stdout logs Auth/Tenancy/Access already emit. It answers *who did what, to which resource, in which tenant, when, with what outcome* (+ optional correlation), and survives application-log rotation.
+
+- **Two models.** `AuditEvent` is **tenant-owned** (non-null `tenant_id uuid` FK, tenant-leading indexes, `@@unique([tenantId, id])`) — satisfies the ADR-011 invariant unchanged and is RLS-ready. `SystemAuditEvent` is **GLOBAL** for genuinely tenant-less control-plane history (tenant provisioning, permission-registry sync, OWNER bootstrap); its `target_tenant_id` is plain traceability text, not a FK. No synthetic "system tenant".
+- **Actor / resource are value snapshots, not FKs.** `actorType` (`USER`/`SERVICE`), `actorId?`, `actorLabel?` (display snapshot, never re-resolved), `resourceType?`/`resourceId?` (text)/`resourceLabel?`. History survives `User` and target deletion. The actor is taken from `TenantContext` / `SystemOperationContext` — the event input has **no actor/tenant field** (anti-spoofing).
+- **Event names** are code-defined validated dotted strings (`<namespace>.<domain...>.<action>`, `proteus.*` reserved) — **no catalog**.
+- **Metadata** is bounded `jsonb` with a strict write-time **sanitizer** that THROWS (never redacts): ≤ 4 KB serialized, ≤ 2 nested object levels, ≤ 1 KB strings, no arrays/Dates/blobs/whole-entity dumps, prohibited keys (passwords / tokens / secrets / credentials / cookies / session / API keys / OAuth / TOTP) rejected by **word-boundary** matching (`passenger_count` is fine). The only nesting is the optional `changes: { field: { from, to } }` convention (scalars only).
+- **Outcome** is `SUCCESS | FAILURE | DENIED`. A `SUCCESS` state-mutation row exists only if the mutation committed.
+- **Transactions.** `withAuditTransaction(tenantContext, cb)` puts the business mutation and the `AuditEvent` insert in **one transaction** — both commit or both roll back; an audit-insert failure rolls the business mutation back. `recordAuditEvent(input, ctx)` is the standalone path and **requires** an explicit `durability: "required" | "best_effort"` (no hidden default; `required` never downgraded; a metadata violation always throws).
+- **Append-only by API contract** — the Audit APIs expose append + read only; `@proteus/database/audit` has no `update`/`delete`. **Not tamper-proof / not DB-immutable in v1** — DB-level `REVOKE`/trigger hardening is future work under the planned RLS ADR.
+- **Read API.** `queryAuditEvents(filter, tenantContext, page)` — `tenantId` from the context, newest-first, cursor pagination, fixed filter set, DTO results. Default-deny and **CALLER-enforced** via `proteus.audit.read` (`@proteus/audit` has no runtime dependency on `@proteus/access`). `proteus.audit.export` does **not** exist in v1.
+- **Boundary.** `packages/audit` (`@proteus/audit` safe barrel, `@proteus/audit/server`). Persistence is `@proteus/database/audit`, lint-allowlisted to `@proteus/audit` only — a **different file** from `packages/database/src/audit.ts` (the stdout sink, unchanged). `SystemDataAccess` writes its `SystemAuditEvent` rows in-transaction via a `packages/database`-internal helper. Dependency direction: `audit → { database (runtime), auth (type), tenancy (type) }`; `database`/`auth`/`tenancy`/`access` never import `audit`.
+- **Not v1:** an event bus / outbox / queue / event sourcing / CQRS / SIEM / analytics / distributed tracing / legal archive / cryptographic integrity; a persisted event catalog; generic before/after snapshots; IP / user-agent capture; audit export / PDF; retention / anonymization policy; DB-level append-only enforcement. A **Domain Events / Outbox foundation is a separate future capability.** RLS remains PLANNED, not enabled. Organizations are not involved.
+
+---
+
+## 9b. Files / Storage — Files Foundation V1 (ADR-014)
+
+A generic, tenant-safe file capability (`packages/files` — supersedes the deferred `packages/storage` concept). Consuming products store and retrieve binary files without their domain code touching filesystem paths, S3 APIs, VPS directories, or public URLs. The **DB record and the binary object are distinct concerns**: the row is metadata + a server-generated key; the bytes live in a pluggable provider, **never in PostgreSQL**.
+
+- **`StoredFile`** is **tenant-owned** (non-null `tenant_id uuid` FK, tenant-leading indexes, `@@unique([tenantId, id])`, `@@unique([storageProvider, storageKey])`) — RLS-ready under ADR-011, RLS **not enabled**. Fields: `storageProvider`, `storageKey`, `originalName`/`displayName?` (sanitised metadata only), `mediaType` (server-**detected**), `sizeBytes BigInt`, `checksumSha256` (lowercase hex, one streaming pass — a **content hash only**, no legal-integrity claim), `status` (`PENDING | READY`), `origin` (`UPLOAD | GENERATED`), `createdByUserId?` (Better Auth id, **not a FK**). No `deletedAt`, no soft-delete. A consuming product owns the link from its own entity to `StoredFile.id` — there is **no generic polymorphic Attachment**.
+- **`StorageProvider`** is a narrow, S3-compatible-shaped contract (`put`/`getStream`/`head`/`delete`, optional `createSignedDownloadUrl?`) — streams, no bucket enumeration, no vendor SDK type, no credential. v1 ships **one** real provider: **local filesystem**. `s3` / `r2` / `minio` are **PLANNED, not implemented** (`PROTEUS_STORAGE_PROVIDER=s3` fails loudly; no SDK dependency; no signed/presigned URL). Moving a `StoredFile` to another backend later needs **no change to any consuming-product entity**.
+- **Keys are server-generated ONLY** (`tenants/<tenantId>/<yyyy>/<mm>/<fileId>`, both UUIDs) — never derived from a filename / MIME / caller input, never accepted from a request, never exposed in a DTO or to a client.
+- **Lifecycle:** insert `PENDING` → stream to the provider (counting bytes, hashing SHA-256, sniffing only the head, one pass, no full-file buffering) → `markReady`. `PENDING` is never served. **Compensation** (best-effort object + row delete on any upload failure) + a plain callable **`reconcile(scope, { pendingOlderThanMs })`** (no worker, no cron, no `@proteus/jobs`) — DB and object storage are not ACID.
+- **Upload** is two-step (`beginUpload` → `finishUpload`) so a future S3 direct-upload reuses the lifecycle; **no presigned or resumable upload in v1**. A trusted server-side **`UploadPolicy`** (`allowedMediaTypes`, `maxBytes`, `allowZeroByte? = false`) from application code — the browser `Content-Type` and extension are advisory; the **detected** type must satisfy the allowlist. Proteus hard ceiling **100 MiB** (`PROTEUS_STORAGE_MAX_BYTES`, configurable up); the streamed byte counter is authoritative. Zero-byte files rejected by default.
+- **Download** is **app-streamed and private** (`getReadableFile` → `{ stream, mediaType, sizeBytes, downloadName }`, `READY` only, missing object → `FileObjectMissingError`). **No public / permanent / signed / presigned URLs.**
+- **`@proteus/files` imports neither `@proteus/access` nor `@proteus/audit`.** No `proteus.files.*` permission — the consuming product's own domain permission gates a Files call. Durable audit is the product's **domain** event, composed by the application (avoid double-auditing). Persistence is `@proteus/database/files`, lint-allowlisted to `@proteus/files` only. Dependency direction: `files → { config (runtime, dynamically imported — server-only), database (runtime), tenancy (type) }`; `database`/`config`/`access`/`audit`/`tenancy` never import `files`.
+- **Local-provider security:** absolute `PROTEUS_STORAGE_LOCAL_ROOT` outside any web root (operator responsibility); `resolve(root, key)` must stay inside root; temp-then-`fsync`-then-`rename()` atomic write; symlinks refused for read/head; idempotent, non-recursive delete; `0o750`/`0o640`. **No deployment-specific path in Proteus source.**
+- **Not v1:** a DMS / Dropbox / media library / CDN / backup infra / antivirus / OCR / image processing / thumbnails / quota engine / public asset hosting / generic attachments; S3 / R2 / MinIO; signed / presigned URLs; resumable / chunked upload; deduplication (no checksum index); a background reconciliation worker. **Tenant deletion is not object-safe** — the FK cascade deletes `StoredFile` metadata but not physical objects; a future Tenant Lifecycle ADR must orchestrate that. RLS remains PLANNED. Organizations are not involved.
+
+---
+
+## 10. Identity and Migration Strategy (ADR-007)
+
+### IDs
+
+Entities owned by Proteus domain packages use **UUIDv7**: application-generated, stored in a native PostgreSQL `uuid` column, represented as a string in TypeScript contracts. A single, centralized, standards-compliant generator is used for all Proteus-owned entities — no local or divergent ID generators.
+
+Tables controlled by Better Auth keep whatever ID format its adapter officially supports. References to those IDs are explicitly typed and stored in a compatible type, and are **never** converted into Tenant IDs.
+
+No public or internal ID — Proteus-owned or Better-Auth-owned — is ever treated as authorizing by itself: knowing an ID never grants access.
+
+Tenant-owned entities carry a real `tenantId` foreign key. Tenant-scoped business uniqueness is expressed as `UNIQUE(tenantId, ...)`; relationships between tenant-owned resources use constraints — including composite/auxiliary ones where needed — that prevent cross-tenant association.
+
+### Migrations
+
+Prisma migrations are versioned in the repository. **Once merged/published, a migration is append-only** — corrections ship as a new migration, never as an edit to already-shared/applied history. Production changes follow **expand → migrate/backfill → contract**; deploys never depend on retroactively editing an already-applied migration. Potentially blocking operations require a deploy-safe plan before they reach a consumable release, and indexes reflect real query patterns.
+
+---
+
+## 11. Billing (Deferred — Not in v0.0.1)
+
+Billing is part of Proteus's long-term domain ownership, but `packages/billing`, `packages/entitlements`, and `packages/credits` are **deferred capabilities** (Section 5) — not part of the v0.0.1 topology and not scaffolded yet.
+
+When built, the intended model is:
+
+- Proteus owns the billing domain model, including Plan, Subscription, Price, Entitlement, Usage, CreditAccount, CreditTransaction, and BillingEvent.
+- Payment providers are adapters. The initial provider is Stripe; possible future providers include Mercado Pago and Paddle.
+- Proteus retains authoritative internal knowledge of plans, entitlements, subscriptions, usage, and credits even if an external payment provider changes.
+- Entitlement (commercial availability/limit, Section 8) is never conflated with Permission (role-granted capability).
+
+---
+
+## 12. Infrastructure Independence (Target Architecture)
+
+These are baseline principles for infrastructure capabilities. Storage, Jobs, and Notifications are **deferred capabilities** (Section 5) — the principles below apply once each is actually built, not before.
+
+### Database
+
+PostgreSQL must run with a standard PostgreSQL installation or container. No proprietary hosted database service is required.
+
+### Cache and Jobs
+
+Redis is the baseline cache and queue infrastructure. BullMQ is used for asynchronous jobs, once `packages/jobs` exists.
+
+### Storage
+
+Storage must support local filesystem and S3-compatible providers. No specific cloud vendor is mandatory.
+
+### Email
+
+SMTP is the baseline transport. Additional providers may be implemented as adapters.
+
+### AI
+
+AI providers must be abstracted. Possible providers include OpenAI, Anthropic, Google Gemini, OpenAI-compatible APIs, and local models. Product code should not directly depend on a specific AI provider.
+
+---
+
+## 13. AI Service (Deferred — Not in v0.0.1)
+
+`apps/ai` is a deferred capability (Section 5). When built, specialized AI workloads run in a separate FastAPI service, with possible responsibilities including LLM orchestration, RAG, embeddings, OCR, document parsing, structured extraction, reranking, vector operations, and AI pipelines. The FastAPI service is not the primary SaaS backend.
+
+---
+
+## 14. Agent-Native Governance (ADR-008)
+
+- `AGENTS.md` at the repository root is short and operational: principles, architecture map, routing to ADRs, boundaries, definition of done, and permitted/forbidden commands. It is not a copy of this document.
+- When a high-risk package (`packages/database`, `packages/auth`, `packages/tenancy`, `packages/access`, and similarly sensitive future ones) is created, it receives its own scoped `AGENTS.md` **at creation time** — such instructions are not created empty in advance of the package existing.
+- `docs/adr/` is the normative decision record. This document is a consolidated view for maps/flows, not a competing source of truth — when they disagree, the ADR wins and this document is corrected.
+- `CLAUDE.md`, when present, is only a short bridge into `AGENTS.md` and the ADRs — never a second normative copy.
+- High-risk rules aim for four reinforcing layers: a written rule, a type/system boundary, a test, and a CI gate.
+- Definition of done (minimum): format/lint/typecheck/build pass; relevant unit/integration tests pass; negative tenant/access isolation tests pass; migrations verified; documentation/ADR updated when a contract changes; no unnecessary external dependency introduced; working tree reviewed for unintended changes.
+
+---
+
+## 15. Deployment
+
+The full Proteus environment should be runnable through Docker Compose on a conventional VPS.
+
+Target development experience:
+
+    docker compose up
+            ↓
+        Browser
+            ↓
+        Proteus
+            ↓
+         Login
+            ↓
+    Create account
+            ↓
+    Create organization
+            ↓
+       Dashboard
+
+---
+
+## 16. Initial Milestone — Proteus v0.0.1
+
+The first milestone is scoped exactly to the ADR-001 topology (Section 4), plus the following behavior:
+
+- Monorepo: pnpm workspaces + Turborepo, TypeScript.
+- `apps/web`: Next.js, Tailwind CSS, shadcn/ui.
+- `packages/auth`: Better Auth behind the facade described in Section 6.
+- `packages/tenancy` + `packages/database`: fail-closed `TenantContext` resolution (Section 7). Per ADR-011 this is `Tenant` + `TenantMembership` only; `Organization` and any `Organization`/`Tenant` relationship are a separate, optional, later capability.
+- `packages/access`: Proteus Access V1 — tenant-scoped RBAC, default-deny `authorize`/`requirePermission`, one built-in OWNER role, code+catalog permission registry (Section 8).
+- `packages/database`: Prisma schema, tenant-scoped repositories, `SystemDataAccess` boundary (Section 9), UUIDv7 for Proteus-owned entities (Section 10).
+- Docker / Docker Compose for local self-hosted execution.
+- User registration, login/logout, tenant context resolution, and a protected dashboard. (Organization creation is no longer part of this milestone — ADR-011 makes `Organization` a separate optional capability.)
+
+Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scope for v0.0.1 and is introduced incrementally, each behind its own ADR/capability when it becomes real.
+
+**Progress against this milestone:** the monorepo, `apps/web`, and `packages/database` (Prisma schema and migrations) exist and are in active use. `packages/auth`'s Better Auth facade is complete (Auth Foundation v1 — Section 6), and the application foundation additionally includes a complete Internationalization Foundation v1 and an implemented Design System (Theme Presets, color mode, application shell) not itemized above because Section 4's v0.0.1 topology predates that work. **Tenancy Foundation v1 (ADR-011) is implemented in `packages/database` + `packages/tenancy`:** the minimal `Tenant` / `TenantMembership` schema and its migration, the fail-closed `TenantContext` resolver with the `proteus_active_tenant` candidate cookie, single-membership auto-resolve, the layered database isolation (repository pattern, client-extension + `AsyncLocalStorage` backstop, structural schema invariant), `GLOBAL_MODELS`, the minimal `SystemDataAccess`, the single UUIDv7 generator, and a structured audit sink. It ships **no** consuming-product tenant-owned domain model, **no** `Organization`, **no** billing / invitations, and RLS is **PLANNED** (RLS-ready, not enabled). **Audit / Event Log Foundation v1 (ADR-013) is implemented in `packages/database` + `packages/audit`:** the tenant-owned `AuditEvent` and GLOBAL `SystemAuditEvent` schema and its migration; `@proteus/audit`'s `recordAuditEvent` (explicit `durability`), `withAuditTransaction` (atomic business-mutation + audit), `recordAuditEventTx`, `queryAuditEvents` (cursor-paginated, tenant-scoped, caller-gated by `proteus.audit.read`), and `recordSystemAuditEvent` / `querySystemAuditEvents`; the strict metadata sanitizer; the `@proteus/database/audit` allowlisted persistence boundary; and durable `SystemAuditEvent` writes inside `SystemDataAccess` provisioning / registry-sync / owner-bootstrap. It is append-only **by API contract only** (not tamper-proof / not DB-immutable), and ships **no** event bus / outbox / catalog / before-after snapshots / IP-UA capture / export / retention policy. **Access / RBAC Foundation v1 (ADR-012) is implemented in `packages/database` + `packages/access`:** the `Role` / `RolePermission` / `RoleAssignment` (tenant-owned) + `PermissionDefinition` (GLOBAL) schema and its migration, the fail-closed default-deny `authorize` / `requirePermission` engine, the one built-in OWNER role with an explicit `grantsAllInTenant`, the code+catalog permission registry with an explicit `syncPermissionRegistry` deploy step, the `@proteus/database/access` allowlisted persistence boundary, atomic `provisionTenantWithOwnerAccess`, and DENY/mutation-only structured logging. It ships **no** Organizations, **no** roles/permissions beyond this model, **no** ABAC/policy engine, **no** direct user→permission grants, **no** client permission summary, and **no** entitlements. **Files / Storage Foundation v1 (ADR-014) is implemented in `packages/database` + `packages/files`:** the tenant-owned `StoredFile` schema and its migration; the S3-compatible-shaped `StorageProvider` contract + a **local filesystem** provider; server-generated storage keys; a two-step streamed upload (`beginUpload` → `finishUpload`) with a trusted server-side `UploadPolicy`, bounded content sniffing, a one-pass SHA-256, a 100 MiB configurable ceiling, and zero-byte rejection; `PENDING → READY` with compensation and a callable `reconcile`; `putGenerated` for server-generated files; app-streamed private download; hard delete; the `@proteus/database/files` allowlisted persistence boundary. It ships **no** S3 / R2 / MinIO provider, **no** public / signed / presigned URLs, **no** CDN / backup / malware scanning / image processing / OCR / resumable upload / deduplication / quotas / file-manager / generic attachments, and imports neither `@proteus/access` nor `@proteus/audit`. `Organization`, PostgreSQL RLS, a Domain Events / Outbox foundation, an S3 storage provider, Tenant Lifecycle (object cleanup on tenant delete), Jobs, and Docker/Docker Compose have **not** started. See `docs/PRODUCT_CAPABILITIES.md` for the full, customer-facing capability inventory this progress supports.
+
+---
+
+## 17. Architectural Invariants
+
+1. Proteus must remain independent of any consuming product.
+2. Core functionality must remain self-hostable.
+3. Third-party SaaS providers must be optional adapters.
+4. Product-specific domain logic must not enter Proteus packages.
+5. No package or app is created empty to anticipate a future milestone (ADR-001).
+6. No package imports code from `apps/*`; packages never depend on apps (ADR-001).
+7. `Organization.id` and `Tenant.id` are never the same value by design, and never treated as equivalent even when they coincide (ADR-002). `Tenant` is mandatory; `Organization` is a separate, optional, PLANNED capability and is never assumed to exist (ADR-011).
+8. No tenant-owned resource references `Organization` as its owner; no `User` has a fixed `tenantId` (ADR-002). `TenantMembership` carries no role / permission / entitlement / access decision (ADR-011).
+9. `TenantContext` is never constructed by the client/browser, feature code, or a cast, and any ambiguity or error in its resolution always results in deny with a stable reason code — no partial context (ADR-003, ADR-011).
+10. `SystemDataAccess` is never used as a fallback to work around typing or to accelerate an ordinary feature (ADR-003, ADR-006).
+11. Authentication and authorization must remain separate concerns: Better Auth authenticates, Proteus Access authorizes (ADR-004).
+12. Apps and feature packages never import `PrismaClient` or the generated client directly (ADR-006).
+13. Default authorization decision is deny; the only ALLOW paths are the OWNER role and a matched role permission; environment never changes an ALLOW outcome; an entitlement never grants a permission that doesn't otherwise exist (ADR-005, ADR-012).
+14. Proteus-owned entities use a single centralized UUIDv7 generator; no ID is ever treated as authorizing by itself (ADR-007).
+15. A migration that has been merged/published is never rewritten or silently removed — corrections are new migrations (ADR-007).
+16. Billing state must not exist only inside a payment provider, once billing is built (deferred).
+17. AI provider dependencies must be abstracted, once the AI service is built (deferred).
+18. Secrets must never be committed to Git.
+19. An ACCEPTED ADR prevails over this document, examples, README, and old comments (ADR-008).
+20. Architecture and conventions must remain understandable by both humans and coding agents (ADR-008).
+21. No tenant-scoped repository method accepts a caller-supplied `tenantId` or scope override; a tenant-owned model operation with no ambient `TenantScope` fails loud (ADR-011).
+22. Every Prisma model is either in `GLOBAL_MODELS` or a well-formed tenant-owned model (non-null `tenant_id uuid` FK, index, tenant-inclusive uniqueness), enforced by an automated structural test (ADR-011).
+23. Proteus ships no tenant-owned domain model itself; the first ones come from consuming products, each with its own mandatory negative cross-tenant tests (ADR-011).
+24. PostgreSQL RLS is PLANNED, not active; activation is gated on a dedicated future ADR, and the `TenantContext`-bound repository layer remains beneath it (ADR-003, ADR-011).
+25. `TenantMembership` is never an authorization decision; authorization is `@proteus/access` (`authorize` / `requirePermission`), never `session.user.role` or an `if (role === …)` check (ADR-004, ADR-011, ADR-012).
+26. Access persistence is reachable only through `@proteus/database/access` (allowlisted to `@proteus/access`); application code cannot write a `RoleAssignment` / `RolePermission` directly. A cross-tenant `Role` link is impossible at the DB constraint level (ADR-012).
+27. `PermissionDefinition` id is the canonical dotted string (GLOBAL catalog only — a documented ADR-007 exception); tenant-owned Access entities use UUIDv7. The permission catalog is reconciled by an explicit idempotent deploy step, never on app boot (ADR-012).
+28. Access v1 is RBAC only — no Organizations, no ABAC/policy engine, no direct user→permission grants, no client permission summary; each is a separate future decision (ADR-012).
+29. Durable audit is written only through `@proteus/audit` (or, for system events, a `packages/database`-internal helper) — application code cannot write `AuditEvent` / `SystemAuditEvent` directly; the audit actor comes from `TenantContext` / `SystemOperationContext`, never from event input; `actorId` / `resourceId` are not foreign keys and history survives deletion (ADR-013).
+30. `AuditEvent` is tenant-owned (RLS-ready, ADR-011 invariant unchanged); `SystemAuditEvent` is GLOBAL; no synthetic system tenant. Audit metadata is sanitised at write time and the sanitizer throws (never redacts). Audit is append-only **by API contract**, not tamper-proof / not DB-immutable in v1 (ADR-013).
+31. Audit read (`queryAuditEvents`) derives `tenantId` from the context and is default-deny, CALLER-enforced via `proteus.audit.read`; `proteus.audit.export` does not exist in v1; `withAuditTransaction` rolls the business mutation back if the audit insert fails (ADR-013).
+32. A Domain Events / Outbox foundation is separate and not implemented; Audit v1 is not an event bus, queue, outbox, SIEM, analytics, or legal archive (ADR-013).
+33. Binary file content is never stored in PostgreSQL; `StoredFile` is tenant-owned metadata + a **server-generated** storage key (never derived from a filename / MIME / caller input, never accepted from a request, never exposed to a client); the bytes live behind a pluggable `StorageProvider` (ADR-014).
+34. `@proteus/files` imports neither `@proteus/access` nor `@proteus/audit`; there is no `proteus.files.*` permission and no `files → audit` edge — the consuming product's own domain permission and domain audit event compose around a Files call. `@proteus/database/files` is imported only by `@proteus/files` (ADR-014).
+35. Files v1 ships a local filesystem provider only (no S3 / R2 / MinIO), no public / signed / presigned URLs, no deduplication (no checksum index), no malware scanning, no backup, and no automatic reconciliation; `checksumSha256` is a content hash only. RLS is PLANNED, not enabled; tenant deletion is not object-safe until a future Tenant Lifecycle ADR (ADR-014).

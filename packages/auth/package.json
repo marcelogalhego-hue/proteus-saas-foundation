@@ -1,0 +1,42 @@
+{
+  "name": "@proteus/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "pnpm run build && node --test test/"
+  },
+  "devDependencies": {
+    "@proteus/eslint-config": "workspace:*",
+    "@proteus/tsconfig": "workspace:*",
+    "@types/node": "^20.19.43"
+  },
+  "dependencies": {
+    "@better-auth/prisma-adapter": "1.7.2",
+    "@proteus/config": "workspace:*",
+    "@proteus/database": "workspace:*",
+    "@proteus/mail": "workspace:*",
+    "better-auth": "1.7.2",
+    "server-only": "^0.0.1",
+    "zod": "4.5.4"
+  }
+}

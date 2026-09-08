@@ -1,0 +1,1365 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Proteus Design System — token cascade (docs/design/PROTEUS_DESIGN_SYSTEM.md, Section 4/5).
+ *
+ * Foundation tokens -> Semantic tokens -> Theme preset -> Color mode -> Product accent override -> Components
+ *
+ * v0.4 (this file): a Theme Preset is no longer "palette only." Each preset
+ * may also declare its own structural typeface, radius, border weight,
+ * shadow treatment, letter-spacing, and foreground pairing, matched to real
+ * research (docs/design/research/TWEAKCN_PRESET_REFERENCE.md) — see Section
+ * 22 for what changed and why. What stays fixed for every preset: component
+ * structure/API, semantics, accessibility baseline, spacing scale, and
+ * functional sizing (Section 3).
+ *
+ * - Semantic slot names below (background/foreground/surface/card/muted/border/
+ *   primary/destructive/warning/success/information/ring) are fixed by Section 3
+ *   and never renamed per preset.
+ * - Each `html[data-theme="<preset>"]` block is one Theme Preset's full
+ *   semantic mapping (the `html` prefix guarantees it wins over next/font's
+ *   own class-based `--font-sans` declaration on the same element,
+ *   regardless of stylesheet order). `.dark` is the same preset's dark mode.
+ *   `:root`/`.dark` (no data-theme) mirror `slate` as the safe fallback used
+ *   before the client sets `data-theme`, and for any unrecognized/legacy
+ *   stored preset value (removed presets fall back here automatically —
+ *   see components/theme/preset-constants.ts).
+ * - `--ring` is always `var(--primary)` in every preset/mode: the focus ring is
+ *   derived from the accent, never a separate arbitrary color (Section 3).
+ *   Several reference presets (starry-night, violet-bloom, supabase, mono)
+ *   decouple their `ring` from `primary` upstream — Proteus never does; see
+ *   Section 22 for how each was reconciled.
+ * - `--font-sans` is set per preset to one of the faces loaded in
+ *   app/layout.tsx. Presets that keep Inter don't need to redeclare it
+ *   (next/font's own class already sets it); presets with their own
+ *   typeface override it explicitly.
+ * - `--radius` is the single base radius per preset — now spanning a wider,
+ *   research-backed range (0rem–1.25rem) than the previous build's
+ *   0.125–0.875rem ceiling, because several official references genuinely
+ *   call for more extreme values (Section 22).
+ * - Border weight and shadow treatment vary per preset within a curated,
+ *   documented ceiling (Section 8/22) — used where research supports it,
+ *   not spread evenly.
+ * - shadcn's own `--accent`/`--accent-foreground` slot is a hover/highlight
+ *   background in shadcn's vocabulary, not the Proteus brand accent
+ *   (`--primary`). Where a preset's own reference gives `--accent` a
+ *   distinct, *light/subtle* tint from `--secondary`, that tint is adopted
+ *   (it still reads as a neutral-ish hover, just warmer/cooler) — but never
+ *   a saturated, attention-grabbing color for a hover state (neo-brutalism's
+ *   official bright-blue accent was not adopted for this reason).
+ * - `--surface`/`--surface-foreground` are Proteus-specific additions (shadcn
+ *   ships no equivalent slot); they back the sidebar and top bar.
+ * - `success` and `destructive` share one value across all ten presets (a
+ *   stable, learnable signal) UNLESS a preset's own `primary` is itself
+ *   close enough in hue to collide with the shared `success` (`northern-lights`
+ *   — see its block below).
+ */
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: var(--font-sans);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-information: var(--information);
+    --color-information-foreground: var(--information-foreground);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-surface-foreground: var(--surface-foreground);
+    --color-surface: var(--surface);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Section 23: control/card radius split — generalized from Modern Minimal */
+/* (Section 22.1). Live inspection of tweakcn.com/editor/theme across ALL  */
+/* nine remaining presets (not just Modern Minimal) confirmed the SAME     */
+/* shadcn radius scale everywhere: Button/Input/Select-trigger render at   */
+/* `radius − 2px`, `.bg-card` at `radius + 4px` — a real, universal         */
+/* component-library convention (finding B), not a Modern-Minimal-only     */
+/* trait. Rather than repeat Modern Minimal's scoped consuming rules nine   */
+/* more times, the mechanism is promoted once, here, as a fallback chain:   */
+/* a preset that never sets `--control-radius`/`--card-radius`/            */
+/* `--control-shadow` renders exactly as before (falls through to today's  */
+/* shared `--radius-lg`/no-shadow); a preset that does set them (added to   */
+/* nine presets below, Section 22.5) gets the split. `--button-radius`     */
+/* falls through to `--control-radius` unless a preset gives Button its     */
+/* own distinct shape — Section 22.2 (Modern Minimal, pill) and Section 24  */
+/* (a curated shape scale for the other nine) both use this same fallback,  */
+/* via higher-specificity or simply setting the token, so nothing here      */
+/* needs to change as more presets opt in.                                  */
+[data-slot="button"],
+[data-variant][data-size] {
+    border-radius: var(--button-radius, var(--control-radius, var(--radius-lg)));
+}
+
+[data-slot="input"],
+[data-slot="select-trigger"] {
+    border-radius: var(--control-radius, var(--radius-lg));
+    box-shadow: var(--control-shadow, none);
+}
+
+.bg-card {
+    border-radius: var(--card-radius, var(--radius-lg));
+}
+
+/* ---------------------------------------------------------------------- */
+/* Section 24: Button shape/proportion/hover — curated scale + robustness   */
+/* pass across the other nine presets, following the Modern Minimal         */
+/* methodology (Section 22) without copying its visual: a deliberate, per-   */
+/* preset shape/hover decision, not a re-measurement.                       */
+/*                                                                          */
+/* Proportion: `--button-height`/`--button-padding-x` are promoted to real   */
+/* `:root` defaults (below) rather than a per-preset opt-in — the badge-vs-  */
+/* button proportion problem Modern Minimal hit (Section 22.3) turned out    */
+/* to be universal (every preset's `size="lg"` Button, at h-9/36px, sits     */
+/* taller than Input's h-8/32px), so every preset gets the same fix Modern   */
+/* Minimal got: Button pinned to Input's height, more horizontal padding     */
+/* for body. This is a proportion/ergonomics correction, not a persona       */
+/* trait, so one shared value for all ten presets is intentional (unlike     */
+/* shape and hover color, which do vary per preset below).                  */
+/*                                                                          */
+/* Shape: `--button-radius` is NOT set to a single value for everyone — a    */
+/* curated three-way scale, chosen per preset's own documented persona       */
+/* (Section 5), not measured from any reference (no real TweakCN preset      */
+/* renders a pill Button — Section 22.2 already established that):           */
+/*   - PILL (999px): `violet-bloom`, `northern-lights`, `supabase` — softest  */
+/*     personas already at/near the round end of the radius range.           */
+/*   - SOFT-ROUNDED (a literal px value clearly past `--control-radius` but  */
+/*     short of a full capsule): `slate`, `starry-night`, `bold-tech`,        */
+/*     `cosmic-night` — reads as contemporary without erasing the corner.    */
+/*   - GEOMETRIC (no override — falls through to the already-tight            */
+/*     `--control-radius`): `mono`, `neo-brutalism` — straight corners are    */
+/*     the persona, not an oversight.                                        */
+/* `modern-minimal` is untouched (Section 22.2's pill stays exactly as       */
+/* approved).                                                                */
+/*                                                                          */
+/* Hover: the shared Button hover (`hover:bg-primary/90` composite,          */
+/* `hover:bg-muted` for outline) reads fine on `starry-night` and            */
+/* `northern-lights` specifically because both happen to have an unusually   */
+/* large `--background`-vs-`--muted` gap — everywhere else the gap is small   */
+/* enough that the hover can read as imperceptible on less color-accurate    */
+/* monitors. `--button-primary-hover` (a literal, deliberately-shifted solid  */
+/* color, computed and contrast-verified per preset/mode rather than         */
+/* guessed) and `--button-outline-hover-bg`/`-fg` (either a `color-mix` of    */
+/* each preset's own `--muted`/`--foreground`, or that preset's own          */
+/* `--accent` when it already has a bigger, more characterful gap) replace   */
+/* the shared defaults for `slate`, `mono`, `bold-tech`, `neo-brutalism`,     */
+/* `violet-bloom`, `cosmic-night`, and `supabase` only. `starry-night` and    */
+/* `northern-lights` set none of these — their approved hover is untouched   */
+/* by construction, not by exclusion logic. `modern-minimal` keeps its own   */
+/* Section 22.3 override (higher specificity; unaffected either way).        */
+/* ---------------------------------------------------------------------- */
+
+:root {
+    --button-height: 2rem;
+    --button-padding-x: 1.25rem;
+    /* Section 25 (v0.5): typography tracking, promoted from two hardcoded   */
+    /* `letter-spacing` rules (`violet-bloom`/`supabase`) to a real semantic  */
+    /* token, so every Product-Theme-customizable dimension audited in       */
+    /* Section 25 is consistently a `--token`, not "everything except        */
+    /* tracking, which you override with a raw property instead." Behavior-  */
+    /* preserving: default `normal` matches the eight presets that never set */
+    /* their own value today.                                               */
+    --tracking: normal;
+}
+
+html {
+    letter-spacing: var(--tracking);
+}
+
+[data-slot="button"]:not([data-size*="icon"]),
+[data-variant][data-size]:not([data-size*="icon"]) {
+    height: var(--button-height);
+    padding-inline: var(--button-padding-x);
+}
+
+[data-slot="button"][data-variant="default"]:hover,
+[data-variant="default"][data-size]:hover {
+    background-color: var(--button-primary-hover, color-mix(in oklab, var(--primary) 90%, transparent));
+}
+
+[data-slot="button"][data-variant="outline"]:hover,
+[data-variant="outline"][data-size]:hover,
+[data-slot="dropdown-menu-trigger"]:hover {
+    background-color: var(--button-outline-hover-bg, var(--muted));
+    color: var(--button-outline-hover-fg, var(--foreground));
+}
+
+/* ---------------------------------------------------------------------- */
+/* slate (default preset) — cool blue-gray neutral, moderate desaturated blue */
+/* Palette/typography unchanged from prior builds — already on-spec. This    */
+/* round (Section 24) only added Button shape/proportion/hover: soft-rounded */
+/* radius, height/padding alignment with Input, and a firmer hover.         */
+/* Also mirrored, unprefixed, on :root/.dark as the pre-hydration fallback  */
+/* and the safe landing spot for any unrecognized stored preset value.     */
+/* ---------------------------------------------------------------------- */
+
+/* BUG FOUND AND FIXED THIS ROUND: `--radius`/`--control-radius`/            */
+/* `--card-radius`/`--control-shadow` (added in Section 22.5) and the new    */
+/* `--button-radius`/`--button-primary-hover`/`--button-outline-hover-bg`    */
+/* (Section 24) used to live inside THIS compound `:root, html[data-theme=   */
+/* "slate"]` rule. `:root` matches the `<html>` element unconditionally,     */
+/* regardless of its `data-theme` value — so every one of those properties   */
+/* was actually a global default, not a slate-only one. It stayed invisible  */
+/* as long as every other preset declared its own competing value for the    */
+/* same property (a `html[data-theme="x"]` rule's higher specificity wins    */
+/* a direct conflict) — true for `--control-radius` etc. in Section 22.5.    */
+/* This round broke that invariant: `mono`/`neo-brutalism` deliberately      */
+/* don't set `--button-radius`, and `starry-night`/`northern-lights`         */
+/* deliberately don't set `--button-primary-hover`/`--button-outline-hover-  */
+/* bg` (their hover is supposed to stay untouched) — with no competing       */
+/* declaration to win against, slate's `:root`-leaked value was the only     */
+/* one left standing, silently overriding their approved hover and their     */
+/* "stay geometric" shape decision. Caught via live hover verification       */
+/* (Starry Night and Northern Lights rendered byte-identical hover colors    */
+/* that were actually Slate's) before being reported as done. Fixed by       */
+/* moving every non-palette token out of `:root` into a slate-only rule      */
+/* below — `:root` now carries only the original fallback palette.          */
+:root,
+html[data-theme="slate"] {
+    --background: oklch(0.985 0.002 250);
+    --foreground: oklch(0.205 0.006 250);
+    --surface: oklch(0.965 0.004 250);
+    --surface-foreground: oklch(0.205 0.006 250);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.205 0.006 250);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.205 0.006 250);
+    --primary: oklch(0.55 0.12 258);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.955 0.004 250);
+    --secondary-foreground: oklch(0.25 0.008 250);
+    --muted: oklch(0.965 0.004 250);
+    --muted-foreground: oklch(0.5 0.014 250);
+    --accent: oklch(0.955 0.004 250);
+    --accent-foreground: oklch(0.25 0.008 250);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.9 0.006 250);
+    --input: oklch(0.9 0.006 250);
+    --ring: var(--primary);
+}
+
+/* Slate-only (never `:root`) — radius, shadow, and Button shape/hover      */
+/* tokens. Kept separate from the block above specifically so they never    */
+/* leak to `:root` the way the bug above did.                               */
+html[data-theme="slate"] {
+    --radius: 0.625rem;
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 6%);
+    /* Soft-rounded (Section 24): clearly past `--control-radius` (8px) but  */
+    /* short of a capsule at Button's pinned 32px height (half-height=16px). */
+    --button-radius: 12px;
+    /* Contrast-verified (canvas/WCAG): idle 4.78:1 -> hover 6.43:1. */
+    --button-primary-hover: oklch(0.48 0.134 258);
+    --button-outline-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 12%);
+}
+
+.dark,
+html[data-theme="slate"].dark {
+    --background: oklch(0.19 0.008 250);
+    --foreground: oklch(0.94 0.004 250);
+    --surface: oklch(0.23 0.01 250);
+    --surface-foreground: oklch(0.94 0.004 250);
+    --card: oklch(0.235 0.01 250);
+    --card-foreground: oklch(0.94 0.004 250);
+    --popover: oklch(0.235 0.01 250);
+    --popover-foreground: oklch(0.94 0.004 250);
+    --primary: oklch(0.72 0.11 258);
+    --primary-foreground: oklch(0.15 0.02 258);
+    --secondary: oklch(0.28 0.01 250);
+    --secondary-foreground: oklch(0.94 0.004 250);
+    --muted: oklch(0.26 0.01 250);
+    --muted-foreground: oklch(0.68 0.015 250);
+    --accent: oklch(0.28 0.01 250);
+    --accent-foreground: oklch(0.94 0.004 250);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: var(--primary);
+}
+
+/* Slate-dark-only (never bare `.dark`) — see the leak warning above; same  */
+/* fix applies here. */
+html[data-theme="slate"].dark {
+    /* Dark-mode primary here is a bright accent on a dark background (not a  */
+    /* medium color with white text) — the pattern reverses in most presets' */
+    /* dark mode. Lightening (not darkening) is what actually increases      */
+    /* hover contrast against dark-mode's dark `primary-foreground`.         */
+    /* Contrast-verified: idle 7.92:1 -> hover 10.03:1. */
+    --button-primary-hover: oklch(0.79 0.123 258);
+}
+
+/* ---------------------------------------------------------------------- */
+/* modern-minimal — replaces the retired `minimal`. Based on TweakCN        */
+/* official "Modern Minimal" (jnsahaj/tweakcn, utils/theme-presets.ts).     */
+/* Crisp, clean blue on a near-white base, tighter-than-slate radius.       */
+/* Adopted as researched: primary blue, crisp 0.375rem radius, distinct     */
+/* light-blue `accent` hover tint. Kept Inter (matches official exactly —   */
+/* no font change needed). `destructive` uses the shared red rather than    */
+/* official's own #ef4444 (same family, no practical difference).          */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="modern-minimal"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.321 0 0);
+    --surface: oklch(0.975 0.003 264);
+    --surface-foreground: oklch(0.321 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.321 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.321 0 0);
+    --primary: oklch(0.52 0.19 260);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.967 0.003 265);
+    --secondary-foreground: oklch(0.446 0.026 257);
+    --muted: oklch(0.985 0.002 248);
+    --muted-foreground: oklch(0.551 0.023 264);
+    --accent: oklch(0.951 0.025 237);
+    --accent-foreground: oklch(0.379 0.138 266);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.928 0.006 265);
+    --input: oklch(0.928 0.006 265);
+    --ring: var(--primary);
+    --radius: 0.375rem;
+    --control-radius: calc(var(--radius) - 2px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 5%);
+    --button-radius: 999px;
+    --button-height: 2rem;
+    --button-padding-x: 1.25rem;
+    --button-primary-hover: oklch(0.46 0.2 260);
+}
+
+html[data-theme="modern-minimal"].dark {
+    --background: oklch(0.205 0 0);
+    --foreground: oklch(0.922 0 0);
+    --surface: oklch(0.245 0 0);
+    --surface-foreground: oklch(0.922 0 0);
+    --card: oklch(0.269 0 0);
+    --card-foreground: oklch(0.922 0 0);
+    --popover: oklch(0.269 0 0);
+    --popover-foreground: oklch(0.922 0 0);
+    --primary: oklch(0.52 0.19 260);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.922 0 0);
+    --muted: oklch(0.239 0 0);
+    --muted-foreground: oklch(0.715 0 0);
+    --accent: oklch(0.379 0.138 266);
+    --accent-foreground: oklch(0.882 0.057 254);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(0.371 0 0);
+    --input: oklch(0.371 0 0);
+    --ring: var(--primary);
+}
+
+/* ---------------------------------------------------------------------- */
+/* mono — TweakCN official "Mono" (not the previous build's black/white    */
+/* interpretation). Its real distinguishing trait is typographic: the      */
+/* ENTIRE UI in Geist Mono, a neutral gray primary (not black), and a      */
+/* literal 0rem radius. This reads as "terminal/technical precision" and   */
+/* is now clearly distinct from neo-brutalism's loud graphic contrast      */
+/* rather than overlapping with it (both were "black and white" before).   */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="mono"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.09 0 0);
+    --surface: oklch(0.97 0 0);
+    --surface-foreground: oklch(0.09 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.09 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.09 0 0);
+    --primary: oklch(0.545 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.973 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.973 0 0);
+    --muted-foreground: oklch(0.51 0 0);
+    --accent: oklch(0.973 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.904 0 0);
+    --input: oklch(0.904 0 0);
+    --ring: var(--primary);
+    --radius: 0rem;
+    --font-sans: var(--font-geist-mono);
+    /* Live inspection: even Mono's real Card renders at a nonzero 4px      */
+    /* (radius+4px, Section 23) while Button/Input/Select stay exactly 0 —  */
+    /* control-radius is pinned to 0 explicitly (calc(0 - 2px) is invalid). */
+    /* No --control-shadow: austere identity keeps controls shadow-free,    */
+    /* matching the existing no-shadow-on-overlays rule below.              */
+    --control-radius: 0px;
+    --card-radius: calc(var(--radius) + 4px);
+    /* Geometric bucket (Section 24): no --button-radius — falls through to  */
+    /* the already-literal-0 --control-radius, matching this preset's        */
+    /* austere identity. Hover: grayscale-only, so luminance is the only      */
+    /* lever available (no chroma to lean on) — a bigger, deliberate value    */
+    /* shift compensates. Contrast-verified: idle 4.74:1 -> hover 6.41:1.     */
+    --button-primary-hover: oklch(0.475 0 0);
+    --button-outline-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 15%);
+}
+
+html[data-theme="mono"].dark {
+    --background: oklch(0.06 0 0);
+    --foreground: oklch(0.985 0 0);
+    --surface: oklch(0.11 0 0);
+    --surface-foreground: oklch(0.985 0 0);
+    --card: oklch(0.115 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.145 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.62 0 0);
+    --primary-foreground: oklch(0.12 0 0);
+    --secondary: oklch(0.281 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.239 0 0);
+    --muted-foreground: oklch(0.715 0 0);
+    --accent: oklch(0.371 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(0.24 0 0);
+    --input: oklch(0.3 0 0);
+    --ring: var(--primary);
+    --font-sans: var(--font-geist-mono);
+    /* Contrast-verified: idle 5.57:1 -> hover 7.29:1. */
+    --button-primary-hover: oklch(0.69 0 0);
+}
+
+/* ---------------------------------------------------------------------- */
+/* starry-night — TweakCN official uses Libre Baskerville (a SERIF) as the */
+/* structural sans slot, and a warm cream/gold `primary-foreground` rather */
+/* than white. Both adopted directly — this is exactly the kind of         */
+/* perceptible, non-palette difference the brief asked for. `ring` stays   */
+/* on `primary` (blue) rather than official's gold-tied ring; the warmth   */
+/* survives entirely through `secondary` (gold), which is allowed its own  */
+/* hue (Section 3).                                                        */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="starry-night"] {
+    --background: oklch(0.98 0.006 258);
+    --foreground: oklch(0.256 0.043 268);
+    --surface: oklch(0.934 0.013 252);
+    --surface-foreground: oklch(0.256 0.043 268);
+    --card: oklch(0.934 0.013 252);
+    --card-foreground: oklch(0.256 0.043 268);
+    --popover: oklch(0.986 0.028 98);
+    --popover-foreground: oklch(0.256 0.043 268);
+    --primary: oklch(0.481 0.118 263);
+    --primary-foreground: oklch(0.986 0.028 98);
+    --secondary: oklch(0.857 0.116 81);
+    --secondary-foreground: oklch(0.256 0.043 268);
+    --muted: oklch(0.93 0.012 265);
+    --muted-foreground: oklch(0.48 0.03 260);
+    --accent: oklch(0.827 0.108 212);
+    --accent-foreground: oklch(0.2 0.03 210);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.82 0.02 258);
+    --input: oklch(0.827 0.108 212);
+    --ring: var(--primary);
+    --radius: 0.5rem;
+    --font-sans: var(--font-libre-baskerville);
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 6%);
+    /* Soft-rounded (Section 24). Hover deliberately NOT touched this round  */
+    /* — already approved by human review as the perceptibility reference.  */
+    --button-radius: 12px;
+}
+
+html[data-theme="starry-night"].dark {
+    --background: oklch(0.2 0.025 272);
+    --foreground: oklch(0.94 0.01 265);
+    --surface: oklch(0.25 0.035 275);
+    --surface-foreground: oklch(0.94 0.01 265);
+    --card: oklch(0.26 0.035 278);
+    --card-foreground: oklch(0.94 0.01 265);
+    --popover: oklch(0.26 0.035 278);
+    --popover-foreground: oklch(0.91 0.144 95);
+    --primary: oklch(0.46 0.12 263);
+    --primary-foreground: oklch(0.91 0.144 95);
+    --secondary: oklch(0.91 0.144 95);
+    --secondary-foreground: oklch(0.26 0.035 278);
+    --muted: oklch(0.27 0.03 278);
+    --muted-foreground: oklch(0.65 0.025 262);
+    --accent: oklch(0.837 0.085 286);
+    --accent-foreground: oklch(0.2 0.025 272);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(0.6 0.14 263);
+    --ring: var(--primary);
+    --font-sans: var(--font-libre-baskerville);
+}
+
+/* ---------------------------------------------------------------------- */
+/* bold-tech — TweakCN official Roboto typeface adopted (a real structural */
+/* change, not Inter). Official reuses the SAME very-high-chroma violet    */
+/* primary in both light and dark (not brightened for dark) — adopted.     */
+/* Official's colored violet shadow, previously rejected wholesale as      */
+/* "neon," is reinstated in a bounded form: a soft, low-opacity violet-    */
+/* tinted shadow on overlays only (not a glow effect, not on every         */
+/* surface) — the brief's "don't neutralize a real characteristic just     */
+/* because it differs from Slate" applies here.                            */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="bold-tech"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.359 0.135 279);
+    --surface: oklch(0.969 0.016 294);
+    --surface-foreground: oklch(0.359 0.135 279);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.359 0.135 279);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.359 0.135 279);
+    --primary: oklch(0.53 0.22 293);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.962 0.02 295);
+    --secondary-foreground: oklch(0.457 0.215 277);
+    --muted: oklch(0.969 0.016 294);
+    --muted-foreground: oklch(0.541 0.247 293);
+    --accent: oklch(0.932 0.032 256);
+    --accent-foreground: oklch(0.424 0.181 266);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.93 0.033 273);
+    --input: oklch(0.93 0.033 273);
+    --ring: var(--primary);
+    --radius: 0.625rem;
+    --font-sans: var(--font-roboto);
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    /* Violet-tinted, reinforcing the same "energetic/tech" colored-shadow  */
+    /* character as the existing .bg-popover rule below (Section 22),       */
+    /* just tighter/subtler since this sits on ordinary controls, not an    */
+    /* overlay. Live reference measured a similar violet-tinted 2px offset. */
+    --control-shadow: 2px 2px 4px 0 oklch(0.606 0.219 293 / 10%);
+    /* Soft-rounded (Section 24). Primary is identical in light/dark, so one */
+    /* hover value covers both (contrast-verified: idle 5.86:1 -> 8.22:1).  */
+    --button-radius: 14px;
+    --button-primary-hover: oklch(0.46 0.246 293);
+    /* Outline hover reuses this preset's own --accent (already a distinct,  */
+    /* characterful blue-violet tint, not a generic gray) rather than a      */
+    /* muted-blend formula — border firms up via the scoped rule below.      */
+    --button-outline-hover-bg: var(--accent);
+    --button-outline-hover-fg: var(--accent-foreground);
+}
+
+html[data-theme="bold-tech"].dark {
+    --background: oklch(0.208 0.04 266);
+    --foreground: oklch(0.93 0.033 273);
+    --surface: oklch(0.257 0.086 281);
+    --surface-foreground: oklch(0.93 0.033 273);
+    --card: oklch(0.257 0.086 281);
+    --card-foreground: oklch(0.93 0.033 273);
+    --popover: oklch(0.257 0.086 281);
+    --popover-foreground: oklch(0.93 0.033 273);
+    --primary: oklch(0.53 0.22 293);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.257 0.086 281);
+    --secondary-foreground: oklch(0.93 0.033 273);
+    --muted: oklch(0.233 0.092 279);
+    --muted-foreground: oklch(0.811 0.101 294);
+    --accent: oklch(0.457 0.215 277);
+    --accent-foreground: oklch(0.93 0.033 273);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(0.283 0.135 291);
+    --input: oklch(0.283 0.135 291);
+    --ring: var(--primary);
+    --font-sans: var(--font-roboto);
+}
+
+/* ---------------------------------------------------------------------- */
+/* neo-brutalism — refined per human visual review: the previous pass's    */
+/* blanket 2px borders + heavy offset shadow on cards/popovers/tables read */
+/* as "a pile of heavy boxes." This pass keeps the graphic personality but */
+/* narrows BOTH the scope (controls only — button/input/select-trigger —   */
+/* not every card/divider on the page) and the intensity (smaller offset,  */
+/* no shadow on static cards/popovers at all, softer active-state nudge).  */
+/* TweakCN official DM Sans adopted. Official's literal red primary was    */
+/* NOT adopted — it sits at nearly the same hue as Proteus's shared        */
+/* destructive red, which official avoids only because IT reuses black/    */
+/* white for destructive instead; Proteus keeps one shared destructive red */
+/* everywhere, so neo-brutalism's primary stays blue to remain visually    */
+/* distinguishable from a destructive action — a deliberate, documented    */
+/* divergence, not an oversight. Official's saturated bright-blue `accent` */
+/* (hover) was also not adopted, since a hover background that loud would  */
+/* fight with the primary color on the same page; accent stays neutral-ish */
+/* here like every other preset.                                          */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="neo-brutalism"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0 0 0);
+    --surface: oklch(0.95 0 0);
+    --surface-foreground: oklch(0 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0 0 0);
+    --primary: oklch(0.5 0.22 262);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.968 0.211 110);
+    --secondary-foreground: oklch(0 0 0);
+    --muted: oklch(0.94 0 0);
+    --muted-foreground: oklch(0.32 0 0);
+    --accent: oklch(0.94 0 0);
+    --accent-foreground: oklch(0.15 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.15 0 0);
+    --input: oklch(0.15 0 0);
+    --ring: var(--primary);
+    --radius: 0.1875rem;
+    --font-sans: var(--font-dm-sans);
+    /* Live reference: even Neo Brutalism's Card renders softer than its    */
+    /* controls (radius+4px vs radius-2px, Section 23) — added here too.    */
+    /* No --control-shadow: the reference's real control shadow is a stark  */
+    /* `4px 4px 0 black/50%` offset, considerably heavier than the tempered */
+    /* `2px 2px 0 var(--border)` this preset already uses (below) — that    */
+    /* softening was a deliberate, human-reviewed choice after the v0.3     */
+    /* build's heavier borders/shadows read as "a pile of heavy boxes"      */
+    /* (Section 21/22). Re-verified against the live reference this round   */
+    /* and kept as-is on purpose, not reverted toward the heavier original. */
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    /* Geometric bucket (Section 24): no --button-radius override — stays at */
+    /* the already-tight --control-radius. The heavy offset shadow this      */
+    /* preset's Button used to carry is REMOVED this round (human review     */
+    /* rejected it, Section 24.1 below) — hover/active now read entirely     */
+    /* through color/border, which is why both get a deliberately bigger,    */
+    /* more assertive jump here than the other six presets.                  */
+    /* Contrast-verified: idle 6.32:1 -> hover 8.70:1. */
+    --button-primary-hover: oklch(0.43 0.246 262);
+    /* Border isn't a useful hover lever here: idle border is already near-  */
+    /* black (light) / near-white (dark), essentially equal to `--foreground` */
+    /* already — there's no assertiveness headroom left to add on hover. The */
+    /* background blend below is where the real, visible feedback comes from.*/
+    --button-outline-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 15%);
+}
+
+html[data-theme="neo-brutalism"].dark {
+    --background: oklch(0 0 0);
+    --foreground: oklch(1 0 0);
+    --surface: oklch(0.218 0 0);
+    --surface-foreground: oklch(1 0 0);
+    --card: oklch(0.218 0 0);
+    --card-foreground: oklch(1 0 0);
+    --popover: oklch(0.218 0 0);
+    --popover-foreground: oklch(1 0 0);
+    --primary: oklch(0.68 0.19 262);
+    --primary-foreground: oklch(0.06 0 0);
+    --secondary: oklch(0.969 0.201 110);
+    --secondary-foreground: oklch(0.06 0 0);
+    --muted: oklch(0.218 0 0);
+    --muted-foreground: oklch(0.845 0 0);
+    --accent: oklch(0.281 0 0);
+    --accent-foreground: oklch(1 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(0.92 0 0);
+    --input: oklch(0.92 0 0);
+    --ring: var(--primary);
+    --font-sans: var(--font-dm-sans);
+    /* Contrast-verified: idle 6.89:1 -> hover 8.41:1. */
+    --button-primary-hover: oklch(0.75 0.213 262);
+}
+
+/* ---------------------------------------------------------------------- */
+/* violet-bloom — TweakCN official Plus Jakarta Sans adopted, plus its     */
+/* tightened -0.025em tracking (a real, cheap, faithful typographic touch  */
+/* — see the letter-spacing rule below). Radius pushed to 1.25rem: still   */
+/* short of official's 1.4rem (kept slightly reined in — "sofisticada sem  */
+/* ostentação," Principle 2 — fully copying 1.4rem risked reading as       */
+/* novelty rather than warmth) but far closer to the reference's real      */
+/* roundness than the previous build's 0.875rem, and unambiguously the     */
+/* roundest preset in the collection.                                      */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="violet-bloom"] {
+    --background: oklch(0.99 0.003 40);
+    --foreground: oklch(0.24 0.01 290);
+    --surface: oklch(0.965 0.008 300);
+    --surface-foreground: oklch(0.24 0.01 290);
+    --card: oklch(0.995 0.004 40);
+    --card-foreground: oklch(0.24 0.01 290);
+    --popover: oklch(0.995 0.004 40);
+    --popover-foreground: oklch(0.24 0.01 290);
+    --primary: oklch(0.5 0.16 300);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.955 0.01 300);
+    --secondary-foreground: oklch(0.28 0.015 290);
+    --muted: oklch(0.96 0.006 300);
+    --muted-foreground: oklch(0.5 0.015 290);
+    --accent: oklch(0.955 0.01 300);
+    --accent-foreground: oklch(0.28 0.015 290);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.9 0.008 300);
+    --input: oklch(0.9 0.008 300);
+    --ring: var(--primary);
+    --radius: 1.25rem;
+    --font-sans: var(--font-plus-jakarta-sans);
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 6%);
+    /* Pill bucket (Section 24) — already the roundest preset in the         */
+    /* collection at the base-radius level, so a full capsule Button is a    */
+    /* natural extension of its own "soft/refined" persona, not a borrowed   */
+    /* Modern Minimal look (different radius, different padding, different   */
+    /* hover color/mechanism entirely).                                     */
+    --button-radius: 999px;
+    /* Contrast-verified: idle 6.30:1 -> hover 8.64:1. */
+    --button-primary-hover: oklch(0.43 0.179 300);
+    --button-outline-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 10%);
+}
+
+html[data-theme="violet-bloom"].dark {
+    --background: oklch(0.21 0.015 290);
+    --foreground: oklch(0.94 0.006 300);
+    --surface: oklch(0.26 0.02 292);
+    --surface-foreground: oklch(0.94 0.006 300);
+    --card: oklch(0.27 0.02 292);
+    --card-foreground: oklch(0.94 0.006 300);
+    --popover: oklch(0.27 0.02 292);
+    --popover-foreground: oklch(0.94 0.006 300);
+    --primary: oklch(0.72 0.14 300);
+    --primary-foreground: oklch(0.15 0.02 300);
+    --secondary: oklch(0.31 0.02 292);
+    --secondary-foreground: oklch(0.94 0.006 300);
+    --muted: oklch(0.29 0.018 292);
+    --muted-foreground: oklch(0.68 0.015 295);
+    --accent: oklch(0.31 0.02 292);
+    --accent-foreground: oklch(0.94 0.006 300);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: var(--primary);
+    --font-sans: var(--font-plus-jakarta-sans);
+    /* Contrast-verified: idle 7.59:1 -> hover 9.45:1. */
+    --button-primary-hover: oklch(0.79 0.157 300);
+}
+
+/* ---------------------------------------------------------------------- */
+/* cosmic-night — TweakCN official uses Inter (no font change needed —     */
+/* this preset's identity is entirely color/depth, matching official).     */
+/* Radius corrected to 0.5rem (official value; previous build used         */
+/* 0.625rem). Dark mode keeps the collection's most dramatic background→   */
+/* surface→card lightness step (three visibly distinct layers) — the      */
+/* mechanism for "atmosphere," never a literal glow/shadow effect.         */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="cosmic-night"] {
+    --background: oklch(0.97 0.008 288);
+    --foreground: oklch(0.28 0.03 285);
+    --surface: oklch(0.94 0.014 288);
+    --surface-foreground: oklch(0.28 0.03 285);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.28 0.03 285);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.28 0.03 285);
+    --primary: oklch(0.5 0.16 288);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.9 0.03 290);
+    --secondary-foreground: oklch(0.3 0.03 285);
+    --muted: oklch(0.95 0.01 288);
+    --muted-foreground: oklch(0.5 0.02 285);
+    --accent: oklch(0.922 0.037 262);
+    --accent-foreground: oklch(0.3 0.03 285);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.88 0.014 288);
+    --input: oklch(0.88 0.014 288);
+    --ring: var(--primary);
+    --radius: 0.5rem;
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    /* Cool indigo-tinted, reinforcing this preset's own documented          */
+    /* "atmosphere" character (Section 22) rather than a plain neutral one. */
+    --control-shadow: 0 4px 10px 0 oklch(0.25 0.05 288 / 8%);
+    /* Soft-rounded (Section 24). Contrast-verified: idle 6.22:1 -> 8.52:1.  */
+    --button-radius: 12px;
+    --button-primary-hover: oklch(0.43 0.179 288);
+    /* Reuses this preset's own --accent — a distinct cool blue tint against */
+    /* the violet/indigo primary, reinforcing "atmosphere" rather than a     */
+    /* generic gray blend. */
+    --button-outline-hover-bg: var(--accent);
+    --button-outline-hover-fg: var(--accent-foreground);
+}
+
+html[data-theme="cosmic-night"].dark {
+    --background: oklch(0.15 0.02 285);
+    --foreground: oklch(0.93 0.015 288);
+    --surface: oklch(0.2 0.03 286);
+    --surface-foreground: oklch(0.93 0.015 288);
+    --card: oklch(0.24 0.035 288);
+    --card-foreground: oklch(0.93 0.015 288);
+    --popover: oklch(0.24 0.035 288);
+    --popover-foreground: oklch(0.93 0.015 288);
+    --primary: oklch(0.74 0.17 291);
+    --primary-foreground: oklch(0.13 0.02 291);
+    --secondary: oklch(0.335 0.083 281);
+    --secondary-foreground: oklch(0.92 0.02 288);
+    --muted: oklch(0.26 0.03 288);
+    --muted-foreground: oklch(0.68 0.02 286);
+    --accent: oklch(0.335 0.083 281);
+    --accent-foreground: oklch(0.92 0.02 288);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 13%);
+    --ring: var(--primary);
+    /* Contrast-verified: idle 8.12:1 -> hover 9.88:1. */
+    --button-primary-hover: oklch(0.81 0.19 291);
+}
+
+/* ---------------------------------------------------------------------- */
+/* northern-lights — corrected per human visual review AND official        */
+/* TweakCN data. Official primary-foreground is WHITE in both modes — the  */
+/* previous build's dark foreground was wrong and is reversed here.        */
+/* Official radius is 0.5rem (tighter than the previous build's 0.625rem,  */
+/* even though the human review read the live site as "rounder" — the     */
+/* authoritative repo value is followed per this task's own precedence     */
+/* rule; the "rounder" impression likely came from button padding/sizing   */
+/* on tweakcn.com rather than the radius token itself).                    */
+/*                                                                          */
+/* COMPROVADO CONTRAST DIVERGENCE: official's exact primary (#34a85a) only */
+/* reaches ~3.05:1 contrast with white text (fails WCAG AA 4.5:1 for       */
+/* normal-size UI text). Rather than silently keeping official's exact     */
+/* hex or silently reverting to dark text, `primary` is deliberately       */
+/* darkened/more saturated than official (kept in the same hue family)     */
+/* specifically so white text passes AA — verified empirically (Section    */
+/* 22/16). `success` keeps its own bespoke tuning (from the previous       */
+/* build) — necessary now more than ever, since official's primary hue     */
+/* (~150) sits even closer to the shared `success` hue (145) than the      */
+/* previous build's invented hue (178) did.                                */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="northern-lights"] {
+    --background: oklch(0.982 0.001 286);
+    --foreground: oklch(0.321 0 0);
+    --surface: oklch(0.94 0.01 195);
+    --surface-foreground: oklch(0.321 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.321 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.321 0 0);
+    --primary: oklch(0.5 0.155 150);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.48 0.15 261);
+    --secondary-foreground: oklch(1 0 0);
+    --muted: oklch(0.883 0.028 98);
+    --muted-foreground: oklch(0.46 0.01 100);
+    --accent: oklch(0.827 0.108 212);
+    --accent-foreground: oklch(0.28 0.02 210);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.52 0.17 105);
+    --success-foreground: oklch(0.99 0 0);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.87 0 0);
+    --input: oklch(0.87 0 0);
+    --ring: var(--primary);
+    --radius: 0.5rem;
+    --font-sans: var(--font-plus-jakarta-sans);
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 6%);
+    /* Pill bucket (Section 24). Hover deliberately NOT touched this round   */
+    /* — already approved by human review as the perceptibility reference.  */
+    --button-radius: 999px;
+}
+
+html[data-theme="northern-lights"].dark {
+    --background: oklch(0.23 0.012 264);
+    --foreground: oklch(0.92 0 0);
+    --surface: oklch(0.28 0.02 220);
+    --surface-foreground: oklch(0.92 0 0);
+    --card: oklch(0.321 0.008 224);
+    --card-foreground: oklch(0.92 0 0);
+    --popover: oklch(0.321 0.008 224);
+    --popover-foreground: oklch(0.92 0 0);
+    --primary: oklch(0.54 0.16 152);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.42 0.12 246);
+    --secondary-foreground: oklch(0.92 0 0);
+    --muted: oklch(0.39 0 0);
+    --muted-foreground: oklch(0.78 0 0);
+    --accent: oklch(0.42 0.12 246);
+    --accent-foreground: oklch(0.92 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.62 0.19 108);
+    --success-foreground: oklch(0.12 0.03 108);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: var(--primary);
+    --font-sans: var(--font-plus-jakarta-sans);
+}
+
+/* ---------------------------------------------------------------------- */
+/* supabase — new. TweakCN official "Supabase" preset.                     */
+/*                                                                          */
+/* CORRECTION (Section 22.5): this comment previously claimed light-mode    */
+/* primary uses "a DARK (not white) foreground, exactly as official          */
+/* specifies." Re-verified live this round (tweakcn.com/editor/theme,       */
+/* computed styles): official's own bright-mint primary (#72e3ad-ish) does  */
+/* pair with dark text there. But Proteus's actual shipped `--primary`       */
+/* below has always rendered as a notably darker, more saturated green      */
+/* (measured: rgb(0,124,70), not official's pale mint) — almost certainly a */
+/* deliberate prior divergence, undocumented as such, to let WHITE text     */
+/* pass AA against it (checked: white on this green = 5.15:1, comfortably   */
+/* passing; the dark alternative the old comment implied would only reach   */
+/* 3.52:1 and fail). `primary-foreground` stays WHITE — the comment was     */
+/* wrong, the shipped code was right. Left exactly as it was.               */
+/*                                                                          */
+/* Outfit typeface and +0.025em tracking adopted (see letter-spacing rule  */
+/* below). `destructive` uses the shared red rather than official's own    */
+/* orange-red, for cross-preset consistency (Section 5's standing          */
+/* simplification).                                                       */
+/*                                                                          */
+/* COMPROVADO CONTRAST DIVERGENCE (dark mode): official ties `ring` to a   */
+/* bright green (#4ade80) decoupled from its own very dark primary         */
+/* (#006239) — almost certainly because that primary, used as a focus      */
+/* ring against a near-black background, would sit at only ~2.5:1 contrast */
+/* (verified by calculation). Proteus's `ring = var(--primary)` invariant  */
+/* doesn't allow that decoupling, so `primary` itself is kept brighter     */
+/* than official's exact dark-mode value here — a deliberate, documented   */
+/* divergence for focus-ring visibility, not a silent "fix."               */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="supabase"] {
+    --background: oklch(0.991 0 0);
+    --foreground: oklch(0.205 0 0);
+    --surface: oklch(0.96 0 0);
+    --surface-foreground: oklch(0.205 0 0);
+    --card: oklch(0.991 0 0);
+    --card-foreground: oklch(0.205 0 0);
+    --popover: oklch(0.991 0 0);
+    --popover-foreground: oklch(0.439 0 0);
+    --primary: oklch(0.5 0.15 161);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.994 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.946 0 0);
+    --muted-foreground: oklch(0.244 0 0);
+    --accent: oklch(0.946 0 0);
+    --accent-foreground: oklch(0.244 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.99 0 0);
+    --warning: oklch(0.75 0.15 75);
+    --warning-foreground: oklch(0.2 0.03 75);
+    --success: oklch(0.62 0.15 145);
+    --success-foreground: oklch(0.15 0.03 145);
+    --information: oklch(0.58 0.12 235);
+    --information-foreground: oklch(0.99 0 0);
+    --border: oklch(0.904 0 0);
+    --input: oklch(0.973 0 0);
+    --ring: var(--primary);
+    --radius: 0.5rem;
+    --font-sans: var(--font-outfit);
+    --control-radius: calc(var(--radius) - 2px);
+    --card-radius: calc(var(--radius) + 4px);
+    --control-shadow: 0 1px 3px 0 oklch(0 0 0 / 6%);
+    /* Pill bucket (Section 24). Contrast-verified: idle 5.15:1 -> 6.69:1.  */
+    --button-radius: 999px;
+    --button-primary-hover: oklch(0.43 0.168 161);
+    --button-outline-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 12%);
+}
+
+html[data-theme="supabase"].dark {
+    --background: oklch(0.165 0 0);
+    --foreground: oklch(0.92 0.012 255);
+    --surface: oklch(0.19 0 0);
+    --surface-foreground: oklch(0.92 0.012 255);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.92 0.012 255);
+    --popover: oklch(0.26 0 0);
+    --popover-foreground: oklch(0.735 0 0);
+    --primary: oklch(0.62 0.14 155);
+    --primary-foreground: oklch(0.15 0.03 155);
+    --secondary: oklch(0.26 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.239 0 0);
+    --muted-foreground: oklch(0.712 0 0);
+    --accent: oklch(0.313 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.15 0.03 22);
+    --warning: oklch(0.78 0.14 80);
+    --warning-foreground: oklch(0.18 0.03 80);
+    --success: oklch(0.72 0.14 148);
+    --success-foreground: oklch(0.15 0.03 148);
+    --information: oklch(0.72 0.12 235);
+    --information-foreground: oklch(0.15 0.02 235);
+    --border: oklch(0.281 0 0);
+    --input: oklch(0.26 0 0);
+    --ring: var(--primary);
+    --font-sans: var(--font-outfit);
+    /* Contrast-verified: idle 5.72:1 -> hover 7.55:1. */
+    --button-primary-hover: oklch(0.69 0.157 155);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Typographic tracking exceptions (Section 22, retokenized Section 25):   */
+/* letter-spacing is typographic, not structural spacing — adopted where   */
+/* official declares a non-zero value. Expressed via `--tracking` (set     */
+/* above at `:root` as `normal`) rather than a raw `letter-spacing`         */
+/* declaration, so it follows the same override-by-selector-specificity    */
+/* pattern as every other customizable dimension (Section 25).             */
+/* ---------------------------------------------------------------------- */
+
+html[data-theme="violet-bloom"] {
+    --tracking: -0.025em;
+}
+
+html[data-theme="supabase"] {
+    --tracking: 0.025em;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Shape exceptions (Section 8/22): border weight and shadow treatment     */
+/* vary only where a preset's persona specifically calls for it.           */
+/* ---------------------------------------------------------------------- */
+
+/* mono: austere and precise — overlays drop shadow entirely and rely on   */
+/* contrast/border instead (matches official's shadow-opacity: 0).        */
+html[data-theme="mono"] .bg-popover {
+    box-shadow: none;
+}
+
+/* bold-tech: a soft, low-opacity violet-tinted ambient shadow on overlays */
+/* only — reinstating official's colored-shadow character in a bounded,    */
+/* non-"neon" form (Section 22). */
+html[data-theme="bold-tech"] .bg-popover {
+    box-shadow: 0 10px 28px -6px oklch(0.606 0.219 293 / 22%);
+}
+
+/* neo-brutalism, refined: heavier borders are scoped to interactive        */
+/* CONTROLS only (button/input/select-trigger) — never to cards, popovers,  */
+/* tables, or shell chrome — so the page reads as "a UI with distinctive    */
+/* controls," not "a pile of heavy boxes" (the v0.3 build's human-reviewed  */
+/* problem). Button, Input, and the Select trigger remain exactly the same  */
+/* components as every other preset; nothing about their structure, props,  */
+/* or variants changed.                                                     */
+html[data-theme="neo-brutalism"] [data-slot="button"],
+html[data-theme="neo-brutalism"] [data-variant][data-size],
+html[data-theme="neo-brutalism"] [data-slot="input"],
+html[data-theme="neo-brutalism"] [data-slot="select-trigger"] {
+    border-width: 2px;
+}
+
+/* Section 24.2: a follow-up review asked for the graphic offset shadow     */
+/* removed ENTIRELY from Neo Brutalism — not just Buttons (24.1), also      */
+/* Input/Select-trigger, which had quietly kept it. No shadow is reinstated */
+/* anywhere in this preset now. Personality comes entirely from geometry    */
+/* (2px border, tight radius), typography (DM Sans), contrast, and — for    */
+/* Button — a deliberately bigger hover/active color jump (Section 24). Do  */
+/* not reintroduce any shadow here to "compensate": explicitly ruled out.   */
+html[data-theme="neo-brutalism"] [data-slot="button"],
+html[data-theme="neo-brutalism"] [data-variant][data-size],
+html[data-theme="neo-brutalism"] [data-slot="input"],
+html[data-theme="neo-brutalism"] [data-slot="select-trigger"] {
+    box-shadow: none;
+    transition: transform 100ms, background-color 100ms, color 100ms, border-color 100ms;
+}
+
+html[data-theme="neo-brutalism"] [data-slot="button"]:active,
+html[data-theme="neo-brutalism"] [data-variant][data-size]:active {
+    transform: translate(1px, 1px);
+}
+
+/* Section 24: bold-tech and cosmic-night both swap their outline-Button    */
+/* hover background/foreground to their own `--accent` (set above, per      */
+/* preset) rather than the generic muted-blend formula the other four       */
+/* hover-revised presets use — reusing an existing, already-characterful    */
+/* token instead of inventing a new color. Border firms up here too (mixed  */
+/* toward `--primary`), which the muted-blend presets don't get — a         */
+/* deliberate technique difference, not just a color difference.           */
+html[data-theme="bold-tech"] [data-slot="button"][data-variant="outline"]:hover,
+html[data-theme="bold-tech"] [data-variant="outline"][data-size]:hover {
+    border-color: color-mix(in oklch, var(--primary) 30%, var(--border));
+}
+
+html[data-theme="cosmic-night"] [data-slot="button"][data-variant="outline"]:hover,
+html[data-theme="cosmic-night"] [data-variant="outline"][data-size]:hover {
+    border-color: color-mix(in oklch, var(--primary) 25%, var(--border));
+}
+
+/* modern-minimal: controls render at a distinctly smaller radius than      */
+/* cards/popovers on the official reference — verified via live computed-   */
+/* style inspection of tweakcn.com/editor/theme (Modern Minimal, light      */
+/* mode): Input/Select-trigger measured border-radius: 4px                  */
+/* (shadcn's classic radius-2px scale), while Proteus's shared `rounded-lg` */
+/* class puts every one of those at the full --radius (6px) instead — the  */
+/* "controls don't look like they derive from radius alone" complaint.     */
+/* Input additionally carries a subtle elevation shadow (official's         */
+/* `--shadow-xs`, ~5% black), which Proteus's Input never applied for any   */
+/* preset. `--control-radius`/`--control-shadow` are reusable semantic      */
+/* tokens (Section 8) but are only assigned a non-default value here —      */
+/* every other preset keeps today's behavior untouched.                    */
+html[data-theme="modern-minimal"] [data-slot="input"],
+html[data-theme="modern-minimal"] [data-slot="select-trigger"] {
+    border-radius: var(--control-radius);
+    box-shadow: var(--control-shadow);
+}
+
+/* modern-minimal: Button, and Button alone, is given its own pill/capsule  */
+/* shape (Section 22.2) — a deliberate product decision to bring in the     */
+/* broader visual *impression* of the Modern Minimal experience on         */
+/* tweakcn.com, not a literal component-level measurement (unlike the       */
+/* radius/shadow correction above, this one is not claimed to reproduce a   */
+/* pixel-measured reference value). `--button-radius` is a reusable         */
+/* semantic token (Section 8), scoped to Button only, so Input/Select keep  */
+/* `--control-radius` and never become pill-shaped.                        */
+/* Matched two ways: `[data-slot="button"]` for a plain Button, and         */
+/* `[data-variant][data-size]` (a pair only Button ever sets together) for  */
+/* a Button rendered via `asChild` inside another primitive's trigger       */
+/* (e.g. `PopoverTrigger asChild`) — Radix's Slot merge lets the outer      */
+/* primitive's own `data-slot` (e.g. "popover-trigger") win over Button's,  */
+/* so the Appearance selector's icon button would otherwise be missed. The  */
+/* same two-selector pattern is reused below for proportion and hover.     */
+html[data-theme="modern-minimal"] [data-slot="button"],
+html[data-theme="modern-minimal"] [data-variant][data-size] {
+    border-radius: var(--button-radius);
+}
+
+/* Section 22.3 (human review of the pill experiment): at the app's actual  */
+/* `size="lg"` (h-9/36px, px-2.5/10px each side), a pill with a short label */
+/* like "New" read as a "clickable badge" rather than a button. Widened via */
+/* `--button-padding-x` (1.25rem/20px each side) for a more natural pill    */
+/* proportion. `--button-height` is pinned to Input's own height (h-8/2rem) */
+/* rather than grown past it (Section 22.4) — Button and Input/Select sit   */
+/* in the same form row ("Rename workspace"), and a Button visually taller  */
+/* than the Input beside it broke that row's alignment; body/presence for   */
+/* short labels comes from the horizontal padding instead. Scoped to        */
+/* Button's *text* sizes only (`:not([data-size*="icon"])` excludes         */
+/* icon/icon-xs/icon-sm/icon-lg), so the Appearance icon button keeps its    */
+/* own explicit `size-11` square and stays a true circle, exactly as        */
+/* before.                                                                  */
+html[data-theme="modern-minimal"] [data-slot="button"]:not([data-size*="icon"]),
+html[data-theme="modern-minimal"] [data-variant][data-size]:not([data-size*="icon"]) {
+    height: var(--button-height);
+    padding-inline: var(--button-padding-x);
+}
+
+/* Section 22.3: hover feedback, reworked after human review found both     */
+/* the default (primary) and outline hover imperceptible in this preset.   */
+/*                                                                          */
+/* Primary: the shared Button component's default hover (`hover:bg-primary */
+/* /80`) composites 80%-opacity primary over whatever sits behind it — on   */
+/* this preset's plain white background that resolves to a small lightness */
+/* shift (measured: L 42→52 in Lab), which read as "washed out" rather      */
+/* than a deliberate darker/engaged state. Replaced, for this preset only,  */
+/* with a fixed, deliberately-darker solid color instead of an opacity      */
+/* composite — small, perceptible, no glow/scale/gradient/heavy shadow.     */
+/*                                                                          */
+/* Outline (secondary): the shared hover (`hover:bg-muted`) was measured    */
+/* nearly invisible here specifically — this preset's `--muted` (L≈0.985)   */
+/* sits only ~1.5% off its `--background` (L=1), the smallest gap of any    */
+/* preset. Swapped to this preset's own `--accent`/`--accent-foreground`    */
+/* pair instead — the light-blue hover tint the preset's own persona        */
+/* (Section 5) already calls for, and a real, visible surface + foreground  */
+/* shift rather than a near-zero one. Border firms up slightly too.        */
+/*                                                                          */
+/* Correction (Section 24.3): the topbar's account-area trigger (the        */
+/* "Proteus User" dropdown) is NOT the Button component — it's a plain      */
+/* `DropdownMenuTrigger` (`components/shell/topbar.tsx`) with its own       */
+/* hardcoded `hover:bg-muted`, carrying no `data-slot="button"` or          */
+/* `data-variant`/`data-size` at all. None of the selectors above ever      */
+/* matched it, so it kept the same near-invisible hover this whole section  */
+/* exists to fix — missed until asked "why does the dropdown hover work on  */
+/* some themes and not others." Added `[data-slot="dropdown-menu-trigger"]` */
+/* to the outline-hover rule below (and to the global fallback, Section 24) */
+/* so it now shares the exact same treatment as the outline Button.         */
+html[data-theme="modern-minimal"] [data-slot="button"][data-variant="default"]:hover,
+html[data-theme="modern-minimal"] [data-variant="default"][data-size]:hover {
+    background-color: var(--button-primary-hover);
+}
+
+html[data-theme="modern-minimal"] [data-slot="button"][data-variant="outline"]:hover,
+html[data-theme="modern-minimal"] [data-variant="outline"][data-size]:hover,
+html[data-theme="modern-minimal"] [data-slot="dropdown-menu-trigger"]:hover {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+}
+
+html[data-theme="modern-minimal"] [data-slot="button"][data-variant="outline"]:hover,
+html[data-theme="modern-minimal"] [data-variant="outline"][data-size]:hover {
+    border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+}
+
+/* Cards use the official scale's other end (radius+4px = 10px at this      */
+/* preset's 6px base) — confirmed via the same live inspection (the         */
+/* dashboard's `.bg-card` containers measured border-radius: 10px). Scoped  */
+/* to the plain `.bg-card` surfaces the Overview screen already uses; no    */
+/* Card component exists yet to touch, and none is introduced here.        */
+html[data-theme="modern-minimal"] .bg-card {
+    border-radius: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+/* Accessibility baseline (Section 14): reduced motion is honored globally. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "name": "@proteus/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./auth-adapter": {
+      "types": "./dist/auth-adapter.d.ts",
+      "default": "./dist/auth-adapter.js"
+    },
+    "./tenancy": {
+      "types": "./dist/tenancy.d.ts",
+      "default": "./dist/tenancy.js"
+    },
+    "./system": {
+      "types": "./dist/system.d.ts",
+      "default": "./dist/system.js"
+    },
+    "./access": {
+      "types": "./dist/access.d.ts",
+      "default": "./dist/access.js"
+    },
+    "./audit": {
+      "types": "./dist/audit-store.d.ts",
+      "default": "./dist/audit-store.js"
+    },
+    "./files": {
+      "types": "./dist/files-store.d.ts",
+      "default": "./dist/files-store.js"
+    },
+    "./test-support": {
+      "types": "./dist/test-support.d.ts",
+      "default": "./dist/test-support.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && prisma generate",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "db:generate": "prisma generate",
+    "test": "pnpm run build && node --test test/"
+  },
+  "devDependencies": {
+    "@proteus/eslint-config": "workspace:*",
+    "@proteus/tsconfig": "workspace:*",
+    "@types/node": "^20.19.43",
+    "prisma": "6.19.3"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "server-only": "^0.0.1",
+    "uuid": "^11.1.0"
+  }
+}

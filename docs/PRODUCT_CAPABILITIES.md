@@ -1,0 +1,1085 @@
+# Proteus Product Capabilities Catalog
+
+This document answers one question: **what does a customer actually get when
+they use or purchase Proteus, today?** It is the factual source of truth for
+product positioning, launch planning, landing-page copy, feature comparison,
+commercial documentation, and marketplace listings — so those materials
+don't have to rediscover what the repository implements each time.
+
+It is not marketing copy, an architecture document, a changelog, or a
+roadmap. For architecture, read `ARCHITECTURE.md` and `docs/adr/`. For
+implementation detail, read the referenced package `AGENTS.md` files.
+
+This document is written in American English (en-US), per the repository
+language rule (root `AGENTS.md`), and is not itself localized.
+
+**Verification method:** every capability below was confirmed against the
+current repository (source code, canonical docs, and package-level
+`AGENTS.md` files) at the time of writing — not assumed from a prior task
+description. Where the repository's own documentation was found to be stale
+or inconsistent, that is called out explicitly rather than silently
+resolved in whichever direction reads better. See "Documentation
+discrepancies found" at the end of this document.
+
+## Status legend
+
+| Status | Meaning |
+|---|---|
+| **IMPLEMENTED** | Exists and is usable as part of the current foundation. |
+| **CONFIGURABLE** | Implemented, but meaningful use depends on deployment or external configuration (an API key, an SMTP relay, etc.). |
+| **IN PROGRESS** | Work has actually begun but the capability is not complete. |
+| **PLANNED** | Documented future capability, not currently part of the delivered product. Never described as already included. |
+
+A capability can be **IMPLEMENTED** overall while naming specific
+**CONFIGURABLE** pieces inside it (e.g. authentication is implemented;
+Google/Microsoft sign-in within it are configurable).
+
+---
+
+## A. Design System & Theming
+
+### Shared Design System & Theme Presets
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A product built on Proteus starts with a coherent, professionally designed
+visual language — not a blank page and not a generic admin-template look —
+and can pick from several distinct, pre-built visual identities without any
+design work.
+
+**Included**
+- A semantic design-token system (`background`, `foreground`, `surface`,
+  `card`, `muted`, `border`, `primary`/`accent`, `destructive`, `warning`,
+  `success`, `information`, `ring`) that every shared component reads
+  through, never a hardcoded value.
+- **Ten official Theme Presets**, each with a complete light and dark
+  specification: `slate` (default), `modern-minimal`, `mono`,
+  `starry-night`, `bold-tech`, `neo-brutalism`, `violet-bloom`,
+  `cosmic-night`, `northern-lights`, `supabase`. Presets vary color,
+  typography (six of the ten use a distinct, self-hosted typeface instead
+  of the shared Inter default), border radius, border weight, and shadow
+  treatment within curated limits — never component structure or behavior.
+- A working accessibility baseline enforced across every preset/mode
+  combination: minimum 4.5:1 text contrast, visible keyboard focus, 44×44px
+  minimum interactive target size, `prefers-reduced-motion` support.
+- A component set built on shadcn/ui primitives (button, input, select,
+  dropdown menu, table, tooltip, popover, sheet, badge, separator, label)
+  with consistent, documented usage conventions.
+
+**Configuration**
+Choosing a Theme Preset today happens through the codebase (`data-theme`
+attribute / preset provider), not through a finished end-customer settings
+screen. The in-app **Appearance Selector** that switches presets and color
+mode live is explicitly a development/evaluation tool for the design system
+itself (its own code labels it "not a final UX decision"), not a shipped
+customer-facing preference screen. Persistence today is per-browser
+(`localStorage`), not per-account or server-side.
+
+**Planned extensions**
+A **Product Theme** brand-override layer — see the dedicated entry below.
+
+**Implementation evidence**
+`docs/design/PROTEUS_DESIGN_SYSTEM.md` (Sections 3–9, 20–25);
+`apps/web/app/globals.css`; `apps/web/components/theme/`.
+
+---
+
+### Color Mode — Light / Dark / System
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+End users get a real, independently designed dark mode (not an automatic
+color inversion) and a mode that follows their OS preference, on every
+screen and every Theme Preset.
+
+**Included**
+Three-way Light / Dark / System switch, live system-preference tracking
+with no reload, no flash of unstyled content on load. Color Mode is fully
+independent of Theme Preset and of language/locale — changing one never
+affects the others (verified directly: switching locale while dark mode is
+active leaves the color mode and preset untouched, and vice versa).
+
+**Configuration**
+Same caveat as above: switching is currently exposed through the
+development/evaluation Appearance Selector, not a finished settings page.
+
+**Implementation evidence**
+`docs/design/PROTEUS_DESIGN_SYSTEM.md` Section 4 ("Preset ≠ Color Mode");
+`apps/web/components/theme/` (`next-themes`-based); `docs/I18N.md`'s
+"Locale independent of Product Theme / Color Mode" table.
+
+---
+
+### Responsive Application Shell
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A product built on Proteus gets a working authenticated application layout
+— top bar, primary navigation, main content area, account menu — that
+already behaves correctly on desktop and mobile, rather than needing to be
+built from scratch.
+
+**Included**
+A sticky top bar; a persistent sidebar on desktop that collapses to an
+overlay/drawer on mobile; an account menu (avatar/initials, sign-out); an
+email-verification banner shown to unverified users; consistent behavior
+across every Theme Preset. Navigation labels are configurable content (see
+Internationalization) but the shell's structure and mechanism are fixed.
+
+**Configuration**
+Navigation *content* (module labels, icons, ordering) is customizable by a
+product built on Proteus; the shell *mechanism* itself is not.
+
+**Implementation evidence**
+`apps/web/components/shell/` (`topbar.tsx`, `sidebar-nav.tsx`,
+`mobile-nav.tsx`, `user-menu.tsx`, `email-verification-banner.tsx`);
+`docs/design/PROTEUS_DESIGN_SYSTEM.md` Section 11 and Section 20 (Section
+20 is the authoritative record of what was actually built, per that
+document's own precedence rule — see "Documentation discrepancies found").
+
+---
+
+### Product Theme — Brand Customization Architecture
+
+**Status:** PLANNED
+
+**Customer value**
+Once built, this lets a product built on Proteus apply its own brand
+(colors, logo, typeface selection, control shape) on top of a Theme Preset
+— without forking or modifying Proteus itself.
+
+**Included**
+Nothing at runtime yet. What exists today is a complete, audited
+*architecture*: a named list of overridable CSS custom properties (brand
+colors, base neutrals, font selection/tracking, control/button/card
+shape/shadow), an explicit list of what a Product Theme can never touch
+(spacing, motion, component behavior, the accessibility baseline, which
+Theme Presets exist), and a documented CSS-specificity mechanism for how an
+override would take precedence over its base preset. No override rule is
+written in code today, and no product-facing configuration surface exists.
+
+**Configuration**
+Not applicable — there is nothing to configure yet.
+
+**Planned extensions**
+Runtime implementation of the override mechanism itself; a possible future
+per-color-mode override (a product supplying separate light/dark brand
+values) is documented as a *possibility*, not committed.
+
+**Implementation evidence**
+`docs/design/PROTEUS_DESIGN_SYSTEM.md` Section 15/15.1 — explicitly labeled
+"not yet implemented at runtime; architecture and documentation only."
+
+---
+
+## B. Authentication
+
+Auth Foundation v1 is complete and encapsulated behind `@proteus/auth` —
+`apps/web` never imports the underlying Better Auth library directly, and
+nothing described in this section introduces Organizations, Roles,
+Permissions, or Access. The multi-tenant isolation foundation is a separate
+capability, documented under Section E ("Multi-Tenant Isolation
+Foundation"); Organizations, roles, permissions, and RLS remain unbuilt
+(see "Not part of the current foundation," below).
+
+### Account Creation, Login & Session Management
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A working, secure account system out of the box — signup, login, logout,
+and session handling — with server-side route protection so a page is never
+protected only by hiding a link in the UI.
+
+**Included**
+Email/password signup and login; server-managed sessions; logout; every
+protected page (e.g. the authenticated dashboard, account security
+settings) independently re-verifies the session server-side and redirects
+unauthenticated visitors, rather than relying on client-side or
+middleware-only checks.
+
+**Implementation evidence**
+`packages/auth/src/server/session.ts` (`getAuthenticatedActor()`);
+`apps/web/app/page.tsx`, `apps/web/app/account/security/page.tsx` (each
+calls `getAuthenticatedActor()` and redirects independently);
+`docs/AUTHENTICATION_METHODS.md`.
+
+---
+
+### Email Verification & Password Reset
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+Standard account-security hygiene customers expect: proof of email
+ownership, and a safe way to recover a forgotten password without weakening
+the account.
+
+**Included**
+Link-based email verification sent on signup, with a resend option. Login
+is currently allowed regardless of verification status (a stricter
+"verified-only" policy is left to a future Tenant/Access layer, not part of
+the Foundation). Link-based password reset, single-use, expires in one
+hour, and **revokes the account's other active sessions** on a successful
+reset.
+
+**Implementation evidence**
+`docs/AUTHENTICATION_METHODS.md`; `packages/auth/src/server/mail.ts`;
+`packages/auth/AGENTS.md`'s "Unverified-email policy" section.
+
+---
+
+### Passwordless Sign-In (Email One-Time Code)
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A password-free login option: a user requests a one-time code by email and
+signs in with it — useful as a lower-friction alternative or a fallback
+when a user has forgotten their password.
+
+**Included**
+A six-digit, single-use, five-minute-lifetime code, rate-limited in
+production, sent to the email on file. Deliberately a login method only —
+requesting a code for an email with no account never creates one and never
+reveals whether the address is registered (a generic response either way).
+
+**Implementation evidence**
+`docs/AUTHENTICATION_METHODS.md`; `packages/auth/AGENTS.md`'s "Email OTP"
+section; `apps/web/components/auth/email-code-form.tsx`.
+
+---
+
+### Two-Factor Authentication (Authenticator App + Backup Codes)
+
+**Status:** IMPLEMENTED (opt-in, per user)
+
+**Customer value**
+Meaningful account-takeover protection: a user can require a time-based
+code from an authenticator app (Google Authenticator, 1Password, Authy,
+etc.) in addition to their normal sign-in, with single-use recovery codes
+for when the device isn't available.
+
+**Included**
+TOTP-based two-factor authentication, enabled/disabled by the user from
+their account security settings (requires re-entering the current
+password); ten single-use backup/recovery codes generated on enable, and
+regenerable on demand. Off by default — this is a per-user capability, not
+an organization-wide policy (that would be a future Tenant/Access
+decision).
+
+**Implementation evidence**
+`docs/AUTHENTICATION_METHODS.md`; `apps/web/components/account/two-factor-panel.tsx`;
+`apps/web/app/(auth)/two-factor/page.tsx`.
+
+---
+
+### Method-Independent 2FA Enforcement
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A concrete, verifiable security guarantee that is easy to get wrong in most
+off-the-shelf auth setups: once a user turns two-factor authentication on,
+**every** supported sign-in method honors it — not just the password form.
+An identity provider's own MFA is not silently treated as a substitute.
+
+**Included**
+If two-factor authentication is enabled, email/password, passwordless email
+code, Google OAuth, and Microsoft OAuth sign-ins all require completing the
+same authenticator-app or backup-code challenge before a session is
+granted — enforced centrally, server-side, not by any client-side check.
+Empirically tested end-to-end for the password and passwordless-email
+paths (including invalid-code rejection and backup-code completion); the
+same server-side mechanism applies structurally to OAuth sign-in
+regardless of provider, though the real Google/Microsoft network exchange
+itself has not been exercised end-to-end (see "Social Sign-In," below).
+
+**Implementation evidence**
+`packages/auth/src/server/two-factor-gate.ts`; `packages/auth/AGENTS.md`'s
+"The Proteus 2FA invariant" section; `docs/AUTHENTICATION_METHODS.md`.
+
+---
+
+### Social Sign-In (Google & Microsoft OAuth)
+
+**Status:** CONFIGURABLE
+
+**Customer value**
+Lets end users sign in with an existing Google or Microsoft account instead
+of creating a new password, when a deployment chooses to enable it.
+
+**Included**
+Google and Microsoft OAuth sign-in, each independently optional. Automatic
+account linking to an existing email/password account when the provider
+confirms the email is verified; sign-in is rejected outright (no duplicate
+account is silently created) when it isn't. Microsoft sign-in supports both
+personal Microsoft accounts and work/school (Entra ID) accounts by default,
+restrictable per deployment.
+
+**Configuration**
+Each provider requires its own client ID and secret
+(`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`,
+`MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET`, registered against
+`{BETTER_AUTH_URL}/api/auth/callback/{google|microsoft}`). A deployment
+with neither configured boots normally with those sign-in options simply
+absent — every other authentication method still works.
+
+**Important limitation, stated plainly:** the real Google/Microsoft
+authorization exchange has **not** been validated end-to-end in this
+environment, because no real OAuth application credentials have been
+configured here. The integration is implemented and structurally verified
+(hook registration, account-linking policy, the 2FA-enforcement gate all
+confirmed against the real code and a running server); the live
+provider round trip itself is the one piece that requires a deployment
+with real credentials to confirm. Do not represent Google/Microsoft OAuth
+as end-to-end tested until that run has actually happened.
+
+**Implementation evidence**
+`docs/AUTHENTICATION_METHODS.md`; `packages/auth/AGENTS.md`'s "OAuth" and
+"Account linking" sections; `.env.example`.
+
+---
+
+### Authentication backlog (not yet available)
+
+Documented, intentionally deferred — not started, and not to be presented
+as available:
+
+- **Passkeys / WebAuthn** — phishing-resistant, passwordless authentication.
+  WebAuthn is the underlying browser/platform standard; a passkey is a
+  modern, often-synchronizable credential built on it (Face ID, Touch ID,
+  Windows Hello, hardware security keys, cross-device sync).
+- **SMS one-time codes** — deliberately not planned as a near-term default
+  (external provider cost/dependency, weaker security than TOTP/email due
+  to SIM-swap risk).
+- **Additional OAuth providers** (Apple, GitHub, etc.) — mechanically
+  similar to Google/Microsoft; added per-product as needed, not shipped
+  speculatively.
+- **Enterprise SSO** (OIDC/SAML against a customer's own identity
+  provider) — depends on multi-tenant organization support, which has not
+  started (see below).
+
+**Implementation evidence:** `docs/AUTHENTICATION_METHODS.md`'s "Backlog"
+section.
+
+---
+
+## C. Internationalization
+
+### International-First Foundation
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A product built on Proteus is not locked into English — the entire
+authenticated application is translation-driven from the start, and a new
+language can be added without redesigning routes, components, or the
+application shell.
+
+**Included**
+`next-intl`-based localization covering the full authenticated surface:
+login, signup, forgot/reset password, email verification, passwordless
+email-code sign-in, two-factor challenge and account-security screens,
+navigation, and application shell chrome. American English (`en-US`) is
+the canonical/default locale; Brazilian Portuguese (`pt-BR`) is the
+initial second locale, kept at full key parity. Locale resolution order:
+a future persisted user preference (not yet applicable — no such
+preference model exists) → a locale cookie set when a user picks a
+language → the browser's `Accept-Language` header → `en-US` default.
+Translations are consumed correctly in both Server Components
+(`getTranslations()`) and Client Components (`useTranslations()`) — no
+component was moved to the client merely to support translation.
+
+**Configuration**
+Existing authenticated routes (`/login`, `/account/security`, etc.) are
+**not** locale-prefixed and are not changed by this work — that is a
+deliberate decision for the authenticated application, distinct from a
+possible future public marketing/documentation site, which may use
+locale-prefixed URLs (`/en/...`, `/pt-br/...`) for SEO. That would be a
+separate, later routing decision and does not exist today.
+
+**Coverage:** every operator-visible string in the authenticated application —
+the shell, the auth screens, the account/security screen, **and** the Overview
+evaluation dashboard and the Appearance Selector — is internationalized through
+translation keys. A non-English browser sees the entire authenticated view in
+one language. The only literals left are proper nouns (the "Proteus" brand,
+authenticator-app names, Theme Preset identifiers) and illustrative metric
+*values* on the demo dashboard ("128", "99.98%") — not copy. Locale key parity
+between `en-US.json` and `pt-BR.json` is enforced by an automated test
+(`apps/web/test/messages-parity.test.mjs`).
+
+**Implementation evidence**
+`docs/I18N.md`; `apps/web/messages/{en-US,pt-BR}.json`; `apps/web/i18n/request.ts`;
+`apps/web/test/messages-parity.test.mjs`.
+
+---
+
+### Language Switching & Persistence
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+An end user can change their language from within the application, and it
+stays changed.
+
+**Included**
+A language selector in the application shell (English / Português
+(Brasil)); switching persists via a server-set cookie, survives a page
+refresh and a new browser tab, and never affects Color Mode or Theme
+Preset. Verified directly, in both directions (switching to Portuguese and
+back to English).
+
+**Implementation evidence**
+`apps/web/components/shell/language-switcher.tsx`;
+`apps/web/app/actions/locale.ts`.
+
+---
+
+### Localized Transactional Email
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+Account emails (verification, password reset, sign-in code) match the
+recipient's language, not just the in-app UI.
+
+**Included**
+The same locale-resolution logic used for the web UI also resolves the
+locale for each transactional email at send time (from the request's
+cookie/`Accept-Language`, without needing a Next.js-specific mechanism).
+English and Portuguese copy is complete for all three current
+transactional email types. Verified end-to-end: real emails triggered in
+both locales render fully translated subject lines, body copy, and
+call-to-action text.
+
+**Configuration**
+Adding a further locale requires adding one more entry to a small,
+package-owned message table (see `docs/I18N.md`'s "Adding a new locale"),
+a developer task — not an end-user or admin-configurable setting.
+
+**Implementation evidence**
+`packages/auth/src/server/mail-messages.ts`,
+`packages/auth/src/server/mail-locale.ts`; `docs/I18N.md`'s "Transactional
+email localization" section.
+
+---
+
+### Locale-Aware Formatting Foundation
+
+**Status:** IMPLEMENTED (foundation only — not yet exercised by product UI)
+
+**Customer value**
+When a product built on Proteus needs to display a date, number, or
+currency, the correct locale-aware formatting mechanism is already in
+place — a developer doesn't have to introduce a formatting library or
+write custom logic.
+
+**Included**
+`next-intl`'s formatter (wrapping the native `Intl` APIs), available in
+both Server and Client Components. No current screen in the application
+actually displays a date, number, or currency yet, so this is
+infrastructure ready for use, not a feature in active use today.
+
+**Implementation evidence**
+`docs/I18N.md`'s "Formatting" section.
+
+---
+
+## D. Transactional Email Foundation
+
+### Provider-Neutral Mail Delivery
+
+**Status:** IMPLEMENTED (production sending is CONFIGURABLE)
+
+**Customer value**
+Account-related emails work out of the box in development with zero setup,
+and in production without being locked into a specific email vendor.
+
+**Included**
+A single internal send function used by every Proteus-authored email.
+SMTP is the transport (self-hostable, no proprietary email API required).
+In development, with no SMTP configured, every email is instead captured
+to a local file for inspection — no real email is ever sent and no
+credentials are needed to develop against auth flows. **No third-party
+transactional-email API (e.g. Resend, SendGrid, Amazon SES, Postmark) is
+integrated today** — SMTP is the only supported transport currently
+implemented; the abstraction is provider-neutral by design, so a specific
+provider adapter could be added later behind the same interface, but none
+exists yet.
+
+**Configuration**
+Production sending requires `SMTP_HOST`, `SMTP_PORT`, and `SMTP_FROM` (plus
+`SMTP_USER`/`SMTP_PASSWORD` if the relay requires authentication). A
+production deployment with no SMTP configured fails loudly when it tries
+to send, rather than silently falling back to local file capture.
+
+**Current use cases:** email verification, password reset, and passwordless
+sign-in codes (see Authentication, above; localization covered under
+Internationalization, above).
+
+**Implementation evidence**
+`packages/mail/AGENTS.md`; `packages/mail/src/server/send-mail.ts`;
+`.env.example`.
+
+---
+
+## E. Database & Data Foundation
+
+### Relational Data Foundation
+
+**Status:** IMPLEMENTED (for what currently exists: identity, sessions, and authentication data)
+
+**Customer value**
+A product built on Proteus runs on a standard, self-hostable relational
+database with version-controlled schema changes — no proprietary managed
+database service is required, and schema history is auditable rather than
+applied by hand.
+
+**Included**
+PostgreSQL as the database, accessed exclusively through Prisma-managed
+migrations — schema changes are version-controlled, applied in order, and
+never edited retroactively once shared. Database access is isolated behind
+a single internal package boundary; application code does not reach the
+database directly. Today's schema covers what Authentication needs (user
+identity, sessions, linked OAuth accounts, two-factor credentials) plus the
+tenancy control plane (`Tenant`, `TenantMembership` — see "Multi-Tenant
+Isolation Foundation" below). There is no other product-domain data model
+(no organization, billing, roles, or permissions schema) yet, by design.
+
+**Configuration**
+Not applicable to a customer directly — this is an operator/deployment
+concern (pointing Proteus at a PostgreSQL instance), not an end-user
+setting. There is no formally published minimum-supported-PostgreSQL-version
+matrix; avoid stating one that isn't documented.
+
+**Implementation evidence**
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 9.
+
+---
+
+### Multi-Tenant Isolation Foundation
+
+**Status:** IMPLEMENTED (foundation only — see the precise scope and the
+explicit exclusions below)
+
+**Customer value**
+A product built on Proteus has a single, enforced data-isolation boundary
+from the start: every request resolves to exactly one tenant through one
+server-side, fail-closed code path, and tenant-owned data access is designed
+so that "forgetting the tenant filter" is caught at multiple independent
+layers rather than silently leaking one tenant's data to another.
+
+**Included**
+- **`Tenant`** as the mandatory isolation boundary (minimal: id, globally
+  unique slug, name, lifecycle status, timestamps — no billing, branding,
+  locale, roles, or organization fields) and **`TenantMembership`** as the
+  `User`↔`Tenant` association (association only — no role, permission, or
+  entitlement).
+- A **fail-closed `TenantContext` resolver**: authenticated actor → candidate
+  tenant (explicit selector or a first-party `proteus_active_tenant`
+  candidate cookie, revalidated every request) → tenant exists → tenant is
+  active → the actor is an active member → an immutable context is issued.
+  Any missing, ambiguous, or errored step denies with a stable reason code;
+  a single-membership user auto-resolves; a user with several memberships and
+  no selection is asked to choose (never guessed).
+- **Layered enforcement:** a tenant-context-bound repository pattern whose
+  methods cannot be given a different tenant; a database-client backstop that
+  fails loudly if tenant-owned data is touched with no tenant context; and an
+  automated schema check that every model is either explicitly global or
+  correctly shaped for tenant ownership.
+- A separate, audited **`SystemDataAccess`** path for sanctioned cross-tenant
+  or administrative operations, which refuses to run without an operator/
+  service identity, a reason, and a correlation id.
+- Structured audit log lines for tenant denials, resolution errors, tenant
+  selections, and every cross-tenant system operation.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **Organizations / organization membership / invitations** — a separate,
+  optional, **PLANNED** capability with its own future decision record. A
+  Proteus product can run indefinitely on tenants + memberships with no
+  organization concept at all.
+- **Roles, permissions, RBAC, authorization decisions** — `packages/access`
+  has not started (PLANNED). Being an active tenant member is not an
+  authorization decision.
+- **Billing, plans, entitlements** tied to a tenant — not present.
+- **PostgreSQL Row-Level Security** — **PLANNED**, not active and not
+  configurable. The schema is "RLS-ready" (shaped so a future policy can be
+  added), but RLS enforcement, the least-privilege database role, and the
+  transaction-scoped tenant context it needs are gated on a dedicated future
+  decision record and have not been built.
+- A tenant-selection / tenant-switcher **UI**, and any tenant-owned
+  product data model — the first tenant-owned models will come from
+  consuming products, not the foundation.
+
+**Configuration**
+No end-user configuration. Tenants are created through the internal
+provisioning path; there is no self-serve tenant creation screen yet.
+
+**Implementation evidence**
+`docs/adr/ADR-011-tenancy-foundation-v1.md`; `packages/tenancy/AGENTS.md`;
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 7.
+
+---
+
+### Tenant-Scoped Role & Permission Authorization
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and exclusions
+below)
+
+**Customer value**
+Every action in a product built on Proteus is authorized by one server-side,
+default-deny decision — *may this user, in this tenant, perform this
+permission?* — with a stable, explainable reason. A single-operator product
+works with zero setup; a multi-role product defines its own roles and
+permission vocabulary without changing Proteus.
+
+**Included**
+- **Tenant-scoped roles.** A role is a named bundle of permissions within one
+  tenant (`key` immutable, display name editable). Proteus ships exactly one
+  built-in role — **Owner** — created for every tenant at provisioning, holding
+  all permissions in its tenant through an explicit, explainable grant;
+  undeletable; its last holder cannot be removed. Products define any other
+  roles.
+- **Product-agnostic permissions.** A permission is a canonical namespaced
+  string (`proteus.access.role.write`, `acme.invoice.approve`). Proteus ships
+  only its own `proteus.access.*` management vocabulary; a consuming product
+  declares its own in code, and a single explicit deployment step reconciles a
+  persisted catalog (adding, reactivating, or deactivating — never deleting —
+  entries).
+- **Assignments.** Users are granted roles through a dedicated assignment
+  record (not through tenant membership). A user may hold several roles; their
+  effective permissions are the union.
+- **A decision API and an enforcement helper**, usable identically from server
+  components, server actions, route handlers, and background jobs. Default is
+  deny; the environment never changes an "allowed" outcome. Administrative
+  changes (create role, grant/revoke permission, assign/unassign role) are
+  themselves permission-gated.
+- **Isolation by construction.** Authorization data is reachable only through
+  Proteus's authorization package; application code cannot grant itself a role
+  by writing to the database directly, and a cross-tenant role link is
+  impossible at the database-constraint level.
+- **Security-decision logging.** Every denied decision and every
+  administrative change is logged as a structured line; granted decisions are
+  not logged by default (low noise).
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **Attribute-, ownership-, relationship-, or instance-level rules; a policy
+  language/engine (ABAC); explicit deny rules.** V1 is role-and-permission
+  (RBAC) only, at the permission-type level. These are a separate future
+  capability.
+- **Direct user→permission grants** (bypassing roles) — deferred.
+- **A client-side permission summary** for driving UI visibility — deferred
+  until a concrete product needs it. Server-side authorization is the only
+  boundary.
+- Turning these decisions into **durable audit records** — that is the
+  separate Audit foundation (see "Tenant-Scoped Durable Audit" below). Access
+  itself only emits operational stdout logs; the application layer bridges the
+  audit-worthy mutations.
+- **Organizations, teams, groups, enterprise hierarchy, SSO** — Access works
+  permanently with tenants + memberships + roles and no organization concept.
+- **Entitlement / plan / billing-based access** — not present.
+- **PostgreSQL Row-Level Security** — the authorization tables are RLS-ready
+  but RLS is not enabled or configurable (see the tenancy entry).
+
+**Configuration**
+No end-user configuration. The permission-catalog reconciliation is an
+operator deployment step, run when the code permission registry changes — not
+on every application start.
+
+**Implementation evidence**
+`docs/adr/ADR-012-access-rbac-foundation-v1.md`; `packages/access/AGENTS.md`;
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 8.
+
+---
+
+### Tenant-Scoped Durable Audit
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
+exclusions below)
+
+**Customer value**
+A product built on Proteus gets a durable, tenant-scoped record of meaningful
+actions — *who did what, to which resource, in which tenant, when, with what
+outcome*, plus an optional correlation id — that persists independently of
+application-log rotation and, where required, is written in the same database
+transaction as the change it describes (so there is never a record of a change
+that did not happen, nor a change with no record).
+
+**Included**
+- Two record types: a **tenant-scoped** audit event (isolated per tenant, with
+  cross-tenant reads and writes prevented by construction) and a **global**
+  system/control-plane event (tenant provisioning, permission-registry
+  synchronization, owner bootstrap), which Proteus writes automatically.
+- **Actor and target are recorded as historical snapshots**, not links — an
+  audit record stays meaningful and intact after the user or the affected
+  resource is deleted.
+- **Product-agnostic event names** (`namespace.domain.action`) that a consuming
+  product defines in its own code — no registration, no catalog.
+- **Bounded, sanitized metadata**: a small JSON context with a strict
+  write-time check that rejects (never silently strips) prohibited content —
+  passwords, tokens, secrets, credentials, cookies, session values, API keys,
+  OAuth/TOTP material — oversized payloads, arrays, and whole-object dumps,
+  while allowing ordinary fields and an optional `{ from, to }` change summary.
+- **Explicit durability**: a "required" mode where a failed audit write rolls
+  the business change back, and a "best-effort" mode where a failed write is
+  logged and does not block an already-independent action — the caller must
+  choose, there is no hidden default.
+- A **minimal read API**: newest-first, cursor-paginated, tenant-scoped, with a
+  fixed filter set (event, actor, resource, correlation, outcome, time range).
+  Viewing audit history is default-deny and gated by a permission
+  (`proteus.audit.read`).
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **Not tamper-proof / not database-immutable / not WORM / no cryptographic
+  integrity.** Audit is append-only *by API contract* — the application cannot
+  update or delete records through the audit API — but database-level
+  enforcement is future work. Make no legal-evidence or compliance claim.
+- **An event bus / message queue / outbox / event sourcing / CQRS** — a
+  Domain-Events foundation is separate and not built. Audit records are not
+  messages; nothing subscribes to them.
+- **SIEM, analytics, dashboards, or a query language** — not present.
+- **Audit export** (files, PDFs, feeds) — not present; the `proteus.audit.export`
+  permission is deliberately not defined yet.
+- **IP address / user-agent capture** — not recorded; Audit does not parse HTTP.
+- **Retention, anonymization, or legal-hold policy** — not present. Deleting a
+  tenant currently deletes its tenant-scoped audit; a future tenant-lifecycle
+  decision will revisit that.
+- **PostgreSQL Row-Level Security** — the tenant-scoped audit table is
+  RLS-ready but RLS is not enabled or configurable.
+
+**Configuration**
+No end-user configuration. Recording is automatic where Proteus performs the
+action; a consuming product calls the audit API from its own server code.
+
+**Implementation evidence**
+`docs/adr/ADR-013-audit-event-log-foundation-v1.md`; `packages/audit/AGENTS.md`;
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 9a.
+
+---
+
+### Tenant-Scoped File Storage
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
+exclusions below)
+
+**Customer value**
+A product built on Proteus can store and retrieve files (photos, documents,
+generated PDFs) with tenant isolation from day one, without its own code ever
+touching a filesystem path, an S3 API, a VPS directory, or a public URL. The
+database record and the binary object are separate concerns: metadata and a
+server-generated key live in the database; the bytes live in a pluggable
+storage backend and never in the database.
+
+**Included**
+- A generic **stored-file record** (owned by Proteus) plus a
+  consuming-product-owned link from its own entity to that record — not a
+  generic "attach anything to anything" system.
+- A narrow, **pluggable storage-provider contract** shaped so a future
+  S3-compatible backend is a drop-in with no change to any product data model.
+  v1 ships a **local filesystem provider**.
+- **Server-generated object keys** (never derived from the uploaded filename,
+  the browser's declared type, or any client input; never accepted from a
+  request); original / display filenames are treated as sanitised metadata
+  only and can never become a filesystem path or a response-header injection.
+- **Streamed upload** (never buffered whole in memory) with a **server-side
+  upload policy** set by the calling product (allowed content types, a maximum
+  size, whether an empty file is allowed) — the browser-declared content type
+  and the file extension are advisory; the type detected from the file's own
+  bytes is what must satisfy the policy. A foundation size ceiling (100 MiB by
+  default, configurable) that no policy can exceed. Zero-byte files rejected by
+  default.
+- A **SHA-256 content hash** of every file, computed in one streaming pass.
+- **Authorized, application-streamed download** — no public, permanent, signed,
+  or pre-signed URLs. Only a fully-written ("ready") file is served.
+- A **two-phase lifecycle** ("pending" then "ready") with automatic
+  compensation when the database and the storage backend disagree, and a
+  **callable reconciliation** routine (run manually / in maintenance) that
+  cleans up stuck pending records and orphaned rows.
+- Support for **server-generated files** (e.g. a rendered PDF) through the same
+  record, provider, key mechanism, checksum, and lifecycle.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **An S3 / Cloudflare R2 / MinIO provider** — the contract is shaped for one,
+  but v1 has only the local filesystem provider. No cloud SDK dependency.
+- **Public, permanent, signed, or pre-signed URLs; a CDN.** Files are only
+  reachable through an authorized application stream.
+- **Direct-to-cloud (pre-signed) upload; resumable / chunked upload.**
+- **Malware / virus scanning** — not present; the lifecycle has a seam for a
+  future scan step, nothing more.
+- **Backups of stored objects.** Files v1 does not back up anything.
+- **Legal-evidence or tamper-proof integrity** — the SHA-256 is a content hash
+  only, not proof of time, signer, or chain of custody.
+- **Permanent retention guarantees; deletion/legal-hold/privacy lifecycle.**
+- **Encryption-at-rest guarantees** beyond whatever the storage backend / host
+  provides.
+- **Image processing, thumbnails, OCR, transcoding.**
+- **Deduplication** (cross-tenant or same-tenant) and **per-tenant storage
+  quotas / billing.**
+- **A file-manager UI or a generic polymorphic attachment system.**
+- **PostgreSQL Row-Level Security** — the stored-file records are RLS-ready but
+  RLS is not enabled or configurable; the physical storage layer needs its own
+  provider-side isolation independently of the database.
+- Deleting a tenant currently removes its stored-file **metadata** but not the
+  **physical objects** — orchestrated physical cleanup on tenant deletion is a
+  future capability.
+
+**Configuration**
+Operator/deployment only: `PROTEUS_STORAGE_PROVIDER` (`local`),
+`PROTEUS_STORAGE_LOCAL_ROOT` (an absolute path that must be outside any
+web-served directory), and an optional `PROTEUS_STORAGE_MAX_BYTES` ceiling.
+No client-visible setting.
+
+**Implementation evidence**
+`docs/adr/ADR-014-files-storage-foundation-v1.md`; `packages/files/AGENTS.md`;
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 9b.
+
+---
+
+## F. Application Foundation
+
+### Modern Application Stack
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A product built on Proteus starts on a current, actively maintained web
+stack rather than something a team will need to migrate off of soon.
+
+**Included**
+Next.js (App Router), React, and TypeScript throughout; Tailwind CSS and
+shadcn/ui for styling and component primitives; a pnpm-workspace/Turborepo
+monorepo that keeps reusable capabilities (`packages/*`) cleanly separated
+from the application that consumes them (`apps/web`), enforced by
+directional dependency rules (packages never depend on apps).
+
+**Implementation evidence**
+`ARCHITECTURE.md` Sections 3–4; root `package.json`/`pnpm-workspace.yaml`.
+
+---
+
+### Security-Oriented Server/Client Boundaries
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+Reduces an entire class of real-world security mistakes (secrets or
+privileged logic accidentally shipped to the browser) by construction
+rather than by developer discipline alone.
+
+**Included**
+Server-only code is enforced at the module level (a client-bundle build
+fails if server-only logic leaks in); the application never imports the
+underlying authentication library directly, only Proteus's own facade;
+environment configuration (database connection, auth secret, SMTP, OAuth
+credentials) is validated once at startup and fails loudly on
+misconfiguration rather than degrading silently. Confirmed directly: no
+secret values are present in the built client-side JavaScript bundle.
+
+**Implementation evidence**
+`packages/auth/AGENTS.md`; `packages/config/src/server/*.ts`;
+`ARCHITECTURE.md` Section 6.
+
+---
+
+### Reverse-Proxy Origin Compatibility (opt-in)
+
+**Status:** CONFIGURABLE
+
+**Customer value**
+Optional compatibility mode for affected CyberPanel/OpenLiteSpeed reverse
+proxy deployments. That specific proxy stack duplicates the browser `Origin`
+request header on the way to the Node backend. A standards-compliant
+CSRF/origin check correctly rejects it — breaking signup and login — and
+Next.js's Server Action origin check cannot even parse it, so every Server
+Action (e.g. switching the interface language) fails with an error screen.
+Rather than weakening those checks or requiring a different proxy, a
+deployment behind such a proxy can turn on a narrow, documented compatibility
+mode and keep strict origin validation intact on both paths.
+
+**Included**
+- A single server-side setting, `PROTEUS_PROXY_COMPAT`, **disabled by
+  default**. With no value set, behavior is unchanged and the browser
+  `Origin` header reaches every check exactly as received.
+- One mode, `cyberpanel-ols`, with **one shared normalization rule** applied
+  at two ingress points — before Better Auth's API-route check, and (via an
+  `apps/web` Proxy) before Next.js's Server Action check. An exact
+  byte-identical duplicate of the genuine `Origin` value is collapsed back to
+  one; anything else — mixed values, malformed values, a single value, no
+  `Origin` — is passed through untouched.
+- It makes no trust decision: whether the resulting origin is allowed is
+  still decided solely by each framework's own trusted/allowed-origin list. A
+  duplicated *untrusted* origin is still rejected. No hostname is hardcoded.
+- Server-side only; never shipped to the browser bundle.
+
+**When not to enable it:** any other proxy (or none); when the proxy can be
+configured to forward a single `Origin`; when the backend already receives
+one `Origin`. This is a compatibility shim for a known vendor defect, not
+general "OpenLiteSpeed support."
+
+**Implementation evidence**
+[ADR-009](adr/ADR-009-reverse-proxy-origin-compat.md); `docs/PROXY_COMPATIBILITY.md`;
+`packages/config/src/proxy-compat.ts` (shared rule);
+`packages/config/src/server/proxy-compat-env.ts`;
+`packages/auth/src/server/handlers.ts` (guard #1);
+`apps/web/proxy.ts` (guard #2);
+`packages/config/test/proxy-compat.test.mjs`,
+`packages/auth/test/proxy-compat.test.mjs`.
+
+---
+
+## Not part of the current foundation
+
+The following are part of Proteus's longer-term direction but have **not
+started** in this repository. They must not be described as implemented,
+in progress, configurable, or imminent in any commercial material:
+
+- **Organizations / organization membership / invitations** — a separate,
+  **optional** capability (`docs/adr/ADR-011` and `docs/adr/ADR-012` make it
+  explicitly not required, not part of the initial tenancy or access
+  sequence). Not started; a future dedicated decision record will define it
+  and any relationship to `Tenant`. Multi-tenant *isolation* and *role/
+  permission authorization* are implemented (see "Multi-Tenant Isolation
+  Foundation" and "Tenant-Scoped Role & Permission Authorization" above) — but
+  organizations, tenant billing, and PostgreSQL RLS are not.
+- **Entitlements / plan- or billing-based access** — not built. Access v1
+  keeps Permission, Policy, and Entitlement distinct; only Permission (via
+  roles) exists (`docs/adr/ADR-012`).
+- **Contextual policy / ABAC, instance-level rules, a policy engine, direct
+  user→permission grants, a client permission summary** — deferred; each is a
+  separate future decision record (`docs/adr/ADR-012`).
+- **PostgreSQL Row-Level Security** — PLANNED (`docs/adr/ADR-011`..`ADR-014`).
+  The tenancy, access, audit, and file-storage schemas are RLS-ready, but RLS
+  is not enabled or configurable and is gated on a dedicated future decision
+  record.
+- **S3 / Cloudflare R2 / MinIO storage; public / signed / pre-signed URLs; a
+  CDN; direct-to-cloud or resumable upload; malware scanning; object backups;
+  deduplication; storage quotas; a file-manager** — the **file-storage
+  foundation** (see "Tenant-Scoped File Storage" above) is implemented with a
+  local filesystem provider only; all of these are explicitly not built
+  (`docs/adr/ADR-014`). Physical cleanup of stored objects when a tenant is
+  deleted is future work (a Tenant Lifecycle decision record).
+- **Domain events / event bus / outbox** — a separate future foundation
+  (`docs/adr/ADR-013` §1). The **durable audit** capability (see
+  "Tenant-Scoped Durable Audit" above) is implemented, but it records history;
+  it is not a message bus, and Audit export / retention / anonymization /
+  IP-user-agent capture / database-level immutability are not built.
+- **Billing, subscriptions, credits, API keys, admin tooling, background
+  jobs** — all explicitly listed as deferred, not-yet-scaffolded capabilities
+  in `ARCHITECTURE.md` Section 5; none exist in this repository in any form.
+  (File storage is now implemented as a foundation — see "Tenant-Scoped File
+  Storage" above — with the exclusions listed there.)
+
+---
+
+## Launch / Marketing Notes
+
+Factual material for future landing-page and positioning work — not final
+copy, and not a source of claims by itself.
+
+**Strongest currently verified differentiators**
+- Method-independent two-factor enforcement (Google/Microsoft/passwordless
+  email sign-in all honor 2FA once enabled, not just the password form) —
+  implemented as a real, centrally enforced server-side invariant, tested
+  end-to-end for every method that doesn't require external credentials.
+- International-first architecture verified working end-to-end, including
+  localized transactional email — not just UI strings.
+- A real ten-preset design system with genuine per-preset visual
+  distinction (typography, shape, and color — not just a recolored
+  template), with a documented (not yet built) path to full product brand
+  customization.
+- Self-hostable by construction: PostgreSQL, SMTP, and no mandatory
+  third-party SaaS dependency for any currently implemented capability.
+
+**Capabilities that require external configuration before they do
+anything customer-visible**
+- Google OAuth, Microsoft OAuth (client credentials).
+- Production email delivery (SMTP relay credentials).
+
+**Claims that must NOT yet be made**
+- Any claim of Google/Microsoft OAuth being tested end-to-end with real
+  provider credentials — it has not been, in this repository.
+- Any claim of a finished, customer-facing appearance/branding settings
+  screen — the current Appearance Selector is a development/evaluation
+  tool, and Product Theme (real brand override) is architecture only, not
+  implemented.
+- Any claim involving Organizations, organization membership/invitations,
+  tenant billing/entitlements, PostgreSQL RLS, an ABAC/policy engine, an event
+  bus / outbox, or admin UI — none exist yet. The multi-tenant **isolation
+  foundation**, **tenant-scoped role/permission authorization** (RBAC,
+  default-deny, server-enforced, one built-in Owner role), and **tenant-scoped
+  durable audit** are implemented and may be described as such, but only within
+  the precise scope in their entries above — not as enterprise IAM, not as an
+  ABAC/policy engine, not as multi-tenant SaaS product-readiness, not with any
+  tenant-facing UI.
+- Any claim that the durable audit is tamper-proof / database-immutable / WORM /
+  cryptographically verifiable / compliant / legal evidence, or an event bus /
+  SIEM / analytics — it is append-only by API contract only, records history
+  (does not deliver messages), and has no export / retention / IP-user-agent
+  capability.
+- "Enterprise-grade," "production-ready," pricing, customer counts,
+  testimonials, uptime, performance, or compliance/security-certification
+  claims — none are established or defensible from this repository as it
+  stands today.
+
+**Useful for future screenshots/demos**
+- The ten Theme Presets side by side, light and dark.
+- The two-factor enable flow (QR code + backup codes) and the challenge
+  screen.
+- The language switcher changing the UI live, including a localized
+  transactional email.
+
+**Implementation gaps that could materially affect commercial
+positioning**
+- No finished settings UI exists for either appearance or account
+  preferences beyond the two-factor panel — a real "Settings" experience
+  doesn't exist yet.
+- OAuth's real-provider path is unverified end-to-end; a design partner or
+  early customer relying on Google/Microsoft sign-in should have that
+  path validated with real credentials before launch.
+- The multi-tenant **isolation foundation**, **tenant-scoped RBAC
+  authorization**, and **tenant-scoped durable audit** exist (tenant model,
+  fail-closed `TenantContext`, layered enforcement; default-deny
+  `authorize`/`requirePermission`, one built-in Owner role, code+catalog
+  permission registry; append-only-by-API audit with atomic-with-the-change
+  recording and a permission-gated read), but there is still no organization
+  model, no ABAC/policy engine, no direct-grant path, no tenant
+  billing/entitlements, no PostgreSQL RLS, no event bus / outbox, no audit
+  export/retention/immutability, and no tenant/role/audit management UI —
+  positioning that implies a complete multi-tenant SaaS product or enterprise
+  IAM would be inaccurate until those ship.
+
+---
+
+## Documentation discrepancies found
+
+Both discrepancies originally recorded here have since been corrected at
+the source, in a dedicated documentation-consistency cleanup:
+
+1. ~~Root `README.md`/`ARCHITECTURE.md` describing a pre-scaffold, "no
+   application code exists" state.~~ **Resolved.** `README.md`'s "Current
+   Status" section and `ARCHITECTURE.md`'s Section 16 now state the
+   verified current implementation (working application foundation, Design
+   System, Auth Foundation v1, Internationalization Foundation v1,
+   PostgreSQL/Prisma persistence). Section 16 has since been updated again
+   for Tenancy Foundation v1 (ADR-011): the multi-tenant isolation
+   foundation is now implemented, while Organizations, `packages/access`,
+   and PostgreSQL RLS have not started.
+2. ~~`docs/design/PROTEUS_DESIGN_SYSTEM.md` Sections 11 and 18 headed
+   "Conceptual only — no implementation."~~ **Resolved.** Both section
+   introductions now state plainly that the Application Shell and the
+   Appearance Selector are implemented in `apps/web` (per Section 20),
+   while still correctly noting the Appearance Selector remains an
+   evaluation tool with `localStorage`-only persistence, not a finished
+   customer-facing settings feature — no design decision or historical
+   content in either section was altered.
+
+No other disagreement between documentation and implementation has been
+found for the capabilities recorded in this catalog.

@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import {
+  DM_Sans,
+  Geist_Mono,
+  Inter,
+  Libre_Baskerville,
+  Outfit,
+  Plus_Jakarta_Sans,
+  Roboto,
+} from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale } from "next-intl/server";
+import "./globals.css";
+import { cn } from "@/lib/utils";
+import { ColorModeProvider } from "@/components/theme/color-mode-provider";
+import { PresetProvider } from "@/components/theme/preset-provider";
+import {
+  DEFAULT_THEME_PRESET,
+  presetAntiFlashScript,
+} from "@/components/theme/preset-constants";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+/**
+ * Typography is now a per-preset trait (docs/design/PROTEUS_DESIGN_SYSTEM.md,
+ * Section 3/6/22): each Theme Preset may declare its own structural
+ * typeface, matched to real research (docs/design/research/
+ * TWEAKCN_PRESET_REFERENCE.md), not forced to Inter. All faces are loaded
+ * upfront, self-hosted via next/font (no runtime Google Fonts request, no
+ * FOUC on preset switch — see globals.css's `--font-sans` indirection per
+ * `[data-theme]` block), at the cost of preloading faces for presets that
+ * aren't currently active. Acceptable trade-off for this evaluation build;
+ * a future iteration could lazy-load per preset.
+ */
+const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
+const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+const libreBaskerville = Libre_Baskerville({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-libre-baskerville",
+});
+const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-plus-jakarta-sans",
+});
+const roboto = Roboto({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-roboto",
+});
+
+export const metadata: Metadata = {
+  title: "Proteus SaaS Foundation",
+  description: "One foundation. Any product.",
+};
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Resolved by i18n/request.ts (docs/I18N.md) — cookie → Accept-Language →
+  // default. Independent of Product Theme/Color Mode (data-theme/
+  // suppressHydrationWarning below are untouched by this).
+  const locale = await getLocale();
+
+  return (
+    <html
+      lang={locale}
+      data-theme={DEFAULT_THEME_PRESET}
+      className={cn(
+        "font-sans",
+        inter.variable,
+        dmSans.variable,
+        geistMono.variable,
+        libreBaskerville.variable,
+        outfit.variable,
+        plusJakartaSans.variable,
+        roboto.variable,
+      )}
+      suppressHydrationWarning
+    >
+      {/*
+        Blocking, pre-hydration script: applies the stored Theme Preset to
+        <html> before first paint (Section 18 — "avoid flash if a simple
+        solution exists"). Color Mode's equivalent no-flash script is
+        injected automatically by next-themes inside ColorModeProvider.
+      */}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: presetAntiFlashScript() }} />
+      </head>
+      <body>
+        {/* No explicit locale/messages props — auto-received from i18n/request.ts because this file is a Server Component (see docs/I18N.md). */}
+        <NextIntlClientProvider>
+          <ColorModeProvider>
+            <PresetProvider>
+              <TooltipProvider>{children}</TooltipProvider>
+            </PresetProvider>
+          </ColorModeProvider>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

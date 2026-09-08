@@ -1,0 +1,98 @@
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+
+/**
+ * Cross-package import guardrails, restrictive by default. Each owning package
+ * turns `no-restricted-imports` back off in its own `eslint.config.js`:
+ *
+ *  - `better-auth` / `@better-auth/*`  — only `packages/auth` (ADR-004).
+ *  - `@prisma/client`                  — only `packages/database` (ADR-006).
+ *  - `@proteus/database/auth-adapter`  — only `packages/auth` (bare PrismaClient
+ *                                        for the Better Auth adapter).
+ *  - `@proteus/database/tenancy`       — only `packages/tenancy` (the tenancy
+ *                                        runtime: TenantScope minting,
+ *                                        control-plane reads, audit) (ADR-011).
+ *  - `@proteus/database/system`        — only `packages/tenancy` + `packages/access`
+ *                                        + `packages/audit` (SystemDataAccess /
+ *                                        SystemOperationContext) (ADR-006, ADR-011,
+ *                                        ADR-012, ADR-013).
+ *  - `@proteus/database/access`        — only `packages/access` (the Access/RBAC
+ *                                        persistence: TenantContext-bound repos,
+ *                                        permission catalog) (ADR-006, ADR-012).
+ *  - `@proteus/database/audit`         — only `packages/audit` (the durable
+ *                                        PostgreSQL audit store: TenantContext-bound
+ *                                        writer/reader, SystemAuditEvent) (ADR-006,
+ *                                        ADR-013). NOT `src/audit.ts` (the stdout sink).
+ *  - `@proteus/database/files`         — only `packages/files` (the StoredFile
+ *                                        TenantContext-bound repository) (ADR-006,
+ *                                        ADR-014).
+ *
+ * Apps and every other package consume tenant-owned data only through a
+ * `TenantContext`-scoped repository from `@proteus/database`, and resolve a
+ * `TenantContext` only through `@proteus/tenancy` — never these internals.
+ */
+const noRestrictedInternalImports = {
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          {
+            group: ["better-auth", "better-auth/*", "@better-auth/*"],
+            message:
+              "Import from @proteus/auth instead of better-auth directly (ADR-004: Better Auth authenticates, packages/auth is the only boundary).",
+          },
+          {
+            group: ["@prisma/client", "@prisma/client/*", ".prisma/client", ".prisma/client/*"],
+            message:
+              "Never import the Prisma client directly (ADR-006). Use a TenantContext-scoped repository from @proteus/database, or SystemDataAccess for a sanctioned cross-tenant operation.",
+          },
+          {
+            group: ["@proteus/database/auth-adapter"],
+            message:
+              "@proteus/database/auth-adapter is a private entrypoint for packages/auth only (ADR-004).",
+          },
+          {
+            group: ["@proteus/database/tenancy"],
+            message:
+              "@proteus/database/tenancy is a private entrypoint for packages/tenancy only (ADR-006, ADR-011). Feature code uses @proteus/tenancy's resolver and @proteus/database's scoped repositories.",
+          },
+          {
+            group: ["@proteus/database/system"],
+            message:
+              "@proteus/database/system is a private entrypoint for packages/tenancy, packages/access and packages/audit only (ADR-006, ADR-011, ADR-012, ADR-013). It is the sanctioned system/bootstrap path; feature code never touches it.",
+          },
+          {
+            group: ["@proteus/database/access"],
+            message:
+              "@proteus/database/access is a private entrypoint for packages/access only (ADR-006, ADR-012). Application code must go through @proteus/access's authorize()/admin API so it cannot bypass permission checks by writing RoleAssignments directly.",
+          },
+          {
+            group: ["@proteus/database/audit"],
+            message:
+              "@proteus/database/audit is a private entrypoint for packages/audit only (ADR-006, ADR-013). Application code must go through @proteus/audit's recordAuditEvent()/withAuditTransaction()/queryAuditEvents() so it cannot bypass the metadata sanitizer, actor-from-context rule, or durability semantics by writing AuditEvent rows directly. (Not to be confused with @proteus/database's src/audit.ts stdout sink.)",
+          },
+          {
+            group: ["@proteus/database/files"],
+            message:
+              "@proteus/database/files is a private entrypoint for packages/files only (ADR-006, ADR-014). Application code must go through @proteus/files's createFilesService() so it cannot bypass the server-generated storage keys, upload policy, streamed hashing, or PENDING -> READY lifecycle by writing StoredFile rows directly.",
+          },
+          {
+            group: ["@proteus/database/test-support"],
+            message:
+              "@proteus/database/test-support is a test-only entrypoint. It must never be imported by shipping code — only by *.test.* files inside packages/database and packages/tenancy.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export default tseslint.config(
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  noRestrictedInternalImports,
+  {
+    ignores: ["dist/**", "node_modules/**"],
+  },
+);

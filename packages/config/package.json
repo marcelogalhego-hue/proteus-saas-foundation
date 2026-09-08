@@ -1,0 +1,32 @@
+{
+  "name": "@proteus/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "pnpm run build && node --test test/"
+  },
+  "devDependencies": {
+    "@proteus/eslint-config": "workspace:*",
+    "@proteus/tsconfig": "workspace:*",
+    "@types/node": "^20.19.43"
+  },
+  "dependencies": {
+    "server-only": "^0.0.1"
+  }
+}

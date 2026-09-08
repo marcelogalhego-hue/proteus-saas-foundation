@@ -1,0 +1,246 @@
+{
+  "common": {
+    "or": "ou"
+  },
+  "navigation": {
+    "primaryNav": "Principal",
+    "overview": "Visão geral",
+    "workspace": "Workspace",
+    "activity": "Atividade",
+    "settings": "Configurações",
+    "security": "Segurança",
+    "openNavigation": "Abrir navegação"
+  },
+  "shell": {
+    "userMenu": {
+      "account": "Conta",
+      "signOut": "Sair",
+      "signingOut": "Saindo…"
+    },
+    "emailVerificationBanner": {
+      "message": "Verifique seu endereço de email para proteger sua conta."
+    }
+  },
+  "language": {
+    "label": "Idioma",
+    "en-US": "English",
+    "pt-BR": "Português (Brasil)"
+  },
+  "auth": {
+    "login": {
+      "title": "Entrar",
+      "subtitle": "Bem-vindo de volta. Informe suas credenciais para continuar.",
+      "passwordResetSuccess": "Sua senha foi redefinida. Entre com sua nova senha.",
+      "emailLabel": "Email",
+      "passwordLabel": "Senha",
+      "forgotPassword": "Esqueceu a senha?",
+      "submit": "Entrar",
+      "submitting": "Entrando…",
+      "errorMissingFields": "Informe seu email e senha.",
+      "errorInvalidCredentials": "Email ou senha incorretos.",
+      "continueWithEmailCode": "Continuar com código por email",
+      "noAccount": "Não tem uma conta?",
+      "createOne": "Criar uma conta"
+    },
+    "signup": {
+      "title": "Crie sua conta",
+      "subtitle": "Comece a usar o Proteus em poucos segundos.",
+      "nameLabel": "Nome",
+      "emailLabel": "Email",
+      "passwordLabel": "Senha",
+      "confirmPasswordLabel": "Confirmar senha",
+      "submit": "Criar conta",
+      "submitting": "Criando conta…",
+      "errorEnterName": "Informe seu nome.",
+      "errorInvalidEmail": "Informe um endereço de email válido.",
+      "errorPasswordLength": "A senha deve ter pelo menos {min} caracteres.",
+      "errorPasswordMismatch": "As senhas não coincidem.",
+      "errorGeneric": "Não foi possível criar sua conta. Tente novamente.",
+      "haveAccount": "Já tem uma conta?",
+      "signIn": "Entrar"
+    },
+    "forgotPassword": {
+      "title": "Esqueceu sua senha?",
+      "subtitle": "Informe seu email e enviaremos um link para redefini-la.",
+      "emailLabel": "Email",
+      "submit": "Enviar link de redefinição",
+      "submitting": "Enviando…",
+      "errorInvalidEmail": "Informe um endereço de email válido.",
+      "backToSignIn": "Voltar para o login",
+      "sentTitle": "Verifique seu email",
+      "sentDescription": "Se existir uma conta para <strong>{email}</strong>, enviamos um link para redefinir sua senha. O link expira em 1 hora."
+    },
+    "resetPassword": {
+      "title": "Defina uma nova senha",
+      "subtitle": "Escolha uma nova senha para sua conta.",
+      "newPasswordLabel": "Nova senha",
+      "confirmPasswordLabel": "Confirmar nova senha",
+      "submit": "Redefinir senha",
+      "submitting": "Redefinindo…",
+      "errorPasswordLength": "A senha deve ter pelo menos {min} caracteres.",
+      "errorPasswordMismatch": "As senhas não coincidem.",
+      "errorInvalidToken": "Este link não é mais válido. Solicite um novo e tente novamente.",
+      "invalidTitle": "Link expirado ou inválido",
+      "invalidDescription": "Este link de redefinição de senha não é mais válido — ele pode já ter sido usado ou expirado. Solicite um novo para continuar.",
+      "requestNewLink": "Solicitar novo link"
+    },
+    "emailVerification": {
+      "invalidTitle": "Link inválido ou expirado",
+      "invalidDescription": "Este link de verificação não é mais válido. Solicite um novo abaixo.",
+      "goToSignIn": "Ir para o login",
+      "nothingTitle": "Nada para confirmar aqui",
+      "nothingDescription": "Se você clicou em um link de verificação do seu email, use esse link diretamente ou solicite um novo.",
+      "verifiedTitle": "Email verificado",
+      "verifiedDescription": "Seu endereço de email foi confirmado.",
+      "goToDashboard": "Ir para o painel"
+    },
+    "resendVerification": {
+      "button": "Reenviar email de verificação",
+      "sending": "Enviando…",
+      "sent": "Email de verificação enviado — confira sua caixa de entrada."
+    },
+    "emailOtp": {
+      "step1Title": "Continuar com código por email",
+      "step1Subtitle": "Enviaremos um código de uso único para seu email. Sem necessidade de senha.",
+      "emailLabel": "Email",
+      "sendCode": "Enviar código",
+      "sending": "Enviando…",
+      "errorInvalidEmail": "Informe um endereço de email válido.",
+      "backToSignIn": "Voltar para o login",
+      "step2Title": "Informe seu código",
+      "step2Description": "Se existir uma conta para <strong>{email}</strong>, um código de 6 dígitos foi enviado. Ele expira em 5 minutos.",
+      "codeLabel": "Código",
+      "submit": "Entrar",
+      "submitting": "Verificando…",
+      "useDifferentEmail": "Usar outro email",
+      "resend": "Reenviar código",
+      "resendIn": "Reenviar em {seconds}s",
+      "errorShort": "Informe o código de 6 dígitos do seu email.",
+      "errorExpired": "Este código expirou. Solicite um novo.",
+      "errorTooMany": "Muitas tentativas incorretas. Solicite um novo código.",
+      "errorInvalid": "Código incorreto."
+    },
+    "twoFactorChallenge": {
+      "title": "Verificação em duas etapas",
+      "subtitleTotp": "Informe o código de 6 dígitos do seu aplicativo autenticador.",
+      "subtitleBackup": "Informe um dos seus códigos de backup.",
+      "codeLabel": "Código",
+      "backupCodeLabel": "Código de backup",
+      "submit": "Verificar",
+      "submitting": "Verificando…",
+      "useBackupCode": "Usar um código de backup",
+      "useAuthenticatorApp": "Usar o aplicativo autenticador",
+      "errorEmpty": "Informe um código.",
+      "errorInvalidBackup": "Código de backup inválido ou já utilizado.",
+      "errorInvalid": "Código inválido."
+    },
+    "oauth": {
+      "continueWithGoogle": "Continuar com o Google",
+      "continueWithMicrosoft": "Continuar com a Microsoft",
+      "redirecting": "Redirecionando…",
+      "errorGeneric": "Não foi possível iniciar o login. Tente novamente."
+    }
+  },
+  "account": {
+    "security": {
+      "title": "Segurança",
+      "subtitle": "Gerencie a verificação em duas etapas da sua conta.",
+      "twoFactor": {
+        "onTitle": "Verificação em duas etapas está ativada",
+        "offTitle": "Verificação em duas etapas está desativada",
+        "onDescription": "Você precisará informar um código do seu aplicativo autenticador ao entrar.",
+        "offDescription": "Adicione um aplicativo autenticador como uma segunda etapa ao entrar.",
+        "enableButton": "Ativar verificação em duas etapas",
+        "regenerateButton": "Gerar novos códigos de backup",
+        "disableButton": "Desativar verificação em duas etapas",
+        "enablePasswordCta": "Informe sua senha para começar a configurar a verificação em duas etapas.",
+        "disablePasswordCta": "Informe sua senha para confirmar que deseja desativar a verificação em duas etapas.",
+        "regeneratePasswordCta": "Informe sua senha para gerar novos códigos de backup. Os códigos antigos deixarão de funcionar.",
+        "passwordLabel": "Senha",
+        "continue": "Continuar",
+        "generateNewCodes": "Gerar novos códigos",
+        "pleaseWait": "Aguarde…",
+        "cancel": "Cancelar",
+        "scanTitle": "Escaneie este QR code",
+        "scanDescription": "Use um aplicativo autenticador (ex.: Google Authenticator, 1Password, Authy) para escaneá-lo, ou informe a chave de configuração manualmente.",
+        "setupKeyLabel": "Chave de configuração (inserção manual)",
+        "backupCodesLabel": "Códigos de backup",
+        "backupCodesDescription": "Guarde estes códigos em um local seguro. Cada código pode ser usado uma vez, caso você perca o acesso ao seu aplicativo autenticador.",
+        "savedAck": "Salvei estes códigos de backup em um local seguro.",
+        "codeFromAppLabel": "Código do seu aplicativo autenticador",
+        "confirmAndEnable": "Confirmar e ativar",
+        "confirming": "Confirmando…",
+        "newCodesTitle": "Novos códigos de backup",
+        "newCodesDescription": "Seus códigos de backup antigos não funcionam mais. Guarde estes em um local seguro.",
+        "done": "Concluído",
+        "errorEnterPassword": "Informe sua senha.",
+        "errorIncorrectPassword": "Senha incorreta.",
+        "errorEnterCode": "Informe o código de 6 dígitos do seu aplicativo autenticador.",
+        "errorInvalidCode": "Código inválido. Verifique seu aplicativo autenticador e tente novamente."
+      }
+    }
+  },
+  "overview": {
+    "heading": "Visão geral",
+    "subheading": "Uma superfície de avaliação neutra para o Proteus Design System — nenhum dado de produto vive aqui.",
+    "new": "Novo",
+    "stats": {
+      "activeSessions": "Sessões ativas",
+      "requests24h": "Requisições (24h)",
+      "uptime": "Disponibilidade",
+      "uptimeHint": "Janela móvel de 30 dias.",
+      "aboutAria": "Sobre {label}"
+    },
+    "activity": {
+      "title": "Atividade recente",
+      "columnEvent": "Evento",
+      "columnActor": "Autor",
+      "columnStatus": "Status",
+      "columnTime": "Horário",
+      "events": {
+        "workspaceCreated": "Workspace criado",
+        "memberInvited": "Membro convidado",
+        "settingsUpdated": "Configurações atualizadas",
+        "backgroundSync": "Sincronização em segundo plano"
+      },
+      "actors": {
+        "system": "Sistema",
+        "proteusUser": "Usuário Proteus"
+      },
+      "status": {
+        "completed": "Concluído",
+        "pending": "Pendente",
+        "delayed": "Atrasado"
+      },
+      "time": {
+        "twoMinutesAgo": "há 2 min",
+        "oneHourAgo": "há 1 hora",
+        "yesterday": "Ontem",
+        "twoDaysAgo": "há 2 dias"
+      }
+    },
+    "integrations": {
+      "emptyTitle": "Nenhuma integração configurada ainda",
+      "emptyBody": "Conecte uma integração para ver a atividade dela aqui.",
+      "connect": "Conectar uma integração"
+    },
+    "renameWorkspace": {
+      "title": "Renomear workspace",
+      "nameLabel": "Nome do workspace",
+      "defaultName": "Workspace sem título",
+      "save": "Salvar"
+    }
+  },
+  "appearance": {
+    "triggerAria": "Configurações de aparência",
+    "title": "Aparência",
+    "description": "Ferramenta de avaliação do Proteus Design System — não é uma decisão final de UX.",
+    "themeLabel": "Tema",
+    "colorModeLabel": "Modo de cor",
+    "colorMode": {
+      "light": "Claro",
+      "dark": "Escuro",
+      "system": "Sistema"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+.next/
+.next-staging/
+out/
+build/
+
+# turborepo
+.turbo/
+
+# testing
+coverage/
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# env files
+.env
+.env.*
+!.env.example
+
+# dev-only captured email (packages/mail — contains real tokens/links)
+.dev-outbox/
+
+# local file-storage root (packages/files / ADR-014). PROTEUS_STORAGE_LOCAL_ROOT
+# should point OUTSIDE the repo; these patterns are a defensive net so stored
+# file bytes never get committed if someone points it at a repo-local path
+# during local development.
+.file-storage/
+.storage/
+
+# misc
+.DS_Store
+*.log
+.pnpm-debug.log*

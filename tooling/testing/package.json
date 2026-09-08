@@ -1,0 +1,6 @@
+{
+  "name": "@proteus/testing-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Boundary for shared test tooling. No ADR has selected a test framework yet, so this package intentionally has no dependencies or config until that decision is made."
+}
