@@ -33,6 +33,10 @@ next-env.d.ts
 .file-storage/
 .storage/
 
+# installer provenance (tooling/installer / ADR-016) — advisory, no secrets,
+# but per-instance and not source.
+.proteus/
+
 # misc
 .DS_Store
 *.log

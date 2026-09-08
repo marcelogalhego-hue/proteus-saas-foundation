@@ -1,0 +1,37 @@
+{
+  "name": "@proteus/installer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/cli.js",
+  "bin": {
+    "proteus": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "pnpm run build && node --test test/"
+  },
+  "devDependencies": {
+    "@proteus/eslint-config": "workspace:*",
+    "@proteus/tsconfig": "workspace:*",
+    "@types/node": "^20.19.43"
+  },
+  "dependencies": {
+    "@proteus/access": "workspace:*",
+    "@proteus/audit": "workspace:*",
+    "@proteus/config": "workspace:*",
+    "@proteus/database": "workspace:*",
+    "@proteus/invites": "workspace:*"
+  },
+  "optionalDependencies": {
+    "pg": "^8.13.1"
+  }
+}

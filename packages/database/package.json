@@ -38,6 +38,10 @@
       "types": "./dist/invites-store.d.ts",
       "default": "./dist/invites-store.js"
     },
+    "./installer": {
+      "types": "./dist/installer.d.ts",
+      "default": "./dist/installer.js"
+    },
     "./test-support": {
       "types": "./dist/test-support.d.ts",
       "default": "./dist/test-support.js"

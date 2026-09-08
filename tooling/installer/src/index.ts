@@ -1,0 +1,62 @@
+/**
+ * `@proteus/installer` — library surface (for tests and programmatic use).
+ * The CLI entrypoint is `./cli.js` (`bin: proteus`). This package is
+ * operator/dev tooling and MUST NOT be a runtime dependency of `apps/web`.
+ */
+
+export { INSTALLER_VERSION, PROTEUS_COMMIT, PROTEUS_RELEASE } from "./version.js";
+export { redact, redactEnvValue, isSensitiveKey, maskEmail } from "./redact.js";
+export { generateBetterAuthSecret, generateDbPassword, newCorrelationId } from "./secrets.js";
+export {
+  assembleConfig,
+  parseCli,
+  validateAppUrl,
+  validateIdentifier,
+  validateStorageRoot,
+  validateSmtpStructural,
+  validateInviteTtlHours,
+  validateInviteCooldownSeconds,
+  validateTenantSlug,
+  validateEmail,
+  resolveSslMode,
+  buildDatabaseUrl,
+  IDENTIFIER_RE,
+  MIN_SECRET_LENGTH,
+  type InstallConfig,
+  type RawInput,
+  type ParsedCli,
+  type SslMode,
+} from "./config.js";
+export { parseEnv, mergeEnv, envTargets, describeEnvPlan, writeEnvAtomic, backupEnv } from "./env.js";
+export {
+  probeConnectivity,
+  planModeA,
+  applyModeA,
+  type PgConnector,
+  type PgSession,
+} from "./db.js";
+export {
+  composeRegistryEntries,
+  diffCatalog,
+  loadProjectRegistry,
+  PROTEUS_CORE_PERMISSION_IDS,
+  PROTEUS_CORE_PERMISSION_LISTS,
+} from "./permissions.js";
+export { classifyMigrateStatus, migrateStatus, migrateDeploy, prismaGenerate, type SubprocessRunner } from "./prisma.js";
+export { inspectStorageRoot, createStorageRoot } from "./storage.js";
+export { runningAsRoot, ROOT_STORAGE_WARNING, ROOT_DOCTOR_STORAGE_NOTE, type GetUid } from "./platform.js";
+export { bootstrapFirstTenant, type BootstrapOutcome } from "./tenant.js";
+export { buildPlan, planAborts, type Step, type DetectedState } from "./plan.js";
+export { preflight, hasFail, type Check } from "./preflight.js";
+export { runDoctor, type DoctorReport } from "./doctor.js";
+export { readProvenance, writeProvenance, provenancePath, type Provenance } from "./provenance.js";
+export { systemContext, type InstallerDb } from "./db-installer.js";
+export { collectInteractive, type PromptIO } from "./prompts.js";
+export {
+  cmdInstall,
+  cmdDoctor,
+  cmdPermissionsSync,
+  cmdTenantBootstrap,
+  commandHelp,
+  type Env,
+} from "./commands.js";

@@ -31,6 +31,14 @@ import tseslint from "typescript-eslint";
  *                                        pre-membership control-plane token
  *                                        resolution / acceptance) (ADR-006,
  *                                        ADR-015).
+ *  - `@proteus/database/installer`     — only `tooling/installer` (narrow
+ *                                        system/bootstrap wrappers +
+ *                                        read-only probes for the operator CLI;
+ *                                        NO PG admin DDL here) (ADR-006, ADR-016).
+ *  - `pg`                              — only `tooling/installer` (PostgreSQL
+ *                                        admin role/db creation + connectivity
+ *                                        probes; operator tooling, never a
+ *                                        runtime app dependency) (ADR-016).
  *
  * Apps and every other package consume tenant-owned data only through a
  * `TenantContext`-scoped repository from `@proteus/database`, and resolve a
@@ -86,6 +94,16 @@ const noRestrictedInternalImports = {
             group: ["@proteus/database/invites"],
             message:
               "@proteus/database/invites is a private entrypoint for packages/invites only (ADR-006, ADR-015). Application code must go through @proteus/invites/server's createInviteService() so it cannot bypass token hashing, the verified-email identity gate, OWNER-role protection, the derived-expiry / single-use lifecycle, or the atomic acceptance transaction by writing TenantInvite / TenantMembership / RoleAssignment rows directly.",
+          },
+          {
+            group: ["@proteus/database/installer"],
+            message:
+              "@proteus/database/installer is a private entrypoint for tooling/installer only (ADR-006, ADR-016). It exposes narrow system/bootstrap wrappers and read-only probes for the operator CLI; application code has no reason to use it.",
+          },
+          {
+            group: ["pg", "pg/*"],
+            message:
+              "The `pg` PostgreSQL driver is only for tooling/installer (ADR-016) — operator-time database admin (CREATE ROLE / CREATE DATABASE) and connectivity probes. Application data access goes through @proteus/database. `pg` must never become a runtime dependency of apps/web or any feature package.",
           },
           {
             group: ["@proteus/database/test-support"],

@@ -1,0 +1,30 @@
+// proteus.registry.mjs — project permission-registry entrypoint (ADR-016 §23).
+//
+// A Proteus-DERIVED product places a file named `proteus.registry.mjs` at its
+// repo root (or points the installer at one with `--registry <path>`). The
+// installer ALWAYS composes the Proteus-core descriptor lists
+// (`proteus.access.*`, `proteus.audit.read`, `proteus.invite.*`) itself; this
+// file only adds the PRODUCT's own permissions.
+//
+// Contract:
+//   export const productPermissions = PermissionDescriptor[]
+//   PermissionDescriptor = { id, namespace, description }
+//   - id:        "<namespace>.<resource...>.<action>"  (lowercase [a-z0-9_], >= 3 segments)
+//   - namespace: the id's first segment; MUST NOT be "proteus" (reserved)
+//   - description: a short human string for the catalog / audit
+//
+// Then run:  pnpm proteus permissions:sync
+// (or it runs automatically as a step of `pnpm proteus install`).
+
+export const productPermissions = [
+  {
+    id: "example.resource.read",
+    namespace: "example",
+    description: "View an example resource.",
+  },
+  {
+    id: "example.resource.write",
+    namespace: "example",
+    description: "Create or modify an example resource.",
+  },
+];

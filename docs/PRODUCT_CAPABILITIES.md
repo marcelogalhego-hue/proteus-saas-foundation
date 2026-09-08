@@ -1012,6 +1012,96 @@ general "OpenLiteSpeed support."
 
 ---
 
+### Application Bootstrap / Installer
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
+exclusions below)
+
+**Customer value**
+A team standing up a new Proteus-derived SaaS instance runs one command to
+prepare the application — environment configuration, secrets, database
+migrations, permission catalog, local file storage and health checks — instead
+of repeating fragile manual steps. It is safe to re-run, and it never touches
+the server infrastructure around the application.
+
+**Included**
+- An **interactive** installer and an **automation-friendly non-interactive**
+  mode (flags + environment), both producing the same validated configuration —
+  suitable for a person or a scripted pipeline.
+- **Database connectivity validation** for an existing database — supplied
+  either as a full connection URL or as friendly interactive fields (host,
+  port, database, user, password with hidden input, SSL), which the installer
+  assembles into the connection string for you. It checks the database is empty
+  or an existing Proteus schema and refuses to touch an unrelated non-empty
+  database. It makes no assumption about how the database was created.
+- **Optional, least-privilege database + role creation** (opt-in) using a
+  separate administrative connection that is held in memory only — the created
+  application role is not a superuser and cannot create other roles or
+  databases. Nothing is ever dropped, recreated, or truncated.
+- **Environment-file setup**: writes the application and database `.env` files
+  atomically with restrictive permissions, generates a strong authentication
+  secret if one is absent, **never overwrites an existing value**, backs up any
+  existing file, and never prints a secret.
+- **Schema migrations** via the safe deploy workflow (never the development
+  workflow); migration drift or failure stops the run with a clear message and
+  no partial rollback.
+- **Prisma client generation** — a generation failure stops the installation
+  (fail-closed) unless the operator explicitly skips it.
+- **Permission-catalog synchronization** — the Proteus core permissions plus,
+  optionally, a product's own permission list supplied through a small project
+  file. This runs at install/deploy time, never on application boot.
+- **Local file-storage configuration**, including an optional gated creation of
+  the storage directory with safe permissions, validated to be outside the
+  repository and any web-served directory. If the installer is run as `root`
+  while the application runs as a different user, it warns that ownership /
+  permissions must be verified for that user — it does not change ownership.
+- **Structural mail-configuration validation** — it checks the SMTP settings are
+  internally consistent; it never connects to a mail server and never sends a
+  message.
+- An **optional, audited first workspace/owner bootstrap**: the operator signs
+  up and verifies their email through the normal authentication flow, then the
+  installer attaches owner access to that verified account through the audited
+  administrative path. The installer never creates a login account itself and
+  never issues an owner invitation.
+- A read-only **`doctor`** health command (PASS / WARN / FAIL, JSON output) that
+  never changes anything.
+- A **`--dry-run`** mode that writes nothing and shows a real, read-only
+  preview (including the permission-catalog difference).
+- **Idempotent re-runs** driven by the real state of the system, plus a
+  secret-free provenance file recording the Proteus release the instance was
+  built from.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **VPS / server provisioning of any kind** — DNS, Cloudflare, CyberPanel,
+  OpenLiteSpeed or any reverse proxy, systemd, TLS certificates, firewall,
+  Linux package installation, PostgreSQL **server** installation or upgrades,
+  Node.js installation, Docker, OS hardening.
+- **Database backup or restore.**
+- **CI/CD, deployment automation, or deployment recipes** (a `docs/deployment/`
+  stub exists; recipes are future documentation, not automation).
+- **Production hardening or an automatic upgrade manager.**
+- **Customer onboarding / signup** — the installer prepares one deployed
+  instance; customer users and workspaces come from normal product operation.
+- **Organizations, Jobs/Queue, S3/R2/MinIO, a test-email send, or a destructive
+  reset command.**
+- It makes **no database schema change** and adds **no migration**.
+
+**Configuration**
+Install-time only, never persisted: `PROTEUS_INSTALL_ADMIN_DATABASE_URL` (used
+only with the opt-in database-creation mode). The installer writes the standard
+runtime variables into `packages/database/.env` and `apps/web/.env`. Its
+`pg` PostgreSQL driver dependency is scoped to the installer and never reaches
+the application runtime.
+
+**Implementation evidence**
+`docs/adr/ADR-016-install-bootstrap-foundation-v1.md`;
+`tooling/installer/` (`@proteus/installer`, bin `proteus`);
+`tooling/installer/AGENTS.md`; `@proteus/database/installer`;
+`docs/deployment/README.md`; `ARCHITECTURE.md` Section 14a.
+
+---
+
 ## Not part of the current foundation
 
 The following are part of Proteus's longer-term direction but have **not
