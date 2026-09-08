@@ -132,6 +132,88 @@ export async function deleteTestStoredFiles(...ids: string[]): Promise<void> {
   await getBasePrismaClient().storedFile.deleteMany({ where: { id: { in: ids } } });
 }
 
+/** Insert a tenant role directly (Invites tests need a non-OWNER role). */
+export async function createTestRole(input: {
+  tenantId: string;
+  key: string;
+  name?: string;
+  isSystem?: boolean;
+  grantsAllInTenant?: boolean;
+}): Promise<{ id: string; key: string }> {
+  const id = newId();
+  await getBasePrismaClient().role.create({
+    data: {
+      id,
+      tenantId: input.tenantId,
+      key: input.key,
+      name: input.name ?? input.key,
+      isSystem: input.isSystem ?? false,
+      grantsAllInTenant: input.grantsAllInTenant ?? false,
+    },
+  });
+  return { id, key: input.key };
+}
+
+export async function setRoleGrantsAll(id: string, grantsAllInTenant: boolean): Promise<void> {
+  await getBasePrismaClient().role.update({ where: { id }, data: { grantsAllInTenant } });
+}
+
+export async function deleteTestRoles(...ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await getBasePrismaClient().role.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Raw read of a tenant's TenantInvite rows (Invites tests — assertions only). */
+export async function listTenantInvitesForTenant(
+  tenantId: string,
+): Promise<Array<Record<string, unknown>>> {
+  return getBasePrismaClient().tenantInvite.findMany({
+    where: { tenantId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+}
+
+export async function getTenantInviteById(id: string): Promise<Record<string, unknown> | null> {
+  return getBasePrismaClient().tenantInvite.findUnique({ where: { id } });
+}
+
+/** Force a TenantInvite's `expiresAt` (Invites tests — derived-expiry cases). */
+export async function setTenantInviteExpiry(id: string, expiresAt: Date): Promise<void> {
+  await getBasePrismaClient().tenantInvite.update({ where: { id }, data: { expiresAt } });
+}
+
+/** Force a TenantInvite's `createdAt` (Invites tests — cooldown cases). */
+export async function setTenantInviteCreatedAt(id: string, createdAt: Date): Promise<void> {
+  await getBasePrismaClient().tenantInvite.update({ where: { id }, data: { createdAt } });
+}
+
+export async function deleteTestTenantInvites(...ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await getBasePrismaClient().tenantInvite.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Delete every TenantInvite belonging to the given tenants (test cleanup). */
+export async function deleteTenantInvitesForTenants(...tenantIds: string[]): Promise<void> {
+  if (tenantIds.length === 0) return;
+  await getBasePrismaClient().tenantInvite.deleteMany({ where: { tenantId: { in: tenantIds } } });
+}
+
+/** Raw read of a user's role assignments in a tenant (Invites tests). */
+export async function listRoleAssignments(
+  tenantId: string,
+  userId: string,
+): Promise<Array<Record<string, unknown>>> {
+  return getBasePrismaClient().roleAssignment.findMany({ where: { tenantId, userId } });
+}
+
+/** Raw read of a user's membership row in a tenant (Invites tests). */
+export async function getMembership(
+  tenantId: string,
+  userId: string,
+): Promise<Record<string, unknown> | null> {
+  return getBasePrismaClient().tenantMembership.findFirst({ where: { tenantId, userId } });
+}
+
 export async function disconnectTestPrisma(): Promise<void> {
   await getBasePrismaClient().$disconnect();
 }

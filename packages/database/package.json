@@ -34,6 +34,10 @@
       "types": "./dist/files-store.d.ts",
       "default": "./dist/files-store.js"
     },
+    "./invites": {
+      "types": "./dist/invites-store.d.ts",
+      "default": "./dist/invites-store.js"
+    },
     "./test-support": {
       "types": "./dist/test-support.d.ts",
       "default": "./dist/test-support.js"

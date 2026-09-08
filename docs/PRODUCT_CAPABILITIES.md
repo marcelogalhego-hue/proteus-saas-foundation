@@ -843,6 +843,83 @@ No client-visible setting.
 
 ---
 
+### Tenant Invitations
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
+exclusions below)
+
+**Customer value**
+An authorized member of a workspace (tenant) can invite another person by email
+into that same workspace, optionally with one starting role, so a product built
+on Proteus is multi-user from day one — without building invitation security,
+token handling, email identity binding, or membership/role bookkeeping itself.
+This is a **Proteus tenant invitation**; it is not the same thing as a Better
+Auth "organization" invitation, and organizations are not involved.
+
+**Included**
+- A **secure single-use invite token**: 256 bits of randomness, delivered only
+  in the invitation link, **stored only as a SHA-256 hash**, and cleared once
+  the invitation reaches a final state.
+- **Verified-email binding**: acceptance requires an authenticated session whose
+  **verified** email address matches the invited address. Holding the link is
+  never enough. Works for password and social-sign-in accounts alike.
+- **One optional initial role** per invitation, applied on acceptance. A normal
+  invitation **can never grant the owner role** (or any system / all-powerful
+  role) — rejected both when the invitation is created and when it is accepted.
+- **Transactional acceptance**: creating (or reactivating) the membership,
+  applying the initial role, marking the invitation accepted, and writing the
+  durable audit record all succeed together or not at all. If the intended role
+  is no longer valid at acceptance time, the whole acceptance fails — no partial
+  membership.
+- **Revoke, resend, and decline.** Resend rotates the token (the old link stops
+  working). Decline lets the recipient explicitly say no; a fresh invitation can
+  follow.
+- **Configurable expiry** (default 72 hours) — derived, with no background jobs.
+- **A small per-address cooldown** on creating/resending invitations to the same
+  address (default 60 seconds) as a basic anti-spam measure.
+- **Generic, localized invitation email content** (US English and Brazilian
+  Portuguese) that a product can use as-is or replace with its own branded copy.
+- **Durable audit** for invitation created / revoked / accepted / declined.
+- A **tenant-scoped administration API**: create, list (newest-first, paged),
+  view, revoke, resend. Invitation tokens are never exposed in any response.
+- **Account-enumeration-safe** public errors — the acceptance flow never reveals
+  whether an email address already has an account.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **Bulk invitations, CSV import, email-domain allowlists, approval workflows,
+  per-tenant email templates.**
+- **Organizations / organization membership** — a separate, optional, not-started
+  capability (see "Not part of the current foundation" below).
+- **Guest accounts, time-limited or expiring memberships.**
+- **Owner / co-owner transfer** — a separate future capability.
+- **Seat / license billing** tied to invitations or membership.
+- **Invitation analytics or reporting.**
+- **Asynchronous / queued email delivery or automatic retries** — delivery is
+  synchronous; if the email fails to send, the invitation still exists and can
+  be resent. There is no background worker.
+- **SCIM, enterprise directory sync, SSO-driven provisioning.**
+- **A general rate-limiting platform** — only the per-address cooldown exists.
+- **A ready-made acceptance web page / UI** — a product builds its own
+  acceptance screen against the documented flow.
+- **Multiple initial roles per invitation.**
+- **PostgreSQL Row-Level Security** — the invitation records are RLS-ready but
+  RLS is not enabled or configurable.
+- A previously **removed** member can be brought back only through a new
+  authorized invitation they accept with a verified matching email (and it is
+  audited); there is no permanent-ban concept beyond "removed".
+
+**Configuration**
+Operator/deployment only: `PROTEUS_INVITE_TTL_HOURS` (default 72, range 1–720)
+and `PROTEUS_INVITE_RESEND_COOLDOWN_SECONDS` (default 60, range 0–3600). No
+secrets, no client-visible setting.
+
+**Implementation evidence**
+`docs/adr/ADR-015-invites-foundation-v1.md`; `packages/invites/AGENTS.md`;
+`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 9c.
+
+---
+
 ## F. Application Foundation
 
 ### Modern Application Stack
@@ -941,14 +1018,17 @@ The following are part of Proteus's longer-term direction but have **not
 started** in this repository. They must not be described as implemented,
 in progress, configurable, or imminent in any commercial material:
 
-- **Organizations / organization membership / invitations** — a separate,
-  **optional** capability (`docs/adr/ADR-011` and `docs/adr/ADR-012` make it
-  explicitly not required, not part of the initial tenancy or access
-  sequence). Not started; a future dedicated decision record will define it
-  and any relationship to `Tenant`. Multi-tenant *isolation* and *role/
-  permission authorization* are implemented (see "Multi-Tenant Isolation
-  Foundation" and "Tenant-Scoped Role & Permission Authorization" above) — but
-  organizations, tenant billing, and PostgreSQL RLS are not.
+- **Organizations / organization membership** — a separate, **optional**
+  capability (`docs/adr/ADR-011` and `docs/adr/ADR-012` make it explicitly not
+  required, not part of the initial tenancy or access sequence). Not started; a
+  future dedicated decision record will define it and any relationship to
+  `Tenant`. Multi-tenant *isolation*, *role/permission authorization*, and
+  *tenant invitations* are implemented (see "Multi-Tenant Isolation Foundation",
+  "Tenant-Scoped Role & Permission Authorization", and "Tenant Invitations"
+  above) — but organizations, tenant billing, and PostgreSQL RLS are not.
+  **Tenant invitations are Proteus-owned and distinct from Better Auth
+  "organization" invitations** (`docs/adr/ADR-015`, refining `docs/adr/ADR-004`);
+  the latter would only exist if an Organizations capability is ever built.
 - **Entitlements / plan- or billing-based access** — not built. Access v1
   keeps Permission, Policy, and Entitlement distinct; only Permission (via
   roles) exists (`docs/adr/ADR-012`).

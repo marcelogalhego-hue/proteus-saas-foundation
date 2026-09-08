@@ -250,6 +250,34 @@ importers:
         specifier: ^20.19.43
         version: 20.19.43
 
+  packages/invites:
+    dependencies:
+      '@proteus/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@proteus/config':
+        specifier: workspace:*
+        version: link:../config
+      '@proteus/database':
+        specifier: workspace:*
+        version: link:../database
+      '@proteus/tenancy':
+        specifier: workspace:*
+        version: link:../tenancy
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@proteus/eslint-config':
+        specifier: workspace:*
+        version: link:../../tooling/eslint
+      '@proteus/tsconfig':
+        specifier: workspace:*
+        version: link:../../tooling/typescript
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+
   packages/mail:
     dependencies:
       '@proteus/config':

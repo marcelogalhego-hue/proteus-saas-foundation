@@ -75,19 +75,20 @@ test("schema has the tenancy control-plane models + the Better-Auth User model",
   }
 });
 
-test("the only tenant-owned models are foundation control data (ADR-011..ADR-014)", () => {
+test("the only tenant-owned models are foundation control data (ADR-011..ADR-015)", () => {
   // Proteus still ships NO consuming-product tenant-owned DOMAIN model. The
   // tenant-owned models that exist are foundation control data: the Access/RBAC
-  // models (ADR-012), `AuditEvent` (ADR-013), and `StoredFile` (ADR-014).
-  // `SystemAuditEvent` is GLOBAL. A consuming product's first tenant-owned
-  // model arrives with that product, each with its own negative cross-tenant tests.
+  // models (ADR-012), `AuditEvent` (ADR-013), `StoredFile` (ADR-014), and
+  // `TenantInvite` (ADR-015). `SystemAuditEvent` is GLOBAL. A consuming
+  // product's first tenant-owned model arrives with that product, each with its
+  // own negative cross-tenant tests.
   const globals = new Set(GLOBAL_MODELS);
   const tenantOwned = Object.keys(models)
     .filter((n) => !globals.has(n))
     .sort();
   assert.deepEqual(
     tenantOwned,
-    ["AuditEvent", "Role", "RoleAssignment", "RolePermission", "StoredFile"],
+    ["AuditEvent", "Role", "RoleAssignment", "RolePermission", "StoredFile", "TenantInvite"],
     `unexpected tenant-owned model(s): ${tenantOwned.join(", ")}`,
   );
 });

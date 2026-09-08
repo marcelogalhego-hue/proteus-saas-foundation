@@ -26,6 +26,11 @@ import tseslint from "typescript-eslint";
  *  - `@proteus/database/files`         — only `packages/files` (the StoredFile
  *                                        TenantContext-bound repository) (ADR-006,
  *                                        ADR-014).
+ *  - `@proteus/database/invites`       — only `packages/invites` (the TenantInvite
+ *                                        TenantContext-bound repository + the
+ *                                        pre-membership control-plane token
+ *                                        resolution / acceptance) (ADR-006,
+ *                                        ADR-015).
  *
  * Apps and every other package consume tenant-owned data only through a
  * `TenantContext`-scoped repository from `@proteus/database`, and resolve a
@@ -76,6 +81,11 @@ const noRestrictedInternalImports = {
             group: ["@proteus/database/files"],
             message:
               "@proteus/database/files is a private entrypoint for packages/files only (ADR-006, ADR-014). Application code must go through @proteus/files's createFilesService() so it cannot bypass the server-generated storage keys, upload policy, streamed hashing, or PENDING -> READY lifecycle by writing StoredFile rows directly.",
+          },
+          {
+            group: ["@proteus/database/invites"],
+            message:
+              "@proteus/database/invites is a private entrypoint for packages/invites only (ADR-006, ADR-015). Application code must go through @proteus/invites/server's createInviteService() so it cannot bypass token hashing, the verified-email identity gate, OWNER-role protection, the derived-expiry / single-use lifecycle, or the atomic acceptance transaction by writing TenantInvite / TenantMembership / RoleAssignment rows directly.",
           },
           {
             group: ["@proteus/database/test-support"],
