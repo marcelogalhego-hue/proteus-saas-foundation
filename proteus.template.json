@@ -1,0 +1,101 @@
+{
+  "version": "1",
+  "roots": [
+    "apps",
+    "packages",
+    "tooling",
+    "docs"
+  ],
+  "files": [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "turbo.json",
+    ".gitignore",
+    ".editorconfig",
+    ".nvmrc",
+    ".env.example",
+    "proteus.registry.mjs.example",
+    "proteus.template.json",
+    "README.md",
+    "ARCHITECTURE.md",
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
+  "excludeSegments": [
+    "node_modules",
+    ".git",
+    ".turbo",
+    ".next",
+    ".next-staging",
+    "out",
+    "build",
+    "dist",
+    "coverage",
+    ".proteus",
+    ".dev-outbox",
+    ".file-storage",
+    ".storage",
+    ".claude",
+    ".vscode",
+    ".idea",
+    ".cache"
+  ],
+  "excludeExactBasenames": [
+    "skills-lock.json",
+    ".DS_Store"
+  ],
+  "reservedDocPrefixes": [
+    "docs/internal/",
+    "docs/commercial/"
+  ],
+  "denyBasenameGlobs": [
+    ".env",
+    ".env.*",
+    "*.tsbuildinfo",
+    "next-env.d.ts",
+    "*.log",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.keystore",
+    "*.jks",
+    "id_rsa*",
+    "id_dsa*",
+    "id_ecdsa*",
+    "id_ed25519*",
+    ".npmrc",
+    ".netrc",
+    ".pgpass",
+    "credentials",
+    "credentials.json"
+  ],
+  "allowBasenames": [
+    ".env.example"
+  ],
+  "warnSubstrings": [
+    "secret",
+    "password",
+    "passwd",
+    "token",
+    "credential",
+    "apikey"
+  ],
+  "warnAllowExtensions": [
+    ".md",
+    ".mdx",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".cjs",
+    ".js",
+    ".jsx",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".example",
+    ".prisma",
+    ".css"
+  ]
+}

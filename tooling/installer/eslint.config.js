@@ -11,8 +11,11 @@ export default [
     },
   },
   {
-    files: ["test/**/*.mjs"],
+    // Zero-dependency `proteus create` bootstrap + shared core + manifest
+    // (ADR-017) — plain ESM run on a pristine checkout, Node built-ins only.
+    files: ["*.mjs", "test/**/*.mjs"],
     languageOptions: {
+      sourceType: "module",
       globals: {
         Buffer: "readonly",
         URL: "readonly",
@@ -21,6 +24,7 @@ export default [
         setTimeout: "readonly",
         clearTimeout: "readonly",
         TextEncoder: "readonly",
+        structuredClone: "readonly",
       },
     },
   },

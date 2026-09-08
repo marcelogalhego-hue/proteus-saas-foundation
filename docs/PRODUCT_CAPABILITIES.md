@@ -1012,6 +1012,81 @@ general "OpenLiteSpeed support."
 
 ---
 
+### Project Initialization
+
+**Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
+exclusions below)
+
+**Customer value**
+A team with authorized access to the Proteus source runs one command to create a
+clean, independent product source tree — ready for dependency installation and
+the application installer — instead of hand-copying files and risking that
+secrets, Git history, or build artifacts leak into the new project.
+
+**Included**
+- `proteus create <destination>` — copies an **explicit allowlist** of
+  foundation source (`apps/`, `packages/`, `tooling/`, `docs/`, and root
+  configuration) into a new directory, fail-closed: anything not on the
+  allowlist is not copied, and when the source is a Git repository every copied
+  file must be tracked and its **committed** content is what is written (an
+  uncommitted local edit is never silently included).
+- A **zero-dependency** entrypoint that runs on a pristine checkout with no
+  dependency installation or build, plus the same behavior as a subcommand of
+  the `proteus` CLI and as a root `create-project` script.
+- **Safe exclusions** — Git history and configuration, `node_modules`, every
+  `.env` file (the `.env.example` templates are kept), build output, caches,
+  local file storage, captured development email, installer runtime state, and
+  local editor / AI-tooling state are never copied; symlinks are never followed.
+- **Governance and documentation are inherited** — `AGENTS.md`, `CLAUDE.md`,
+  `ARCHITECTURE.md`, and the full `docs/` tree (every architectural decision
+  record) come across so the new project can safely extend the foundation.
+  Reserved `docs/internal/` and `docs/commercial/` paths are held back for
+  future maintainer / commercial-only material.
+- **Destination protection** — refuses a non-absolute, system, shallow, or
+  symlinked destination; a destination inside the source (or the source inside
+  it); and any **non-empty** destination. There is no merge, overwrite, or
+  `--force`. The copy is atomic — a failure leaves the destination untouched.
+- **Source provenance** — writes a committed, secret-free `proteus.source.json`
+  recording the exact Proteus commit the tree was created from, and the release
+  tag **only** when the source is exactly that release (a later commit records
+  no release, never a mislabelled one).
+- **`--dry-run`** — shows the full plan (what would be copied, what is excluded,
+  the provenance, ownership warnings, next steps) and writes nothing.
+- **Root-ownership warning** — when run as `root`, warns that the new directory
+  must be owned by the application's runtime user; it does not change ownership.
+- Minimal identity update — the new project's root `package.json` `name` (and,
+  with a supplied display name, its `description`); the `@proteus/*` foundation
+  package names are unchanged.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- GitHub or repository provisioning, licensing, entitlement checks, payments, or
+  any source delivery / authentication mechanism — `proteus create` begins from
+  a source you already have.
+- Automatic `git init`, commits, or remote configuration — the new project has
+  no Git repository until the operator creates one.
+- Dependency installation (`pnpm install`) or running the application installer —
+  these remain separate, operator-controlled steps.
+- Upstream synchronization, a `proteus upgrade` / `proteus diff`, or a non-Git
+  release-artifact pipeline — the provenance file is written to make these
+  possible later; none are built.
+- Package-namespace rebranding, deployment, or server provisioning of any kind.
+
+**Configuration**
+`proteus create <destination> [--name "<Display Name>"] [--slug <slug>]
+[--source <path>] [--dry-run] [--yes] [--non-interactive] [--allow-dirty]
+[--json]`. Runs from an authorized local Proteus source with Node ≥ 20; Git is
+used read-only when present and is not required.
+
+**Implementation evidence**
+`docs/adr/ADR-017-project-initialization-foundation-v1.md`;
+`docs/PROJECT_INITIALIZATION.md`; `tooling/installer/create.mjs`,
+`tooling/installer/create-core.mjs`, `tooling/installer/template-manifest.mjs`,
+`tooling/installer/src/create.ts`; `proteus.template.json`;
+`ARCHITECTURE.md` Section 14b.
+
+---
+
 ### Application Bootstrap / Installer
 
 **Status:** IMPLEMENTED (foundation — see the precise scope and the explicit
@@ -1068,8 +1143,12 @@ the server infrastructure around the application.
 - A **`--dry-run`** mode that writes nothing and shows a real, read-only
   preview (including the permission-catalog difference).
 - **Idempotent re-runs** driven by the real state of the system, plus a
-  secret-free provenance file recording the Proteus release the instance was
-  built from.
+  secret-free runtime provenance file (`.proteus/instance.json`) recording how
+  and when the instance was installed — the installer/tool version and a copy of
+  the product's source provenance (which Proteus commit / release the source
+  came from, read from `proteus.source.json`). Installer and source identity are
+  kept separate; if source provenance cannot be determined it is recorded as
+  "unknown" rather than guessed.
 
 **Not included (do not describe these as implemented, in progress, or
 imminent):**

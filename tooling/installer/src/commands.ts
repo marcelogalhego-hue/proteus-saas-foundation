@@ -290,8 +290,11 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     }
 
     // ---- phase 13: provenance -----------------------------
+    // Runtime provenance (.proteus/instance.json) EMBEDS a copy of the product's
+    // SOURCE provenance (proteus.source.json is authoritative) plus the installer
+    // identity. It never substitutes installer build constants for source fields.
     const applied = await db.readAppliedMigrations().catch(() => ({ latest: null }));
-    const path = await writeProvenance(env.repoRoot, {
+    const prov = await writeProvenance(env.repoRoot, {
       environmentName: config.environmentName,
       appUrl: config.appUrl,
       databaseName: config.db.mode === "create" ? config.db.name : null,
@@ -301,7 +304,14 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
       migrationsAppliedThrough: applied.latest,
       firstTenantBootstrapped,
     });
-    completed.push(`provenance: ${path}`);
+    if (prov.source.warning) log(env, `  WARN: ${prov.source.warning}`);
+    log(
+      env,
+      `  provenance: source ${prov.source.origin}` +
+        `${prov.source.proteusCommit ? ` @ ${prov.source.proteusCommit}` : ""}` +
+        `${prov.source.proteusRelease ? ` (${prov.source.proteusRelease})` : ""}`,
+    );
+    completed.push(`provenance: ${prov.path}`);
 
     // ---- phase 14: doctor ------------------------------
     log(env, "\nHealth check:");
@@ -579,6 +589,7 @@ export function commandHelp(): string {
     "Usage: proteus <command> [flags]",
     "",
     "Commands:",
+    "  create <dest>         make a clean, independent Proteus-derived product source tree (ADR-017)",
     "  install               prepare this application instance (interactive unless --non-interactive)",
     "  doctor                read-only health check (PASS/WARN/FAIL; --json)",
     "  permissions:sync      reconcile the permission catalog (Proteus core [+ proteus.registry.mjs]); --dry-run",
@@ -586,6 +597,7 @@ export function commandHelp(): string {
     "",
     "Key flags: --non-interactive --yes --dry-run --update --create-database --write-env",
     "           --run-migrations --create-storage-dir --bootstrap-tenant --skip-generate --json",
+    "create flags: <dest> --name --slug --source --allow-dirty --dry-run --yes --json",
     "Secrets come from env (PROTEUS_INSTALL_ADMIN_DATABASE_URL, SMTP_PASSWORD, BETTER_AUTH_SECRET), not flags.",
   ].join("\n");
 }

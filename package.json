@@ -11,7 +11,8 @@
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "proteus": "proteus"
+    "proteus": "proteus",
+    "create-project": "node tooling/installer/create.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

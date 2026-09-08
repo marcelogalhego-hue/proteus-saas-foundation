@@ -299,15 +299,39 @@ creates customer users/Tenants during normal SaaS operation. The installer is
 not the customer signup system. Documented in `ARCHITECTURE.md` and
 `docs/PRODUCT_CAPABILITIES.md`.
 
-### 28. Provenance
+### 28. Provenance — runtime installation provenance
 
 `.proteus/instance.json` — advisory ONLY, NEVER trusted for idempotency
-decisions, NEVER contains a secret. Records `proteusRelease` (`proteus-v0.1.0`)
-+ `proteusCommit` (`3951a53`) as **baked constants** (not derived from Git at
-install time), plus `installerVersion`, `installedAt`, `lastRunAt`, `node`,
-`environmentName`, `appUrl`, `databaseName`, `databaseHost`, `storageProvider`,
-`storageRoot`, `migrationsAppliedThrough`, `firstTenantBootstrapped`.
-`.proteus/` is gitignored.
+decisions, NEVER contains a secret, `.proteus/` gitignored. It records **how/when
+THIS instance was installed** and keeps three concerns cleanly separated
+(refined by ADR-017 §10-§11):
+
+- **`schemaVersion`** — `2` (see below).
+- **Installer identity** — `installerVersion` (the value `proteus --version`
+  prints) and `installerBuild` (`{ release, commit }` — the Proteus release the
+  installer *package* was cut at: `proteus-v0.1.0` / `3951a53`). These describe
+  the **tool**, never a product's source.
+- **`source`** — a COPY of the product's source provenance
+  (`{ proteusCommit, proteusRelease, proteusRef, templateManifestVersion,
+  origin }`), resolved on each run by `resolveSourceProvenance()` from, in order:
+  a valid `proteus.source.json` at the project root (`origin: "source-file"` —
+  authoritative, ADR-017); else, only when this is a raw Proteus source tree
+  (root `package.json` name unchanged), live read-only Git (`origin: "git"`,
+  exact HEAD SHA, release tag only when HEAD *is* that tag); else `origin:
+  "unknown"` with all fields `null`. **Installer build constants are never
+  substituted for these.** A present-but-malformed `proteus.source.json` yields
+  `origin: "unknown"` + a WARN — never invented provenance, never a fall-through
+  to the product's own Git.
+- **Runtime fields** — `installedAt` (preserved across re-runs), `lastRunAt`,
+  `node`, `environmentName`, `appUrl`, `databaseName`, `databaseHost` (host:port,
+  never a credential URL), `storageProvider`, `storageRoot`,
+  `migrationsAppliedThrough`, `firstTenantBootstrapped`.
+
+**`schemaVersion` 1 → 2:** v1 wrote `proteusRelease` / `proteusCommit` at the top
+level from installer baked constants — conflating installer identity with source
+provenance. v2 moves source provenance into `source` (resolved as above) and puts
+the build constants under `installerBuild`. A v1 file is re-written to v2 on the
+next `proteus install`; `doctor` flags a v1 file as legacy.
 
 ### 29. `proteus doctor` — read-only
 

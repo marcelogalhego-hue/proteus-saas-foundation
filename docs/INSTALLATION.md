@@ -15,6 +15,13 @@ pnpm proteus permissions:sync   # reconcile the permission catalog
 pnpm proteus tenant:bootstrap   # create the first workspace + owner
 ```
 
+> **Before you begin — create the project.** This guide assumes your product
+> source tree already exists. If you are starting a **new** product from an
+> authorized Proteus source, first run `proteus create` to produce a clean,
+> independent source tree, then `pnpm install` in it, then come back here. See
+> **[`docs/PROJECT_INITIALIZATION.md`](PROJECT_INITIALIZATION.md)** (architecture:
+> `docs/adr/ADR-017-project-initialization-foundation-v1.md`).
+
 ---
 
 ## A. What the installer does
@@ -42,6 +49,18 @@ set up (see section B for what "already set up" means). In one run it:
 
 It is **idempotent**: safe to run again. It detects what is already done and
 skips or no-ops those steps.
+
+> **`.proteus/instance.json` — runtime installation provenance.** It records
+> *how and when this instance was installed*: the installer version, the runtime
+> configuration (app URL, database host, storage root, migration state, …), and a
+> `source` block **copied** from `proteus.source.json` (see
+> `docs/PROJECT_INITIALIZATION.md`) — the Proteus commit / release the product
+> source came from. It **references** source provenance, it does not replace it;
+> it is git-ignored and per-instance. If `proteus.source.json` is absent (a
+> direct-from-Proteus install), the installer uses live read-only Git only when
+> it is actually a Proteus source tree; otherwise the `source` block is
+> `"unknown"` — it never guesses. `proteus --version` reports the *tool* version,
+> not any source commit.
 
 ---
 

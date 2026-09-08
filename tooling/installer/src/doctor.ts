@@ -9,7 +9,7 @@ import { PROTEUS_CORE_PERMISSION_IDS } from "./permissions.js";
 import { inspectStorageRoot } from "./storage.js";
 import { ROOT_DOCTOR_STORAGE_NOTE, runningAsRoot, type GetUid } from "./platform.js";
 import { migrateStatus, type SubprocessRunner } from "./prisma.js";
-import { readProvenance } from "./provenance.js";
+import { readProvenance, readSourceProvenanceFile, SOURCE_PROVENANCE_FILE } from "./provenance.js";
 
 /**
  * `proteus doctor` (ADR-016 §30). READ-ONLY: never migrates, generates, writes
@@ -142,9 +142,36 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
     add("db:ping", "WARN", "skipped (no Prisma client available in this context)");
   }
 
-  // provenance
+  // provenance — READ-ONLY. Distinguishes: source provenance (proteus.source.json,
+  // authoritative), installer identity, and runtime provenance (.proteus/instance.json).
   const prov = await readProvenance(deps.repoRoot);
-  add("provenance", prov ? "PASS" : "WARN", prov ? `installed from ${prov.proteusRelease} (${prov.proteusCommit}) at ${prov.installedAt}` : "no .proteus/instance.json (advisory only)");
+  const srcFile = await readSourceProvenanceFile(deps.repoRoot);
+  if (!prov) {
+    add("provenance", "WARN", "no .proteus/instance.json (advisory only) — run `proteus install`");
+  } else if (!prov.source) {
+    add("provenance", "WARN", `legacy .proteus/instance.json (schemaVersion ${prov.schemaVersion ?? 1}) — re-run \`proteus install\` to refresh`);
+  } else {
+    const s = prov.source;
+    const desc =
+      `installer ${prov.installerVersion ?? "?"}; source ${s.origin} ` +
+      `${s.proteusCommit ?? "(unknown)"}${s.proteusRelease ? ` (${s.proteusRelease})` : ""}` +
+      ` — installed ${prov.installedAt}`;
+    if (srcFile.present && srcFile.malformed) {
+      add("provenance", "WARN", `${SOURCE_PROVENANCE_FILE} is malformed; ${desc}`);
+    } else if (
+      srcFile.value?.proteusCommit &&
+      s.proteusCommit &&
+      srcFile.value.proteusCommit !== s.proteusCommit
+    ) {
+      add(
+        "provenance",
+        "WARN",
+        `runtime source provenance (${s.proteusCommit}) differs from ${SOURCE_PROVENANCE_FILE} (${srcFile.value.proteusCommit}) — re-run \`proteus install\``,
+      );
+    } else {
+      add("provenance", "PASS", desc);
+    }
+  }
 
   const ok = !checks.some((c) => c.level === "FAIL");
   void worst;

@@ -37,6 +37,13 @@ next-env.d.ts
 # but per-instance and not source.
 .proteus/
 
+# local Claude Code / agent tooling + session state (ADR-017 §7). These are
+# per-machine/per-user and are NOT part of the Proteus foundation a derived
+# project inherits (`proteus create` also excludes them). Governance that IS
+# inherited lives in AGENTS.md / CLAUDE.md / ARCHITECTURE.md / docs/adr/.
+.claude/
+skills-lock.json
+
 # misc
 .DS_Store
 *.log

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { cmdDoctor, cmdInstall, cmdPermissionsSync, cmdTenantBootstrap, commandHelp, type Env } from "./commands.js";
+import { cmdCreate } from "./create.js";
 import { parseCli } from "./config.js";
 import { INSTALLER_VERSION } from "./version.js";
 
@@ -44,6 +45,8 @@ async function main(): Promise<number> {
   };
 
   switch (cli.command) {
+    case "create":
+      return cmdCreate(env, cli);
     case "install":
       return cmdInstall(env, cli);
     case "doctor":

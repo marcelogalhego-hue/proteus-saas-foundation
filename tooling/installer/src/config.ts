@@ -130,6 +130,8 @@ export interface RawInput {
   bootstrapName?: string;
   bootstrapOwnerEmail?: string;
   registryPath?: string;
+  /** `proteus create` — the Proteus source tree to copy from (default: cwd / this checkout). */
+  source?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +438,8 @@ export function isLocalHost(host: string): boolean {
 export interface ParsedCli {
   command: string;
   raw: RawInput;
+  /** Bare positional arguments after the command (e.g. `proteus create <destination>`). */
+  positionals: string[];
   flags: {
     yes: boolean;
     nonInteractive: boolean;
@@ -448,6 +452,8 @@ export interface ParsedCli {
     createStorageDir: boolean;
     bootstrapTenant: boolean;
     skipGenerate: boolean;
+    /** `proteus create` — proceed from a dirty Git source (uncommitted changes still not copied). */
+    allowDirty: boolean;
     help: boolean;
     version: boolean;
   };
@@ -467,6 +473,7 @@ const OPTIONS = {
   "create-storage-dir": { type: "boolean" },
   "bootstrap-tenant": { type: "boolean" },
   "skip-generate": { type: "boolean" },
+  "allow-dirty": { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
   // config values (NO secrets here except where the operator insists — env preferred)
@@ -495,15 +502,22 @@ const OPTIONS = {
   name: { type: "string" },
   "owner-email": { type: "string" },
   registry: { type: "string" },
+  source: { type: "string" },
 } as const;
 
 export function parseCli(argv: string[]): ParsedCli {
   const command = argv[0] && !argv[0].startsWith("-") ? argv[0] : "";
   const rest = command ? argv.slice(1) : argv;
   let values: Record<string, unknown> = {};
+  let positionals: string[] = [];
   const unknown: string[] = [];
   try {
-    ({ values } = parseArgs({ args: rest, options: OPTIONS as never, allowPositionals: true, strict: true }));
+    ({ values, positionals } = parseArgs({
+      args: rest,
+      options: OPTIONS as never,
+      allowPositionals: true,
+      strict: true,
+    }));
   } catch (e) {
     unknown.push((e as Error).message);
   }
@@ -514,6 +528,7 @@ export function parseCli(argv: string[]): ParsedCli {
   return {
     command,
     unknown,
+    positionals,
     flags: {
       yes: b("yes"),
       nonInteractive: b("non-interactive"),
@@ -526,6 +541,7 @@ export function parseCli(argv: string[]): ParsedCli {
       createStorageDir: b("create-storage-dir"),
       bootstrapTenant: b("bootstrap-tenant"),
       skipGenerate: b("skip-generate"),
+      allowDirty: b("allow-dirty"),
       help: b("help"),
       version: b("version"),
     },
@@ -556,6 +572,7 @@ export function parseCli(argv: string[]): ParsedCli {
       bootstrapName: s("name"),
       bootstrapOwnerEmail: s("owner-email"),
       registryPath: s("registry"),
+      source: s("source"),
     },
   };
 }

@@ -1,0 +1,137 @@
+/**
+ * Project Initialization Foundation v1 (ADR-017) — the CODE-OWNED template
+ * manifest. This is the single source of truth for what `proteus create` copies
+ * out of an authorized Proteus source tree into a new derived product.
+ *
+ * A committed, human-reviewable copy of this exact data lives at the repo root
+ * as `proteus.template.json`. `tooling/installer/test/create.test.mjs` asserts
+ * the two never drift.
+ *
+ * Design: FAIL CLOSED. An entry NOT covered by `roots` / `files` is not copied.
+ * `excludeSegments` / `excludeExactBasenames` / `reservedDocPrefixes` are a
+ * second gate inside allowed roots; `denyBasenameGlobs` (minus `allowBasenames`)
+ * is a hard third gate that ABORTS the run if it ever matches something the
+ * first two gates missed (a signal that this manifest has a hole). When the
+ * source is a Git repo, every copied file must also be tracked at HEAD.
+ *
+ * This module imports NOTHING (not even `node:*`) so the zero-dependency
+ * bootstrap (`tooling/installer/create.mjs`) can load it on a pristine checkout
+ * with no `pnpm install` / build.
+ */
+
+export const TEMPLATE_MANIFEST_VERSION = "1";
+
+export const TEMPLATE_MANIFEST = {
+  version: "1",
+
+  /** Directory roots copied recursively (still subject to every exclusion gate). */
+  roots: ["apps", "packages", "tooling", "docs"],
+
+  /** Individual repo-root files copied verbatim (package.json is then re-identified). */
+  files: [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "turbo.json",
+    ".gitignore",
+    ".editorconfig",
+    ".nvmrc",
+    ".env.example",
+    "proteus.registry.mjs.example",
+    "proteus.template.json",
+    "README.md",
+    "ARCHITECTURE.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+  ],
+
+  /**
+   * Any path segment equal to one of these excludes the whole subtree, at any
+   * depth, even inside an allowed root: dependencies, build output, caches,
+   * runtime state, local editor / AI-tooling state.
+   */
+  excludeSegments: [
+    "node_modules",
+    ".git",
+    ".turbo",
+    ".next",
+    ".next-staging",
+    "out",
+    "build",
+    "dist",
+    "coverage",
+    ".proteus",
+    ".dev-outbox",
+    ".file-storage",
+    ".storage",
+    ".claude",
+    ".vscode",
+    ".idea",
+    ".cache",
+  ],
+
+  /** Exact repo-root basenames that are never inherited (local tooling state). */
+  excludeExactBasenames: ["skills-lock.json", ".DS_Store"],
+
+  /**
+   * Reserved documentation path prefixes (relative to the repo root). Present or
+   * not today, these are Proteus-maintainer / commercial-only and must NEVER be
+   * copied into a consuming product (ADR-017 decision 6).
+   */
+  reservedDocPrefixes: ["docs/internal/", "docs/commercial/"],
+
+  /**
+   * Hard-deny basenames (simple `*` globs). A match that survived the segment
+   * gates ABORTS the run. `.env.example` is rescued by `allowBasenames`.
+   */
+  denyBasenameGlobs: [
+    ".env",
+    ".env.*",
+    "*.tsbuildinfo",
+    "next-env.d.ts",
+    "*.log",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.keystore",
+    "*.jks",
+    "id_rsa*",
+    "id_dsa*",
+    "id_ecdsa*",
+    "id_ed25519*",
+    ".npmrc",
+    ".netrc",
+    ".pgpass",
+    "credentials",
+    "credentials.json",
+  ],
+
+  /** Basenames explicitly rescued from `denyBasenameGlobs`. */
+  allowBasenames: [".env.example"],
+
+  /**
+   * Basenames whose lowercased form contains one of these substrings get a
+   * non-fatal WARNING — unless the extension is in `warnAllowExtensions`
+   * (ordinary source / docs that legitimately discuss the topic).
+   */
+  warnSubstrings: ["secret", "password", "passwd", "token", "credential", "apikey"],
+  warnAllowExtensions: [
+    ".md",
+    ".mdx",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".cjs",
+    ".js",
+    ".jsx",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".example",
+    ".prisma",
+    ".css",
+  ],
+};
+
+export default TEMPLATE_MANIFEST;

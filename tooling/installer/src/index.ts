@@ -4,7 +4,7 @@
  * operator/dev tooling and MUST NOT be a runtime dependency of `apps/web`.
  */
 
-export { INSTALLER_VERSION, PROTEUS_COMMIT, PROTEUS_RELEASE } from "./version.js";
+export { INSTALLER_VERSION, INSTALLER_BUILD_RELEASE, INSTALLER_BUILD_COMMIT } from "./version.js";
 export { redact, redactEnvValue, isSensitiveKey, maskEmail } from "./redact.js";
 export { generateBetterAuthSecret, generateDbPassword, newCorrelationId } from "./secrets.js";
 export {
@@ -49,7 +49,22 @@ export { bootstrapFirstTenant, type BootstrapOutcome } from "./tenant.js";
 export { buildPlan, planAborts, type Step, type DetectedState } from "./plan.js";
 export { preflight, hasFail, type Check } from "./preflight.js";
 export { runDoctor, type DoctorReport } from "./doctor.js";
-export { readProvenance, writeProvenance, provenancePath, type Provenance } from "./provenance.js";
+export {
+  readProvenance,
+  writeProvenance,
+  provenancePath,
+  sourceProvenancePath,
+  readSourceProvenanceFile,
+  resolveSourceProvenance,
+  INSTANCE_SCHEMA_VERSION,
+  SOURCE_PROVENANCE_FILE,
+  type Provenance,
+  type SourceProvenance,
+  type ProvenanceOrigin,
+  type ResolvedSource,
+  type ReadSourceResult,
+  type WriteProvenanceResult,
+} from "./provenance.js";
 export { systemContext, type InstallerDb } from "./db-installer.js";
 export { collectInteractive, type PromptIO } from "./prompts.js";
 export {
