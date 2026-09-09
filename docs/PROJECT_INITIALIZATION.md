@@ -216,6 +216,12 @@ pnpm proteus install --dry-run      # preview — see docs/INSTALLATION.md
 pnpm proteus install                # configure the instance
 ```
 
+`pnpm install` links the `proteus` command (its executable is a small committed
+bootstrap, so this never fails with "cannot create bin"). The **first**
+`pnpm proteus …` command other than `create` compiles the installer and its
+Proteus-package closure **once**, automatically — you never build packages
+one by one. To do it as its own step, run `pnpm proteus prepare`.
+
 When you are ready to version the project:
 
 ```bash
@@ -285,5 +291,5 @@ provenance and the tracked-file safety cross-check.
 - [ ] `docs/adr/` present (the foundation contracts).
 - [ ] Root `package.json` `name` is your slug.
 - [ ] Ownership corrected if `create` ran as root.
-- [ ] `pnpm install` succeeds.
-- [ ] `pnpm proteus install --dry-run` looks right → run `pnpm proteus install`.
+- [ ] `pnpm install` succeeds (and links `proteus` with no "cannot create bin" warning).
+- [ ] `pnpm proteus install --dry-run` runs (compiling the installer packages once on first use) and looks right → run `pnpm proteus install`.

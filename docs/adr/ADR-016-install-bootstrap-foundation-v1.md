@@ -382,6 +382,37 @@ It ships **no** install-state table. `@proteus/database` gains only two new
 non-schema TypeScript modules (`installer-support.ts`, `installer.ts`) and a
 `./installer` export.
 
+### 35. `proteus` is a build-free bootstrap that self-prepares its compiled closure
+
+`tooling/installer/dist/**` is git-ignored and excluded by `proteus create`
+(ADR-017), so a freshly created product tree has installer **source** but no
+compiled CLI, and every `@proteus/*` package resolves only through its
+`./dist/**` entrypoint. If the `bin` pointed at `dist/cli.js`, `pnpm install`
+would fail to link the `proteus` executable and the command would arrive broken.
+
+The `@proteus/installer` **`bin.proteus` points at a committed, dependency-free
+`bin/proteus.mjs`** (Node built-ins only, no `@proteus/*` imports, never
+connects to PostgreSQL — the same spirit as `create.mjs`). It:
+
+- answers `create` / `--version` / `--help` / `prepare` **build-free** (`create`
+  delegates straight to `create.mjs`);
+- for any other command, if the installer's compiled `@proteus` closure
+  (`{config, mail, database, auth, tenancy, access, audit, invites}` + the
+  installer itself) is absent, compiles it **once**, transparently, via
+  `turbo run build --filter=@proteus/installer...` (topological order derived
+  from the workspace graph — the bootstrap hard-codes no build order), then
+  dispatches to `dist/cli.js`. `pnpm --filter "@proteus/installer..." run build`
+  is the fallback. `proteus prepare` runs this explicitly.
+
+This is **TypeScript/codegen compilation only**. `@proteus/database`'s build runs
+`prisma generate` **before** `tsc` (its `@prisma/client` type imports resolve
+only through the generated client) — `prisma generate` reads the schema file,
+never the database. The installer's own **fail-closed `prisma generate` step
+(§22)** against the finalized instance environment is unchanged and remains the
+explicit instance step; `--skip-generate` still applies there. No large build
+runs during `pnpm install`; the one-time compile happens on first `proteus` use
+and is announced on stderr.
+
 ## Risks / backlog
 
 - **A. `mail:test`** deferred — the only path that would ever send a real email
@@ -451,6 +482,11 @@ non-schema TypeScript modules (`installer-support.ts`, `installer.ts`) and a
 - Idempotency is decided from real system state, not `.proteus/instance.json`;
   there is no install-state journal.
 - Install Foundation v1 makes no Prisma schema change and adds no migration.
+- `@proteus/installer`'s `bin` is a committed, dependency-free `bin/proteus.mjs`
+  (never `dist/cli.js`); it self-prepares the compiled `@proteus` closure once
+  via the workspace build graph (no hard-coded build order) and dispatches. This
+  compile is codegen only (`prisma generate` from the schema, not the database);
+  the fail-closed instance `prisma generate` step (§22) is unchanged.
 
 ## Agent Guidance
 

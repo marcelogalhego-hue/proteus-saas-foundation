@@ -11,9 +11,10 @@ export default [
     },
   },
   {
-    // Zero-dependency `proteus create` bootstrap + shared core + manifest
-    // (ADR-017) — plain ESM run on a pristine checkout, Node built-ins only.
-    files: ["*.mjs", "test/**/*.mjs"],
+    // Build-free `proteus` bin bootstrap + `proteus create` bootstrap + shared
+    // core + manifest (ADR-016/017) — plain ESM run on a pristine checkout,
+    // Node built-ins only.
+    files: ["*.mjs", "bin/**/*.mjs", "test/**/*.mjs"],
     languageOptions: {
       sourceType: "module",
       globals: {

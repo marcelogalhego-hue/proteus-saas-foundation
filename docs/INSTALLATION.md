@@ -22,6 +22,15 @@ pnpm proteus tenant:bootstrap   # create the first workspace + owner
 > **[`docs/PROJECT_INITIALIZATION.md`](PROJECT_INITIALIZATION.md)** (architecture:
 > `docs/adr/ADR-017-project-initialization-foundation-v1.md`).
 
+> **First run compiles the tooling.** `proteus`'s executable is a small committed
+> bootstrap, so `pnpm install` always links it. The first `pnpm proteus` command
+> other than `create` compiles the installer and its Proteus-package closure
+> **once** (topologically, via Turbo — no manual per-package builds); later
+> commands skip straight to running. Do it as an explicit step with
+> `pnpm proteus prepare` if you prefer. This is code compilation only — it does
+> not touch PostgreSQL; `prisma generate` against your instance is still an
+> explicit part of `proteus install` (section G).
+
 ---
 
 ## A. What the installer does

@@ -48,7 +48,9 @@ node tooling/installer/create.mjs /path/to/new-product --name "My Product"
 build output, or local tooling state), records which Proteus commit it came from,
 and stops there — it runs no `git init`, no `pnpm install`, and no installer.
 Then: `cd /path/to/new-product && pnpm install`, and continue with **Installing**
-below. `docs/adr/ADR-017-project-initialization-foundation-v1.md` is the
+below. The first `pnpm proteus …` command after that install compiles the
+installer and its Proteus packages once, automatically — no manual per-package
+build. `docs/adr/ADR-017-project-initialization-foundation-v1.md` is the
 architectural authority; `docs/PROJECT_INITIALIZATION.md` is the operational guide.
 
 ## Installing
@@ -65,9 +67,15 @@ step-by-step operator guide:
 In short:
 
 ```
-pnpm proteus install     # interactive; add --non-interactive for automation
-pnpm proteus doctor       # read-only health check (add --json for CI)
+pnpm install                     # in the product tree; links the `proteus` command
+pnpm proteus install --dry-run   # first run compiles the installer packages once, then previews
+pnpm proteus install             # interactive; add --non-interactive for automation
+pnpm proteus doctor              # read-only health check (add --json for CI)
 ```
+
+There is no manual compile step: `proteus`'s executable is a small committed
+bootstrap that builds its compiled Proteus-package closure on first use (or run
+`pnpm proteus prepare` to do it explicitly).
 
 The installer prepares the **application** only — it does not configure DNS,
 TLS, a reverse proxy, systemd, Docker, or the PostgreSQL server (that is

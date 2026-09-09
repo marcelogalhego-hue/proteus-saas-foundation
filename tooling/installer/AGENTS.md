@@ -4,7 +4,10 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 
 ## What's built (Install / Bootstrap Foundation v1)
 
-`@proteus/installer` — an operator/dev CLI (`bin: proteus`) that prepares one Proteus-derived **application** instance. Commands: `proteus install`, `proteus doctor`, `proteus permissions:sync`, `proteus tenant:bootstrap`.
+`@proteus/installer` — an operator/dev CLI (`bin: proteus`) that prepares one Proteus-derived **application** instance. Commands: `proteus install`, `proteus doctor`, `proteus permissions:sync`, `proteus tenant:bootstrap`, `proteus create` (ADR-017), `proteus prepare`.
+
+- **`bin.proteus` → `bin/proteus.mjs`** — a committed, **build-free** bootstrap (ADR-016 §35), NOT `dist/cli.js`. `dist/**` is git-ignored and excluded by `proteus create`, so a fresh derived tree has installer source but no compiled CLI; if `bin` pointed at `dist/cli.js`, `pnpm install` could not link `proteus`. The bootstrap: answers `create` / `--version` / `--help` / `prepare` build-free (`create` → delegates to `create.mjs`); for anything else, if the compiled `@proteus` closure is absent, runs `turbo run build --filter=@proteus/installer...` (topological order from the workspace graph — **never hard-code a per-package build list**; `preparationPlan()` + `closureMarkers()` are the only knobs), then dispatches to `dist/cli.js`. `node:*` only, no `@proteus/*` imports, no PostgreSQL. Exported helpers (`isPrepared`, `closureMarkers`, `preparationPlan`) are unit-tested in `test/bootstrap.test.mjs`; `PROTEUS_PREPARE_CMD` overrides the build command for tests.
+- **`@proteus/database` build order:** `prisma generate && tsc` (generate FIRST — the `src` `import type { PrismaClient } from "@prisma/client"` resolves only through the generated client). This generate is schema-only codegen; the fail-closed *instance* `prisma generate` step in `proteus install` (ADR-016 §22, `--skip-generate`) is unchanged and still authoritative for the instance.
 
 - `src/config.ts` — the single normalized `InstallConfig`, pure validators (replicated from `@proteus/config`'s server validators, which are `import "server-only"` and can't load in a plain-Node CLI), and `parseCli` (`node:util` `parseArgs` — no external CLI framework).
 - `src/env.ts` — `.env` parse / merge-missing-only / atomic write (`0o600`) / backup. Canonical split KEPT: `packages/database/.env` (Prisma) + `apps/web/.env` (app).
@@ -13,6 +16,7 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 - `src/prisma.ts` — `migrate status` / `migrate deploy` / `generate` via an injectable `execFile`-style runner (argv array, `shell: false`). NEVER `migrate dev` / `db push` / `migrate reset` / `resolve --force`.
 - `src/permissions.ts` — composes `PROTEUS_ACCESS_PERMISSIONS` + `PROTEUS_AUDIT_PERMISSIONS` + `PROTEUS_INVITE_PERMISSIONS` (+ an optional `proteus.registry.mjs` project entrypoint) and diffs / syncs the catalog.
 - `src/storage.ts`, `src/tenant.ts`, `src/provenance.ts`, `src/preflight.ts`, `src/plan.ts`, `src/doctor.ts`, `src/prompts.ts`, `src/redact.ts`, `src/secrets.ts`, `src/commands.ts`, `src/cli.ts`.
+- `bin/proteus.mjs` — the build-free bin bootstrap (see the rule below). `create.mjs` / `create-core.mjs` / `template-manifest.mjs` — the `proteus create` bootstrap + shared core (ADR-017).
 - `src/db-installer.ts` — the injectable seam over `@proteus/database/installer` (loaded lazily; fully faked in tests).
 
 ## Rules

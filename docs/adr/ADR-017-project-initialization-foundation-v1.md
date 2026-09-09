@@ -264,6 +264,14 @@ authorized Proteus source → proteus create → clean product source
 operation, Docker, or a Git write. Project creation and instance installation
 are separate lifecycle steps.
 
+Because `create` correctly excludes `dist/**`, the derived tree has installer
+source but no compiled CLI after `pnpm install`. That gap is closed by the
+`proteus` **bin bootstrap** (ADR-016 §35): the executable is a committed,
+dependency-free `bin/proteus.mjs` that `pnpm install` can always link, and it
+compiles the installer's `@proteus` package closure once on first use (or via
+`proteus prepare`). The customer flow stays `create → pnpm install → proteus
+install` with no manual per-package build.
+
 ## Risks / backlog
 
 - **A — Upstream sync / upgrade (PLANNED).** `proteusCommit` is recorded so a
