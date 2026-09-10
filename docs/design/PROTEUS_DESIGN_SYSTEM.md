@@ -444,6 +444,8 @@ This is the contract between Proteus (the foundation) and any consuming product 
 - Product name and wordmark.
 - Logo (top bar / auth screens / favicon slot).
 - Favicon.
+- **Which single Theme Preset it ships** — one of the ten official presets, fixed centrally via `PROTEUS_THEME_PRESET` (default `slate`), read at request time by `apps/web`'s root layout (no rebuild). The interactive preset picker is a Proteus demo/development affordance, gated by `PROTEUS_THEME_PRESET_SELECTOR` (default `false`) and hidden in a derived product — end users still get the independent Light / Dark / System control. This is product-owner configuration, not an installer question; see `.env.example` and `docs/INSTALL.md`.
+- **The "Powered by Proteus" footer signature** — on by default, centrally toggled with `PROTEUS_POWERED_BY` and re-pointed with `PROTEUS_POWERED_BY_URL` (both via `@proteus/config`'s `parseProductThemeConfig` — no hard-coded value in any component). A white-label / licensed product sets `PROTEUS_POWERED_BY=false`.
 - Navigation *content* — module labels, icons per module, ordering, grouping — not the navigation *mechanism* (Section 11 stays fixed).
 - Optionally, and only within a vetted, legibility-equivalent allowlist, a **display/brand typeface** for clearly product-branded surfaces (marketing/landing pages, auth screens) — never for application chrome, tables, forms, or system text.
 - The named set of design tokens in Section 15.1, via a **Product Theme** — colors (`primary`, `secondary`, `accent`, `background`, `foreground`, `muted`, `border`), font selection and tracking, and control/button/card shape. This is new in v0.5 and replaces v0.4's much narrower "accent-only" override.
@@ -583,6 +585,8 @@ preset-controllable axes (curated ceiling fixed once, position varies — Sectio
 ## 18. Appearance Selector
 
 *(The selector UI is implemented in `apps/web` for evaluation purposes, per Section 20/21/22 — not yet a finished, customer-facing settings feature. Persistence today goes no further than `localStorage`; the future Settings surface and persistence model described below remain conceptual.)*
+
+**Preset selection is a product-owner concern, not an end-user one (v0.5.2, small runtime change).** The **Theme Preset** control in this selector is now gated by `PROTEUS_THEME_PRESET_SELECTOR` (default `false`) and is a Proteus demo/development affordance — a derived/customer product ships the single preset named by `PROTEUS_THEME_PRESET` (default `slate`, validated against Section 5's list, unknown → `slate`) and does **not** show the picker. When the picker is hidden, any `localStorage` preset value is ignored (the pre-hydration script and the provider both apply the configured preset), so a product can never get stuck on a preset a previous demo run stored. The **Color Mode** control (Light / Dark / System) is unchanged and always shown — it remains a per-browser end-user preference, orthogonal to the product's fixed preset (Section 4). The two concerns — *product owner: which preset* vs *end user: which color mode* — stay strictly separate. All ten presets are preserved.
 
 A future Settings surface exposes exactly the two independent axes from Section 4, and nothing else:
 

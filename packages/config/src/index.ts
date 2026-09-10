@@ -20,3 +20,14 @@ export {
   isValidSerializedOrigin,
   type ProxyCompatMode,
 } from "./proxy-compat.js";
+
+// Product branding & theme configuration (client-safe). Product-owner config —
+// the fixed visual identity a derived product ships with — kept separate from
+// the end-user Light/Dark/System preference.
+export {
+  parseProductThemeConfig,
+  DEFAULT_THEME_PRESET_ID,
+  DEFAULT_POWERED_BY_URL,
+  type ProductThemeConfig,
+  type PoweredByConfig,
+} from "./product-theme.js";

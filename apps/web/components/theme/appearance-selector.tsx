@@ -79,7 +79,7 @@ function PresetSwatch({ preset }: { preset: ThemePreset }) {
 }
 
 export function AppearanceSelector() {
-  const { preset, setPreset } = usePreset();
+  const { preset, setPreset, allowUserSelection } = usePreset();
   const { theme, setTheme } = useTheme();
   const t = useTranslations("appearance");
 
@@ -98,32 +98,42 @@ export function AppearanceSelector() {
       <PopoverContent align="end" className="w-72 space-y-4">
         <div className="space-y-1">
           <p className="text-sm font-medium">{t("title")}</p>
-          <p className="text-xs text-muted-foreground">{t("description")}</p>
+          <p className="text-xs text-muted-foreground">
+            {allowUserSelection ? t("description") : t("colorModeOnlyDescription")}
+          </p>
         </div>
         <Separator />
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="theme-preset-select">
-            {t("themeLabel")}
-          </label>
-          <Select
-            value={preset}
-            onValueChange={(value) => setPreset(value as ThemePreset)}
-          >
-            <SelectTrigger id="theme-preset-select" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {THEME_PRESETS.map((p) => (
-                <SelectItem key={p} value={p}>
-                  <span className="flex items-center gap-2">
-                    <PresetSwatch preset={p} />
-                    {PRESET_LABELS[p]}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {/*
+          The Theme Preset control is a Proteus demo/development affordance
+          (PROTEUS_THEME_PRESET_SELECTOR). A derived/customer product ships one
+          configured preset and never shows this — end users still get the
+          independent Light / Dark / System control below.
+        */}
+        {allowUserSelection ? (
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="theme-preset-select">
+              {t("themeLabel")}
+            </label>
+            <Select
+              value={preset}
+              onValueChange={(value) => setPreset(value as ThemePreset)}
+            >
+              <SelectTrigger id="theme-preset-select" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {THEME_PRESETS.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    <span className="flex items-center gap-2">
+                      <PresetSwatch preset={p} />
+                      {PRESET_LABELS[p]}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="color-mode-select">
             {t("colorModeLabel")}

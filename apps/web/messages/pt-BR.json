@@ -235,6 +235,7 @@
     "triggerAria": "Configurações de aparência",
     "title": "Aparência",
     "description": "Ferramenta de avaliação do Proteus Design System — não é uma decisão final de UX.",
+    "colorModeOnlyDescription": "Escolha a aparência da interface neste dispositivo.",
     "themeLabel": "Tema",
     "colorModeLabel": "Modo de cor",
     "colorMode": {
@@ -242,5 +243,8 @@
       "dark": "Escuro",
       "system": "Sistema"
     }
+  },
+  "poweredBy": {
+    "label": "Desenvolvido com <link>Proteus</link>"
   }
 }

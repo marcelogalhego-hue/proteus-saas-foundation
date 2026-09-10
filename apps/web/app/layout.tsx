@@ -11,13 +11,14 @@ import {
 } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
+import { parseProductThemeConfig } from "@proteus/config";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ColorModeProvider } from "@/components/theme/color-mode-provider";
 import { PresetProvider } from "@/components/theme/preset-provider";
 import {
-  DEFAULT_THEME_PRESET,
   presetAntiFlashScript,
+  resolveThemePreset,
 } from "@/components/theme/preset-constants";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -62,10 +63,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // suppressHydrationWarning below are untouched by this).
   const locale = await getLocale();
 
+  // PRODUCT-OWNER theme configuration (runtime env read; see @proteus/config).
+  // `themePreset` is the ONE preset this product ships; `presetSelector` is a
+  // Proteus demo/development affordance, hidden by default. Independent of the
+  // end-user Light/Dark/System preference (ColorModeProvider, unchanged).
+  const productTheme = parseProductThemeConfig(process.env);
+  const activePreset = resolveThemePreset(productTheme.themePreset);
+
   return (
     <html
       lang={locale}
-      data-theme={DEFAULT_THEME_PRESET}
+      data-theme={activePreset}
       className={cn(
         "font-sans",
         inter.variable,
@@ -85,13 +93,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         injected automatically by next-themes inside ColorModeProvider.
       */}
       <head>
-        <script dangerouslySetInnerHTML={{ __html: presetAntiFlashScript() }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: presetAntiFlashScript(activePreset, productTheme.presetSelector),
+          }}
+        />
       </head>
       <body>
         {/* No explicit locale/messages props — auto-received from i18n/request.ts because this file is a Server Component (see docs/I18N.md). */}
         <NextIntlClientProvider>
           <ColorModeProvider>
-            <PresetProvider>
+            <PresetProvider preset={activePreset} allowUserSelection={productTheme.presetSelector}>
               <TooltipProvider>{children}</TooltipProvider>
             </PresetProvider>
           </ColorModeProvider>

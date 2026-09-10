@@ -34,36 +34,52 @@ export type { ThemePreset };
 type PresetContextValue = {
   preset: ThemePreset;
   setPreset: (preset: ThemePreset) => void;
+  /**
+   * Whether the end user may change the preset (i.e. the interactive selector is
+   * shown). False in a derived/customer product — it ships ONE configured
+   * preset. The Appearance Selector reads this to hide the Theme control.
+   */
+  allowUserSelection: boolean;
 };
 
 const PresetContext = createContext<PresetContextValue | null>(null);
 
-export function PresetProvider({ children }: { children: ReactNode }) {
-  const [preset, setPresetState] = useState<ThemePreset>(DEFAULT_THEME_PRESET);
+export function PresetProvider({
+  preset: configuredPreset = DEFAULT_THEME_PRESET,
+  allowUserSelection = false,
+  children,
+}: {
+  /** The product's configured preset (`PROTEUS_THEME_PRESET`, already validated). */
+  preset?: ThemePreset;
+  allowUserSelection?: boolean;
+  children: ReactNode;
+}) {
+  const [preset, setPresetState] = useState<ThemePreset>(configuredPreset);
 
   useEffect(() => {
-    // One-time, hydration-safe sync from a client-only source
-    // (localStorage) into React state, mirroring next-themes' own
-    // `useTheme()` pattern. The document's `data-theme` attribute is
-    // already correct pre-hydration via the blocking script in
-    // app/layout.tsx; this only corrects the value this context exposes to
-    // consumers (e.g. the appearance selector's displayed selection) after
-    // mount.
+    // Only a product that shows the selector reads a client-stored choice.
+    // A customer product ignores localStorage entirely and stays on its one
+    // configured preset (the blocking script in app/layout.tsx does the same).
+    if (!allowUserSelection) return;
     const stored = window.localStorage.getItem(PRESET_STORAGE_KEY);
     if (isThemePreset(stored)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPresetState(stored);
     }
-  }, []);
+  }, [allowUserSelection]);
 
-  const setPreset = useCallback((next: ThemePreset) => {
-    setPresetState(next);
-    window.localStorage.setItem(PRESET_STORAGE_KEY, next);
-    document.documentElement.setAttribute("data-theme", next);
-  }, []);
+  const setPreset = useCallback(
+    (next: ThemePreset) => {
+      if (!allowUserSelection) return;
+      setPresetState(next);
+      window.localStorage.setItem(PRESET_STORAGE_KEY, next);
+      document.documentElement.setAttribute("data-theme", next);
+    },
+    [allowUserSelection],
+  );
 
   return (
-    <PresetContext.Provider value={{ preset, setPreset }}>
+    <PresetContext.Provider value={{ preset, setPreset, allowUserSelection }}>
       {children}
     </PresetContext.Provider>
   );

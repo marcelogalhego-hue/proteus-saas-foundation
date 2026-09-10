@@ -188,6 +188,21 @@ pasting a full connection URL, the admin database name — is available with
 `pnpm proteus install --advanced`, or as flags / environment variables for
 automation.
 
+### Branding & theme (optional — not asked by the installer)
+
+Your product's visual identity is **configuration**, not an install question.
+Set these in `apps/web/.env` (they take effect on the next start — no rebuild):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PROTEUS_THEME_PRESET` | `slate` | The one visual preset your product uses (`slate`, `supabase`, `modern-minimal`, …). |
+| `PROTEUS_THEME_PRESET_SELECTOR` | `false` | Whether end users see a preset picker. Leave `false` for a shipped product. |
+| `PROTEUS_POWERED_BY` | `true` | Show the small "Powered by Proteus" footer. Set `false` for a white-label product. |
+| `PROTEUS_POWERED_BY_URL` | `https://github.com/marcelogalhego-hue/proteus-saas-foundation` | Where "Proteus" in the footer links. |
+
+End users always get an independent **Light / Dark / System** control regardless
+of these settings.
+
 ---
 
 ## 8. First workspace & owner (if you skipped it in §7)
