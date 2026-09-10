@@ -219,9 +219,18 @@ export async function planModeA(conn: PgConnector, cfg: DbCreateConfig): Promise
       warnings.push(`role "${cfg.role}" already exists — NOT modified; ensure DATABASE_URL uses its real password.`);
     }
     if (!databaseExists) {
+      // PostgreSQL 16+ requires the connected role to hold SET privilege on
+      // the target owner role before `CREATE DATABASE ... OWNER` will
+      // succeed (`must be able to SET ROLE "<role>"`) — CREATEROLE alone
+      // does not confer this, and creating a role never makes the creator a
+      // member of it. Self-grant that membership only for the duration of
+      // the CREATE DATABASE statement, then revoke it immediately — see
+      // `applyModeA` for the bracketing.
+      statements.push(`GRANT ${role} TO CURRENT_USER;`);
       statements.push(`CREATE DATABASE ${db} OWNER ${role} ENCODING 'UTF8' TEMPLATE template0;`);
       statements.push(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC;`);
       statements.push(`GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role};`);
+      statements.push(`REVOKE ${role} FROM CURRENT_USER;`);
     } else {
       warnings.push(`database "${cfg.name}" already exists — NOT recreated.`);
     }
@@ -253,9 +262,24 @@ export async function applyModeA(
       );
     }
     if (plan.createDatabase) {
-      await session.query(`CREATE DATABASE ${db} OWNER ${role} ENCODING 'UTF8' TEMPLATE template0`);
-      await session.query(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC`);
-      await session.query(`GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role}`);
+      // See the matching comment in `planModeA`: PostgreSQL 16+ (including
+      // 18) requires SET-ROLE privilege on the target owner for `CREATE
+      // DATABASE ... OWNER` to succeed, which a bare CREATEROLE bootstrap
+      // role does not have — not even for a role it just created itself.
+      // Grant ourselves that membership only around the one statement that
+      // needs it (never SUPERUSER, no standing privilege), and revoke it
+      // again even if CREATE DATABASE fails, so a failed/partial attempt
+      // never leaves the bootstrap role holding it. This runs whenever the
+      // database still needs creating — including a re-run after a partial
+      // state where the role already exists but the database does not.
+      await session.query(`GRANT ${role} TO CURRENT_USER`);
+      try {
+        await session.query(`CREATE DATABASE ${db} OWNER ${role} ENCODING 'UTF8' TEMPLATE template0`);
+        await session.query(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC`);
+        await session.query(`GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role}`);
+      } finally {
+        await session.query(`REVOKE ${role} FROM CURRENT_USER`).catch(() => {});
+      }
     }
   } finally {
     await session.end().catch(() => {});

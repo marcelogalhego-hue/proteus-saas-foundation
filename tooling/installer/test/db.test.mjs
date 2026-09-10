@@ -91,9 +91,11 @@ test("planModeA: both absent -> CREATE ROLE (redacted pw) + CREATE DATABASE + RE
   assert.equal(plan.createDatabase, true);
   const sql = plan.statements.join("\n");
   assert.match(sql, /CREATE ROLE "pilotapp_app" LOGIN PASSWORD '<redacted>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/);
+  assert.match(sql, /GRANT "pilotapp_app" TO CURRENT_USER/); // PG16+/18 SET ROLE bracket — see db.ts
   assert.match(sql, /CREATE DATABASE "pilotapp" OWNER "pilotapp_app"/);
   assert.match(sql, /REVOKE ALL ON DATABASE "pilotapp" FROM PUBLIC/);
   assert.match(sql, /GRANT CONNECT, TEMPORARY ON DATABASE "pilotapp" TO "pilotapp_app"/);
+  assert.match(sql, /REVOKE "pilotapp_app" FROM CURRENT_USER/);
   assert.doesNotMatch(sql, /DROP|TRUNCATE|ALTER ROLE|DELETE/i);
 });
 
@@ -122,9 +124,153 @@ test("applyModeA: emits only CREATE/REVOKE/GRANT; the redacted plan never carrie
   await applyModeA(capturing, cfg, plan, "S3CR3TPW");
   const texts = session._applied.map((a) => a.text).join("\n");
   assert.match(texts, /CREATE ROLE .* NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/);
+  assert.match(texts, /GRANT "app_role" TO CURRENT_USER/);
   assert.match(texts, /CREATE DATABASE/);
   assert.match(texts, /REVOKE ALL ON DATABASE/);
+  assert.match(texts, /REVOKE "app_role" FROM CURRENT_USER/);
   assert.doesNotMatch(texts, /\bDROP\b|\bTRUNCATE\b|\bALTER ROLE\b|\bDELETE\b/i);
+});
+
+// ---------------------------------------------------------------------------
+// POSTGRESQL 18 ROLE / SET ROLE FIX regressions
+//
+// Since PostgreSQL 16 (carried through 17/18), `CREATE DATABASE ... OWNER
+// "<role>"` requires the connected role to hold SET privilege on the target
+// owner role ("must be able to SET ROLE \"<role>\"") — CREATEROLE alone does
+// NOT confer this, and creating a role never makes the creator a member of
+// it. `applyModeA` now brackets the one statement that needs it with a
+// self-GRANT/REVOKE of that membership (see the comment in `db.ts`), never
+// requiring SUPERUSER and never asking the buyer to do it by hand.
+// ---------------------------------------------------------------------------
+
+/**
+ * Emulates PostgreSQL 16+'s ownership-transfer enforcement: `CREATE DATABASE
+ * ... OWNER "<role>"` only succeeds if a `GRANT "<role>" TO CURRENT_USER` was
+ * issued earlier IN THE SAME SESSION and not yet revoked — exactly the "must
+ * be able to SET ROLE" check that broke a real pilot install. Records
+ * every statement issued, in order, on `_applied` of the returned session.
+ */
+function pg18LikeConnector({ roleExists = false, databaseExists = false } = {}) {
+  let granted = false;
+  return {
+    async connect() {
+      const applied = [];
+      return {
+        async query(text) {
+          const t = text.trim();
+          applied.push(t);
+          if (/^GRANT\s+"[^"]+"\s+TO\s+CURRENT_USER/i.test(t)) {
+            granted = true;
+            return { rows: [] };
+          }
+          if (/^REVOKE\s+"[^"]+"\s+FROM\s+CURRENT_USER/i.test(t)) {
+            granted = false;
+            return { rows: [] };
+          }
+          if (/^CREATE DATABASE/i.test(t)) {
+            const m = t.match(/OWNER\s+"([^"]+)"/);
+            if (!granted) throw new Error(`must be able to SET ROLE "${m ? m[1] : "?"}"`);
+            return { rows: [] };
+          }
+          if (t.includes("pg_roles")) return { rows: roleExists ? [{ "?column?": 1 }] : [] };
+          if (t.includes("pg_database")) return { rows: databaseExists ? [{ "?column?": 1 }] : [] };
+          return { rows: [] };
+        },
+        end: () => Promise.resolve(),
+        _applied: applied,
+      };
+    },
+  };
+}
+
+test("1. fresh Mode A: role+db absent — full sequence completes against a PG16+/18-strict server", async () => {
+  const conn = pg18LikeConnector({ roleExists: false, databaseExists: false });
+  const cfg = {
+    mode: "create", host: "h", port: 5432, name: "pilotapp", role: "pilotapp_app", sslmode: "disable",
+    adminDatabaseUrl: "postgresql://pilotapp_installer:pw@h:5432/postgres",
+  };
+  const plan = await planModeA(conn, cfg);
+  assert.equal(plan.createRole, true);
+  assert.equal(plan.createDatabase, true);
+
+  let session;
+  const capturing = { connect: async (u) => (session = await conn.connect(u)) };
+  await applyModeA(capturing, cfg, plan, "S3CR3TPW"); // must not throw
+
+  const grantIdx = session._applied.findIndex((t) => /^GRANT "pilotapp_app" TO CURRENT_USER/.test(t));
+  const createDbIdx = session._applied.findIndex((t) => /^CREATE DATABASE/.test(t));
+  const revokeIdx = session._applied.findIndex((t) => /^REVOKE "pilotapp_app" FROM CURRENT_USER/.test(t));
+  assert.ok(grantIdx >= 0 && grantIdx < createDbIdx, "GRANT must precede CREATE DATABASE");
+  assert.ok(revokeIdx > createDbIdx, "REVOKE must follow CREATE DATABASE");
+});
+
+test("2. PostgreSQL 16+/18 SET ROLE requirement: CREATE DATABASE OWNER fails without the self-GRANT, succeeds with it", async () => {
+  const conn = pg18LikeConnector();
+  const session = await conn.connect("x");
+  await assert.rejects(
+    () => session.query('CREATE DATABASE "app" OWNER "app_role" ENCODING \'UTF8\' TEMPLATE template0'),
+    /must be able to SET ROLE "app_role"/,
+  );
+  await session.query('GRANT "app_role" TO CURRENT_USER');
+  await session.query('CREATE DATABASE "app" OWNER "app_role" ENCODING \'UTF8\' TEMPLATE template0');
+  // reaching here without throwing IS the assertion
+});
+
+test("3. partial state (observed bug): role exists, database absent — GRANTs+creates DB, never reissues CREATE ROLE", async () => {
+  const conn = pg18LikeConnector({ roleExists: true, databaseExists: false });
+  const cfg = {
+    mode: "create", host: "h", port: 5432, name: "pilotapp", role: "pilotapp_app", sslmode: "disable",
+    adminDatabaseUrl: "postgresql://pilotapp_installer:pw@h:5432/postgres",
+  };
+  const plan = await planModeA(conn, cfg);
+  assert.equal(plan.createRole, false);
+  assert.equal(plan.createDatabase, true);
+
+  let session;
+  const capturing = { connect: async (u) => (session = await conn.connect(u)) };
+  await applyModeA(capturing, cfg, plan, "");
+  const texts = session._applied.join("\n");
+  assert.doesNotMatch(texts, /CREATE ROLE/);
+  assert.match(texts, /GRANT "pilotapp_app" TO CURRENT_USER/);
+  assert.match(texts, /CREATE DATABASE "pilotapp" OWNER "pilotapp_app"/);
+  assert.match(texts, /REVOKE "pilotapp_app" FROM CURRENT_USER/);
+});
+
+test("4. safe re-run: once role+database both exist, Mode A issues no CREATE/GRANT/REVOKE at all", async () => {
+  const conn = pg18LikeConnector({ roleExists: true, databaseExists: true });
+  const cfg = {
+    mode: "create", host: "h", port: 5432, name: "pilotapp", role: "pilotapp_app", sslmode: "disable",
+    adminDatabaseUrl: "postgresql://pilotapp_installer:pw@h:5432/postgres",
+  };
+  const plan = await planModeA(conn, cfg);
+  assert.equal(plan.createRole, false);
+  assert.equal(plan.createDatabase, false);
+  assert.equal(plan.statements.length, 0);
+
+  let session;
+  const capturing = { connect: async (u) => (session = await conn.connect(u)) };
+  await applyModeA(capturing, cfg, plan, "");
+  assert.deepEqual(session._applied, [], "a fully-provisioned target must trigger zero statements on re-run");
+});
+
+test("5. no SUPERUSER requirement: the fix never issues or relies on a SUPERUSER grant", async () => {
+  const conn = pg18LikeConnector();
+  const cfg = {
+    mode: "create", host: "h", port: 5432, name: "app", role: "app_role", sslmode: "disable",
+    adminDatabaseUrl: "postgresql://installer:pw@h:5432/postgres",
+  };
+  const plan = await planModeA(conn, cfg);
+  let session;
+  const capturing = { connect: async (u) => (session = await conn.connect(u)) };
+  await applyModeA(capturing, cfg, plan, "pw");
+  const texts = session._applied.join("\n");
+  assert.doesNotMatch(texts, /\bSUPERUSER\b/); // NOSUPERUSER survives — no word boundary before "SUPERUSER" in it
+});
+
+test("6. no buyer-facing instruction ever mentions SET ROLE or a manual role-membership workaround", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const commandsSrc = await readFile(new URL("../src/commands.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(commandsSrc, /SET ROLE/i);
 });
 
 test("buildDatabaseUrl: encodes credentials, adds schema + sslmode; empty password omits ':'", () => {
