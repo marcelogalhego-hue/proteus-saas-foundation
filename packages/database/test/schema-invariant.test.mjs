@@ -1,24 +1,50 @@
-// GLOBAL-vs-tenant-owned schema invariant (ADR-011 §10, §20, §23).
+// GLOBAL-vs-tenant-owned schema invariant (ADR-011 §10, §20, §23; ADR-018 §5, §5A).
 //
-// Two jobs:
-//   1. Parse the real schema.prisma and assert every model is EITHER in
-//      GLOBAL_MODELS OR tenant-owned with the required shape. Tenancy
-//      Foundation v1 ships NO tenant-owned model, so (1) is a standing guard
-//      that bites the moment one is added.
-//   2. Prove the invariant CHECKER ITSELF works: feed it a well-formed
-//      synthetic tenant-owned model (accepted) and several malformed ones
-//      (each rejected). This is what keeps (1) meaningful while there is no
-//      real tenant-owned model in the file.
+// Four jobs:
+//   1. Scan the real Prisma schema FOLDER (`prisma/schema/**/*.prisma` —
+//      `foundation/*` today, `product/*` once a consuming product adds models
+//      under ADR-018 Product Persistence v1) and assert every model is EITHER
+//      in GLOBAL_MODELS OR a well-formed tenant-owned model. The required shape
+//      differs by ORIGIN: a Foundation-owned tenant model keeps its existing
+//      rules (including a Prisma `tenant Tenant @relation(...)` field); a
+//      PRODUCT-owned tenant model (a file under `.../schema/product/`) is held
+//      to the tenant-SAFETY shape but is NOT required to declare a Prisma
+//      relation to `Tenant` — it references tenancy structurally and the
+//      `tenant_id -> tenant(id)` FK lives in its `_product_` migration
+//      (ADR-018 §5A). It must additionally NOT declare a `Tenant` relation
+//      (that would force a `foundation/tenancy.prisma` back-relation).
+//   2. Prove the FOUNDATION checker works: a well-formed synthetic
+//      Foundation-flavoured model is accepted, malformed ones rejected.
+//   3. Prove the PRODUCT checker works through the REAL scan path: a well-formed
+//      relation-LESS product model is accepted; missing tenantId, nullable /
+//      wrong-typed tenantId, missing tenant index, tenant-independent
+//      uniqueness, and a Prisma `Tenant` relation are each rejected. Synthetic
+//      in-memory models only; NO real product model is added to the schema.
+//   4. Prove a product model needs NO edit to `foundation/tenancy.prisma`.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { GLOBAL_MODELS } from "../dist/global-models.js";
 
-const schemaPath = fileURLToPath(new URL("../prisma/schema.prisma", import.meta.url));
-const schema = readFileSync(schemaPath, "utf8");
+// The Prisma schema is a multi-file FOLDER (`prisma/schema/**/*.prisma` —
+// ADR-018 Product Persistence Foundation v1). Prisma composes every `.prisma`
+// file in it into one project; this test does the same, but keeps each model's
+// ORIGIN FILE so it can apply the Foundation vs product rule set (ADR-018 §5A).
+const schemaDir = fileURLToPath(new URL("../prisma/schema/", import.meta.url));
+
+/** Every `.prisma` file under `dir`, recursively, sorted for stable output. */
+function collectPrismaFiles(dir) {
+  const out = [];
+  for (const ent of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const p = dir + ent.name;
+    if (ent.isDirectory()) out.push(...collectPrismaFiles(p + "/"));
+    else if (ent.name.endsWith(".prisma")) out.push(p);
+  }
+  return out;
+}
 
 /** Extract each `model X { ... }` block (naive brace match is enough here). */
 function parseModels(src) {
@@ -39,13 +65,40 @@ function parseModels(src) {
   return models;
 }
 
+const prismaFiles = collectPrismaFiles(schemaDir);
+
+/** Flat concat — used only by the synthetic-append tests below. */
+const schema = prismaFiles.map((p) => readFileSync(p, "utf8")).join("\n");
+
+/** name -> { body, product } for every model in the real schema folder. */
+const modelOrigin = {};
+for (const p of prismaFiles) {
+  const isProduct = /\/product\//.test(p);
+  for (const [name, body] of Object.entries(parseModels(readFileSync(p, "utf8")))) {
+    modelOrigin[name] = { body, product: isProduct };
+  }
+}
+/** Back-compat plain `name -> body` map. */
+const models = Object.fromEntries(Object.entries(modelOrigin).map(([n, e]) => [n, e.body]));
+
 /**
  * The invariant checker. Returns the list of ways `body` fails the tenant-owned
- * shape (empty list == conforms). This is the single mechanism used for both
- * the real-schema guard and the synthetic-definition proof.
+ * shape (empty list == conforms). `opts.product` selects the rule set:
+ *
+ *   Foundation (default): non-null `tenant_id uuid`, tenant index,
+ *     tenant-inclusive `@@unique`, AND a `tenant Tenant @relation(...)` field.
+ *
+ *   product (ADR-018 §5A): non-null `tenant_id uuid` mapped to `"tenant_id"`,
+ *     tenant index, no tenant-INDEPENDENT uniqueness on a tenant-scoped key,
+ *     and NO Prisma `Tenant` relation (structural reference only; the FK is in
+ *     the `_product_` migration). A relation is NOT required and a product model
+ *     with no `@@unique` at all is fine ("tenant-scoped uniqueness where
+ *     applicable").
  */
-function tenantOwnedViolations(name, body) {
+function tenantOwnedViolations(name, body, { product = false } = {}) {
   const v = [];
+
+  // --- shared tenant-SAFETY shape ------------------------------------------
   if (!/\btenantId\s+String\b/.test(body)) {
     v.push(`${name}: must declare \`tenantId String\``);
   }
@@ -55,23 +108,48 @@ function tenantOwnedViolations(name, body) {
   if (/\btenantId\s+String\?/.test(body)) {
     v.push(`${name}: \`tenantId\` must be NON-null`);
   }
-  if (!/\btenant\s+Tenant\s+@relation\([^)]*fields:\s*\[tenantId\]/.test(body)) {
-    v.push(`${name}: must have \`tenant Tenant @relation(fields: [tenantId], ...)\``);
-  }
   if (!/@@index\(\[tenantId(,[^\]]*)?\]\)/.test(body)) {
     v.push(`${name}: must have \`@@index([tenantId, ...])\``);
   }
-  if (!/@@unique\(\[tenantId,[^\]]+\]\)/.test(body)) {
-    v.push(`${name}: uniqueness must be tenant-inclusive (\`@@unique([tenantId, ...])\`)`);
+
+  if (product) {
+    // ADR-018 §5A — structural tenancy reference, no Foundation-file edit.
+    if (!/\btenantId\s+String[^\n]*@map\("tenant_id"\)/.test(body)) {
+      v.push(`${name}: \`tenantId\` must \`@map("tenant_id")\` (canonical Foundation tenancy column)`);
+    }
+    // No tenant-INDEPENDENT uniqueness on a tenant-scoped key.
+    for (const um of body.matchAll(/@@unique\(\[([^\]]+)\]/g)) {
+      if (!/^\s*tenantId\b/.test(um[1])) {
+        v.push(`${name}: \`@@unique([${um[1].trim()}])\` is not tenant-scoped (must lead with \`tenantId\`)`);
+      }
+    }
+    if (/^\s*[A-Za-z0-9_]+\s+[A-Za-z0-9_?[\]]+[^\n]*\s@unique\b/m.test(body)) {
+      v.push(`${name}: a tenant-owned product model must not use a field-level \`@unique\` (use \`@@unique([tenantId, ...])\`)`);
+    }
+    // MUST NOT declare a Prisma relation to `Tenant` — that forces an opposite
+    // relation field on the Foundation `Tenant` model (a `foundation/**` edit,
+    // forbidden by ADR-018 §4; breaks `proteus create` — §5A).
+    if (/\b[A-Za-z0-9_]+\s+Tenant(\?|\[\])?\s+@relation\b/.test(body)) {
+      v.push(
+        `${name}: a product-owned model must NOT declare a Prisma relation to \`Tenant\` ` +
+          `(ADR-018 §5A — reference tenancy via \`tenant_id\` + a FK in the \`_product_\` migration)`,
+      );
+    }
+  } else {
+    // Foundation-owned tenant models: existing rules, unchanged.
+    if (!/@@unique\(\[tenantId,[^\]]+\]\)/.test(body)) {
+      v.push(`${name}: uniqueness must be tenant-inclusive (\`@@unique([tenantId, ...])\`)`);
+    }
+    if (!/\btenant\s+Tenant\s+@relation\([^)]*fields:\s*\[tenantId\]/.test(body)) {
+      v.push(`${name}: a Foundation tenant-owned model must have \`tenant Tenant @relation(fields: [tenantId], ...)\``);
+    }
   }
   return v;
 }
 
-const models = parseModels(schema);
-
 test("schema has the tenancy control-plane models + the Better-Auth User model", () => {
   for (const name of ["User", "Tenant", "TenantMembership"]) {
-    assert.ok(models[name], `expected model ${name} in schema.prisma`);
+    assert.ok(models[name], `expected model ${name} in the prisma/schema/ folder`);
   }
 });
 
@@ -93,15 +171,23 @@ test("the only tenant-owned models are foundation control data (ADR-011..ADR-015
   );
 });
 
-test("every real model is classified: GLOBAL, or tenant-owned with the required shape", () => {
+test("every real model is classified: GLOBAL, or tenant-owned with the origin-correct shape", () => {
   const globals = new Set(GLOBAL_MODELS);
-  for (const [name, body] of Object.entries(models)) {
+  for (const [name, { body, product }] of Object.entries(modelOrigin)) {
     if (globals.has(name)) continue;
     assert.deepEqual(
-      tenantOwnedViolations(name, body),
+      tenantOwnedViolations(name, body, { product }),
       [],
-      `${name} is neither GLOBAL nor a well-formed tenant-owned model`,
+      `${name} is neither GLOBAL nor a well-formed ${product ? "product" : "Foundation"} tenant-owned model`,
     );
+  }
+});
+
+test("every real tenant-owned model today is Foundation-origin (so is held to the relation rule)", () => {
+  const globals = new Set(GLOBAL_MODELS);
+  for (const [name, { product }] of Object.entries(modelOrigin)) {
+    if (globals.has(name)) continue;
+    assert.equal(product, false, `${name} is unexpectedly under prisma/schema/product/`);
   }
 });
 
@@ -122,7 +208,7 @@ test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane 
   );
 });
 
-// --- prove the checker itself recognises a valid tenant-owned model ----------
+// --- FOUNDATION checker: a Foundation-flavoured model (has the relation) -----
 
 const VALID_TENANT_OWNED = `
   id        String   @id @db.Uuid
@@ -136,12 +222,16 @@ const VALID_TENANT_OWNED = `
   @@index([tenantId])
 `;
 
-test("checker ACCEPTS a well-formed synthetic tenant-owned model", () => {
+test("FOUNDATION checker ACCEPTS a well-formed synthetic Foundation tenant-owned model", () => {
   assert.deepEqual(tenantOwnedViolations("SyntheticGood", VALID_TENANT_OWNED), []);
 });
 
-test("checker REJECTS each malformed synthetic tenant-owned model", () => {
+test("FOUNDATION checker REJECTS each malformed synthetic Foundation tenant-owned model", () => {
   const mutations = {
+    "missing tenantId entirely": VALID_TENANT_OWNED.replace(
+      /\n\s*tenantId\s+String\s+@map\("tenant_id"\)\s+@db\.Uuid/,
+      "",
+    ),
     "nullable tenantId": VALID_TENANT_OWNED.replace(
       'tenantId  String   @map("tenant_id") @db.Uuid',
       'tenantId  String?  @map("tenant_id") @db.Uuid',
@@ -164,7 +254,123 @@ test("checker REJECTS each malformed synthetic tenant-owned model", () => {
     const violations = tenantOwnedViolations(`Synthetic_${label}`, body);
     assert.ok(
       violations.length >= 1,
-      `expected the checker to reject "${label}", got no violations`,
+      `expected the Foundation checker to reject "${label}", got no violations`,
     );
+  }
+});
+
+// --- PRODUCT checker (ADR-018 §5A): a relation-LESS product model -------------
+//
+// A model a consuming product would place under `prisma/schema/product/`. It
+// has no product-domain meaning here — it is the smallest tenant-owned shape,
+// exercised through the REAL scan path (parseModels + the GLOBAL-vs-tenant-owned
+// classification with `{ product: true }`), NOT the checker in isolation. It
+// carries NO `tenant Tenant @relation(...)` — tenancy is referenced by the
+// `tenant_id` column; the `tenant_id -> tenant(id)` FK is authored in the
+// `_product_` migration.
+
+const SYNTHETIC_PRODUCT_MODEL = `
+model SyntheticProductRecord {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("synthetic_product_record")
+}
+`;
+
+test("PRODUCT model WITHOUT a Prisma Tenant relation passes the real scan path (ADR-018 §5A)", () => {
+  const withProduct = parseModels(`${schema}\n${SYNTHETIC_PRODUCT_MODEL}`);
+  const globals = new Set(GLOBAL_MODELS);
+
+  assert.ok(withProduct.SyntheticProductRecord, "the product model must be picked up by the folder scan path");
+  assert.ok(!globals.has("SyntheticProductRecord"), "a product model is NEVER GLOBAL");
+  assert.deepEqual(
+    tenantOwnedViolations("SyntheticProductRecord", withProduct.SyntheticProductRecord, { product: true }),
+    [],
+    "a relation-less product model must satisfy every PRODUCT tenant-safety requirement",
+  );
+
+  // ...the whole-schema classification loop (job #1) still passes: real models
+  // as Foundation, the appended synthetic one as product.
+  for (const [name, body] of Object.entries(withProduct)) {
+    if (globals.has(name)) continue;
+    const isProduct = name === "SyntheticProductRecord";
+    assert.deepEqual(
+      tenantOwnedViolations(name, body, { product: isProduct }),
+      [],
+      `${name} is neither GLOBAL nor a well-formed ${isProduct ? "product" : "Foundation"} tenant-owned model`,
+    );
+  }
+});
+
+test("PRODUCT checker REJECTS each malformed product model (each required guarantee)", () => {
+  const globals = new Set(GLOBAL_MODELS);
+  const cases = {
+    "missing tenantId": SYNTHETIC_PRODUCT_MODEL.replace(
+      /\n\s*tenantId\s+String\s+@map\("tenant_id"\)\s+@db\.Uuid/,
+      "",
+    ),
+    "nullable tenant ownership": SYNTHETIC_PRODUCT_MODEL.replace(
+      'tenantId  String   @map("tenant_id") @db.Uuid',
+      'tenantId  String?  @map("tenant_id") @db.Uuid',
+    ),
+    "tenant ownership not a uuid": SYNTHETIC_PRODUCT_MODEL.replace(
+      'tenantId  String   @map("tenant_id") @db.Uuid',
+      'tenantId  String   @map("tenant_id")',
+    ),
+    "tenant ownership not mapped to tenant_id": SYNTHETIC_PRODUCT_MODEL.replace(
+      'tenantId  String   @map("tenant_id") @db.Uuid',
+      'tenantId  String   @db.Uuid',
+    ),
+    "missing required tenant index": SYNTHETIC_PRODUCT_MODEL.replace("\n  @@index([tenantId])", ""),
+    "uniqueness omits tenant ownership": SYNTHETIC_PRODUCT_MODEL.replace(
+      "@@unique([tenantId, name])",
+      "@@unique([name])",
+    ),
+    "field-level @unique on a tenant-scoped key": SYNTHETIC_PRODUCT_MODEL.replace(
+      "  name      String\n",
+      "  name      String   @unique\n",
+    ),
+    "declares a Prisma relation to Tenant (forces a foundation edit)": SYNTHETIC_PRODUCT_MODEL.replace(
+      "\n  @@unique([tenantId, name])",
+      "\n  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)\n\n  @@unique([tenantId, name])",
+    ),
+  };
+  for (const [label, model] of Object.entries(cases)) {
+    const parsed = parseModels(`${schema}\n${model}`);
+    const body = parsed.SyntheticProductRecord;
+    assert.ok(body !== undefined, `[${label}] product model must still be scanned`);
+    assert.ok(!globals.has("SyntheticProductRecord"), `[${label}] product model is never GLOBAL`);
+    assert.ok(
+      tenantOwnedViolations("SyntheticProductRecord", body, { product: true }).length >= 1,
+      `[${label}] the product scan path must reject this model`,
+    );
+  }
+});
+
+test("PRODUCT model needs NO edit to foundation/tenancy.prisma (ADR-018 §4, §5A)", () => {
+  const tenancyPath = fileURLToPath(new URL("../prisma/schema/foundation/tenancy.prisma", import.meta.url));
+  const tenancy = readFileSync(tenancyPath, "utf8");
+  const tenantBody = parseModels(tenancy).Tenant;
+  assert.ok(tenantBody, "foundation/tenancy.prisma must define model Tenant");
+
+  // The Foundation `Tenant` model carries no field whose type is the synthetic
+  // product model — i.e. adding the product model required no back-relation.
+  assert.ok(
+    !/\bSyntheticProductRecord\b/.test(tenancy),
+    "foundation/tenancy.prisma must not reference any product model",
+  );
+
+  // And the full classification passes with tenancy.prisma exactly as-is.
+  const globals = new Set(GLOBAL_MODELS);
+  const withProduct = parseModels(`${schema}\n${SYNTHETIC_PRODUCT_MODEL}`);
+  for (const [name, body] of Object.entries(withProduct)) {
+    if (globals.has(name)) continue;
+    const isProduct = name === "SyntheticProductRecord";
+    assert.deepEqual(tenantOwnedViolations(name, body, { product: isProduct }), []);
   }
 });

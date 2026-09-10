@@ -1,0 +1,125 @@
+// =====================================================================
+// Audit / Event Log Foundation v1 (ADR-011, ADR-012, ADR-013)
+//
+// Durable accountability records: WHO did WHAT to WHICH RESOURCE inside WHICH
+// TENANT, WHEN, with WHAT OUTCOME (+ optional correlation). NOT an event bus /
+// outbox / queue / event sourcing / SIEM / analytics / legal archive, and NOT
+// cryptographically tamper-proof (append-only by API contract only — ADR-013).
+//
+// Two models (ADR-013 §2): `AuditEvent` is TENANT-OWNED and RLS-ready under
+// ADR-011; `SystemAuditEvent` is GLOBAL for genuinely tenant-less control-plane
+// history. No synthetic "system tenant". RLS is NOT enabled.
+//
+// Written ONLY through `@proteus/audit` (tenant) or a `@proteus/database`
+// same-package control-plane helper (system). `actorId` / `resourceId` are NOT
+// foreign keys — history survives User / target deletion (ADR-013 §13).
+// =====================================================================
+
+enum AuditActorType {
+  USER
+  SERVICE
+
+  @@map("audit_actor_type")
+}
+
+/// Outcome of the audited action. No PENDING/IN_PROGRESS — audit records
+/// completed facts. A `SUCCESS` row for a state mutation is only persisted if
+/// that mutation's transaction commits (ADR-013 §8, §9).
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+  DENIED
+
+  @@map("audit_outcome")
+}
+
+/// TENANT-OWNED durable accountability record (ADR-013). Append-only by API
+/// contract — NOT tamper-proof / NOT DB-immutable in v1. RLS-ready under
+/// ADR-011 (non-null `tenant_id uuid` FK, tenant-leading indexes,
+/// tenant-inclusive uniqueness); RLS NOT enabled.
+model AuditEvent {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id            String         @id @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  /// Canonical dotted event name, e.g. "proteus.access.role.assigned".
+  /// Syntactically validated by `@proteus/audit`; no persisted catalog.
+  event         String
+  outcome       AuditOutcome
+  actorType     AuditActorType @map("actor_type")
+  /// Better Auth `user.id` (USER) or service-principal id (SERVICE). NOT a FK —
+  /// audit survives User deletion. Set from trusted context, never caller input.
+  actorId       String?        @map("actor_id")
+  /// Immutable display snapshot at event time (email/name/service label).
+  /// Display-only, never re-resolved, never an authority source.
+  actorLabel    String?        @map("actor_label")
+  /// Product-agnostic token, e.g. "role", "mission". NOT an enum.
+  resourceType  String?        @map("resource_type")
+  /// Affected entity id as text (not necessarily a UUID). NOT a FK — survives
+  /// target deletion.
+  resourceId    String?        @map("resource_id")
+  /// Immutable human label snapshot (role key, mission title). Display-only.
+  resourceLabel String?        @map("resource_label")
+  /// Bounded SAFE jsonb (<=4KB serialized, depth<=2, scalar leaves; prohibited
+  /// keys rejected at write time). May carry `changes: { field: { from, to } }`
+  /// with scalar-only values (ADR-013 §6, §7).
+  metadata      Json?
+  /// Optional caller-supplied id grouping events of one request / workflow.
+  correlationId String?        @map("correlation_id")
+  /// When the audited action happened. Caller-supplied for a deliberate
+  /// import/backdate; defaults to now(). Ordering: occurredAt DESC, id DESC.
+  occurredAt    DateTime       @default(now()) @map("occurred_at")
+  /// DB insertion timestamp. NEVER caller-set. Normally == occurredAt.
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// ADR-011 tenant-inclusive uniqueness. `id` is already globally unique.
+  @@unique([tenantId, id])
+  /// Recent events for a tenant (the default list view).
+  @@index([tenantId, occurredAt(sort: Desc)])
+  /// Events for a specific resource, newest first.
+  @@index([tenantId, resourceType, resourceId, occurredAt(sort: Desc)])
+  /// Events by actor, newest first.
+  @@index([tenantId, actorId, occurredAt(sort: Desc)])
+  /// Events by type, newest first.
+  @@index([tenantId, event, occurredAt(sort: Desc)])
+  /// Correlation lookup.
+  @@index([tenantId, correlationId])
+  @@map("audit_event")
+}
+
+/// GLOBAL durable record for genuinely tenant-less control-plane events —
+/// tenant provisioning, permission-registry sync, OWNER bootstrap,
+/// cross-tenant admin, infra (ADR-013 §2, §17). Written ONLY through a
+/// `SystemOperationContext`-gated path. Same historical fields as `AuditEvent`
+/// minus `tenantId`, plus `targetTenantId` (the tenant acted-ON, as plain text
+/// — NOT a FK, no isolation semantics) and `reason` (a `SystemOperationContext`
+/// snapshot). Not subject to per-tenant RLS.
+model SystemAuditEvent {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id             String         @id @db.Uuid
+  event          String
+  outcome        AuditOutcome
+  actorType      AuditActorType @map("actor_type")
+  actorId        String?        @map("actor_id")
+  actorLabel     String?        @map("actor_label")
+  /// The tenant this system event acted ON (traceability only). NOT a FK — a
+  /// system event survives deletion of the tenant it references.
+  targetTenantId String?        @map("target_tenant_id") @db.Uuid
+  resourceType   String?        @map("resource_type")
+  resourceId     String?        @map("resource_id")
+  resourceLabel  String?        @map("resource_label")
+  metadata       Json?
+  /// `SystemOperationContext.reason` snapshot.
+  reason         String?
+  correlationId  String?        @map("correlation_id")
+  occurredAt     DateTime       @default(now()) @map("occurred_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  @@index([occurredAt(sort: Desc)])
+  @@index([event, occurredAt(sort: Desc)])
+  @@index([actorId, occurredAt(sort: Desc)])
+  @@index([targetTenantId, occurredAt(sort: Desc)])
+  @@index([correlationId])
+  @@map("system_audit_event")
+}

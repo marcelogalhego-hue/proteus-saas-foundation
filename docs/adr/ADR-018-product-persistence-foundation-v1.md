@@ -1,10 +1,18 @@
 # ADR-018 — Product Persistence Foundation v1
 
 Status: ACCEPTED
-Implementation: PENDING (architecture is accepted; the schema folder, the
-`@proteus/database/product` accessor, the `_product_` migration convention, and
-the `proteus create` exclusions do not exist yet — see §16)
+Implementation: IMPLEMENTED (the Prisma schema folder
+`packages/database/prisma/schema/` with `foundation/**` + empty `product/**` +
+`migrations/`, the `@proteus/database/product` seam (`withProductTenantDb`), the
+`<timestamp>_product_<name>` migration convention, the origin-aware structural
+invariant, the `_product_`-migration tenant-FK check, and the fail-closed
+`proteus create` exclusions all exist and are gated by tests. The clean-room
+consumer simulation (`packages/database/test/product-clean-room.test.mjs`) is the
+release gate. §5A was added during implementation after the clean-room test
+proved a Prisma `Tenant` relation on a product model forces a forbidden
+`foundation/**` edit.)
 Date: 2026-09-10
+Implemented: 2026-09-10
 
 ## Context
 
@@ -65,14 +73,17 @@ Persistence v2** ADR moves to a genuinely product-owned Prisma project when a
   `DATABASE_URL`. No second datasource.
 - **One Prisma schema project**, owned by `packages/database`.
 - **One foundation-owned generated Prisma Client** (`@proteus/database`'s).
-- **One append-only migration history** (`packages/database/prisma/migrations/`,
-  ADR-007 unchanged).
+- **One append-only migration history**
+  (`packages/database/prisma/schema/migrations/` — Prisma 6.19.3 resolves the
+  migrations directory INSIDE the configured schema folder; ADR-007 unchanged).
 
 ### 2. Where product Prisma declarations live
 
-`packages/database` converts its single `schema.prisma` into a **schema folder**
-(standard in Prisma 6.19.3):
+`packages/database` uses a Prisma **schema folder** (standard in Prisma 6.19.3),
+converted from the single `schema.prisma` — configured via `package.json`
+`prisma.schema = "prisma/schema"`:
 
+- `prisma/schema/datasource.prisma` — the `generator` + `datasource` blocks.
 - `prisma/schema/foundation/**` — foundation-owned models (Better Auth, tenancy
   control plane, Access, Audit, Files, Invites). Changed only by foundation
   work.
@@ -81,18 +92,26 @@ Persistence v2** ADR moves to a genuinely product-owned Prisma project when a
   only). Each derived product populates it **after `proteus create`**.
 
 Physically this is inside a foundation package for v1 — an accepted, documented
-trade-off, not the final boundary (§7).
+trade-off, not the final boundary (§9 exit criteria).
 
 ### 3. The public Product Persistence contract — `@proteus/database/product`
 
-The public persistence seam is **`@proteus/database/product`**, a new
-lint-allowlisted subpath (allowlisted to `apps/web` + product packages). The
-Product Persistence public contract is deliberately **narrow**:
+The public persistence seam is **`@proteus/database/product`**, a
+lint-allowlisted subpath (allowlisted to `apps/web` + product packages, the
+inverse of the internal `@proteus/database/*` subpaths). The Product Persistence
+public contract is deliberately **narrow**:
 
-1. `@proteus/database/product` is the **smallest public persistence primitive**
-   required by v1. For v1 it MAY return the existing `TenantContext`-bound
-   scoped Prisma client (`getScopedPrismaClient()` — `base.$extends(
-   tenantScopeExtension)`), already bound to a resolved `TenantContext`.
+1. `@proteus/database/product` is the **smallest public persistence primitive**.
+   As delivered it exports **`withProductTenantDb(tenantContext, fn)`** — it
+   validates `tenantContext` (a forged / cast object throws
+   `ForgedTenantScopeError`), then runs `fn({ tenantId, prisma })` inside the
+   ambient `TenantScope`, where `prisma` is the existing `TenantContext`-bound
+   scoped client (`getScopedPrismaClient()` — `base.$extends(
+   tenantScopeExtension)`). A tenant-owned operation that escapes the callback
+   fails closed with `TenantScopeRequiredError`. Also exported: the
+   `ProductTenantDb` / `TenantScope` types and those two error classes. Nothing
+   else — no base client, no `getScopedPrismaClient` / `runWithTenantScope` /
+   `mintTenantScope`, no extension internals.
 2. Products **build their own repositories** on top of this accessor.
 3. Product repository / domain logic remains **product-owned** and lives outside
    foundation packages.
@@ -124,7 +143,10 @@ ADR-011 §14).
 **No pilot-specific — or any product-specific — repository or model belongs
 in `packages/database`.** The only product-authored files under `packages/database`
 are the `.prisma` model sources in `prisma/schema/product/**` and the
-`_product_`-named migration directories.
+`_product_`-named migration directories. In particular, **`prisma/schema/foundation/**`
+is never edited by product work** — a product does not add a back-relation field
+(or anything else) to the Foundation `Tenant` model. §5A defines how a product
+model references tenancy without touching a Foundation file.
 
 ### 5. Tenant safety, structural invariants, Tenant reference, audit atomicity
 
@@ -137,15 +159,19 @@ are the `.prisma` model sources in `prisma/schema/product/**` and the
   `{ id, tenantId }`).
 - **Structural invariants inherit for free.** `schema-invariant.test.mjs` runs
   over the whole schema folder (foundation + product) and requires every model
-  to be GLOBAL or a well-formed tenant-owned model (non-null `tenant_id uuid`,
-  index, tenant-inclusive uniqueness). Product models are automatically subject
-  to it.
-- **Product → Foundation `Tenant` reference.** A native Prisma relation to
-  `Tenant` is available (same project): `tenantId String @db.Uuid` + index +
-  `tenant Tenant @relation(...)`, with a tenant-inclusive composite FK
-  `(tenant_id, id)` where a child relationship needs DB-level cross-tenant
-  safety (mirroring the Access models). `ON DELETE` is the product's choice
-  (foundation tenant-owned tables use `CASCADE`).
+  to be GLOBAL or a well-formed tenant-owned model. For a **product-owned**
+  model the required shape is: non-null `tenantId String @db.Uuid`
+  (`@map("tenant_id")`), a tenant index (`@@index([tenantId, …])`), and
+  tenant-inclusive uniqueness for every tenant-scoped semantic key
+  (`@@unique([tenantId, …])` — no tenant-independent `@@unique` / `@unique` on a
+  tenant-scoped key). A product-owned model is **not** required to declare a
+  Prisma `tenant Tenant @relation(...)` field (see §5A). Foundation-owned
+  tenant models keep their existing relation rules. Product models are otherwise
+  automatically subject to the invariant.
+- **Product → Foundation `Tenant` reference — see §5A.** A product model
+  references tenancy **structurally** (`tenant_id` column) and the PostgreSQL
+  foreign key `tenant_id → tenant(id)` is authored by the **product migration**,
+  not by a Prisma relation field.
 - **Transactional audit atomicity is preserved, unchanged.**
   `withAuditTransaction(tenantContext, cb)` opens one interactive transaction on
   the one shared client; `cb(tx, audit)` runs the product mutation on `tx`
@@ -155,11 +181,67 @@ are the `.prisma` model sources in `prisma/schema/product/**` and the
   Prisma 6.19.3 is the primary reason v1 keeps one client** — a separate product
   client cannot share the transaction.
 
+### 5A. Product → Foundation `Tenant` reference: structural, not a Prisma relation
+
+Stage 8 of the v1 implementation (clean-room consumer simulation) empirically
+established that requiring a product model to declare
+`tenant Tenant @relation(fields: [tenantId], references: [id], …)` forces
+Prisma 6.19.3 to require the **opposite relation field** on the Foundation
+`Tenant` model (`prisma validate` error P1012 otherwise). That is an edit to
+`prisma/schema/foundation/tenancy.prisma`, which §4 forbids, and it causes
+**product leakage**: `proteus create` run from a derived product would carry
+that Foundation-file back-relation into the next product, whose schema then
+references a model that `proteus create` correctly dropped — the next product
+fails `prisma validate`. Teaching `proteus create` to semantically rewrite
+Foundation Prisma files is explicitly rejected: `create` excludes product-owned
+artifacts, it does not understand and surgically edit product-specific changes
+inside Foundation schema.
+
+The v1 contract is therefore:
+
+1. **A product-owned tenant-scoped model references tenancy structurally**, via a
+   non-null `tenantId String @db.Uuid` (`@map("tenant_id")`) column plus the
+   tenant index and tenant-inclusive uniqueness of §5 — the same tenant-safety
+   shape every tenant-owned model has.
+2. **A Prisma-level `Tenant` relation field is NOT required** for a product-owned
+   model, and the structural-invariant tooling MUST NOT require one. (A product
+   MAY still model relations **among its own** product models normally.)
+3. **Product code must not require any modification of the Foundation `Tenant`
+   model** — or any `prisma/schema/foundation/**` file. The Foundation `Tenant`
+   model acquires no product-specific back-relations.
+4. **The real PostgreSQL foreign key `tenant_id → tenant(id)` is authored in the
+   `_product_` migration** by the product, alongside the `CREATE TABLE`. Because
+   the Prisma datamodel does not express the relation, `prisma migrate diff`
+   will not emit this FK; the product adds it to the migration SQL by hand
+   (the same hand-authored `migrate diff … --script` flow already documented in
+   `packages/database/AGENTS.md`).
+5. **Database referential integrity remains mandatory.** Absence of a Prisma
+   relation does not mean absence of a foreign key. Every tenant-owned product
+   table has a real `FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id")` with
+   the lifecycle the contract requires — normally `ON DELETE CASCADE`, matching
+   Foundation tenant-owned tables.
+6. **This is an intentional v1 ownership boundary**, chosen so that Foundation
+   knows nothing about individual product domain models and `proteus create`
+   never has to reason about Foundation schema contents — not an accidental
+   workaround of a Prisma limitation.
+7. **This decision may be reconsidered under the existing §9 v2 exit criteria**
+   if a future Prisma composition capability lets a product express the relation
+   without editing a Foundation file (e.g. cross-file model extension, or model
+   sources contributed by a separate product package).
+
+The clean-room / release gate proves this end to end: `foundation/tenancy.prisma`
+is byte-identical before and after a product adds a model; the `_product_`
+migration contains the required tenant FK; and `proteus create` from the derived
+product yields a next product that still passes `prisma validate` / `prisma
+generate`.
+
 ### 6. Shared migration history — a KNOWN, UNSOLVED v1 pressure point
 
 For v1 there is **one** append-only migration timeline
-(`packages/database/prisma/migrations/`). Product-authored migrations use the
-documented **`_product_` naming convention** (`<timestamp>_product_<name>`),
+(`packages/database/prisma/schema/migrations/` — the migrations directory lives
+INSIDE the schema folder, where Prisma 6.19.3 resolves it for a multi-file
+schema). Product-authored migrations use the documented **`_product_` naming
+convention** (`<timestamp>_product_<name>`),
 authored with the same hand-written `prisma migrate diff … --script` flow
 already documented in `packages/database/AGENTS.md`, applied by
 `prisma migrate deploy`.
@@ -176,23 +258,34 @@ pressure point exposed by the first real consumer. This ADR does **not** define
 an update / synchronize mechanism and does **not** modify `proteus.source.json`
 provenance behavior or schema.
 
-### 7. `proteus create` must be fail-closed against product-artifact leakage
+### 7. `proteus create` is fail-closed against product-artifact leakage
 
-A future `proteus create` implementation MUST exclude product persistence
-artifacts when the source material contains them, protecting against inheritance
-of:
+`proteus create` excludes product persistence artifacts when the source material
+contains them, protecting against inheritance of:
 
 - product Prisma declarations (`prisma/schema/product/**`, except the committed
   `README.md` / `.gitkeep`);
-- product migrations (`prisma/migrations/*_product_*/`);
+- product migrations (`prisma/schema/migrations/*_product_*/`, matched by
+  `productPersistence.productMigrationDirPattern`);
 - any other explicitly product-owned persistence artifact.
 
-The eventual implementation and its tests must be **fail-closed** enough that a
-domain model authored by one consuming product cannot silently appear in a
-newly created product. **This ADR does not implement these exclusions** — that
-is a separate reviewed task; the template manifest is code-owned truth mirrored
-byte-for-byte in `proteus.template.json` (ADR-017 §4), and both plus their tests
-change together.
+This is fail-closed: a domain model authored by one consuming product cannot
+silently appear in a newly created product. The rule lives in the code-owned
+template manifest (`tooling/installer/template-manifest.mjs`,
+`productPersistence`), mirrored byte-for-byte in `proteus.template.json`
+(ADR-017 §4); `tooling/installer/create-core.mjs` applies it in `buildCopyPlan`.
+`tooling/installer/test/create.test.mjs` covers propagation of synthetic product
+models/migrations (excluded), canonical `README.md` / `.gitkeep` (kept),
+Foundation schema + migrations (kept), unrelated `product`-segment paths (kept),
+and a clean Foundation source (no product gate triggered). The end-to-end proof
+is `packages/database/test/product-clean-room.test.mjs` steps 10–11.
+
+`proteus create` protection is **exclusion of product-owned artifacts only**. It
+does **not** parse, understand, or rewrite Foundation Prisma model files. This is
+why §4 / §5A keep product changes entirely inside `prisma/schema/product/**` and
+`_product_` migrations and out of `prisma/schema/foundation/**`: a product model
+that stayed structural (no Prisma `Tenant` relation) leaves every Foundation
+schema file byte-identical, so plain exclusion is sufficient and fail-closed.
 
 ### 8. PostgreSQL schema arrangement
 
@@ -228,7 +321,10 @@ Persistence v2" ADR:
    logic, product enums referenced by foundation code).
 4. **Create-from-derived-product artifact subtraction proves fragile** — if
    `proteus create` from a derived product becomes a real workflow and the
-   manifest exclusion of product artifacts is not reliably fail-closed.
+   manifest exclusion of product artifacts is not reliably fail-closed, or a
+   product's persistence changes stop being fully contained in
+   `prisma/schema/product/**` + `_product_` migrations (so plain exclusion no
+   longer yields a valid next product — §5A, §7).
 
 ## Alternatives Considered
 
@@ -263,23 +359,38 @@ Persistence v2" ADR:
   live inside `packages/database`; enforced by the allowlisted accessor,
   manifest exclusions, `AGENTS.md`, and tests rather than by package separation.
   Exit: §9.
-- **C — `create` subtraction (§7).** Fail-closed manifest exclusions are
-  required; a hole means product models could be inherited. Implementation +
-  tests are a separate reviewed task.
+- **C — `create` subtraction (§7).** Implemented and fail-closed
+  (`tooling/installer/template-manifest.mjs` `productPersistence` +
+  `create-core.mjs` + `create.test.mjs` + the clean-room gate). Residual risk:
+  the exclusion is only as good as the manifest patterns — a product artifact
+  outside `prisma/schema/product/**` and the `_product_` migration name would
+  not be caught (a §9 exit trigger).
 - **D — Prisma 7 (§9.1).** Prisma 7 moves connection config to `prisma.config.ts`
   + driver adapters and may relax schema composition and/or the migration model;
   the v2 ADR must preserve audit atomicity through whatever cross-project
   transaction seam Prisma 7 provides (or by routing audit-significant product
   writes through a foundation transactional primitive).
+- **E — Product `Tenant` FK is migration-authored, not Prisma-expressed
+  (§5A).** A product model references tenancy structurally; the
+  `tenant_id → tenant(id)` foreign key (normally `ON DELETE CASCADE`) is written
+  by hand into the `_product_` migration and is **not** produced by
+  `prisma migrate diff`. It is enforced by the clean-room / product-migration
+  verification (`productMigrationTenantFkFindings` — a targeted check for the
+  `FOREIGN KEY ("tenant_id") REFERENCES "tenant"` + `ON DELETE CASCADE` clause),
+  not by the Prisma schema. Exit: a §9 Prisma-capability improvement that lets
+  the relation be expressed without editing a Foundation file.
 
 ## Consequences
 
 ### Positive
 
 - No new infrastructure: one datasource, one client, one history, one schema.
-- Tenant safety, structural invariants, and audit-transaction atomicity are
-  preserved with **zero new code** — the existing machinery covers product
-  models automatically.
+- Tenant safety and audit-transaction atomicity are preserved by the **existing**
+  runtime machinery — it covers product models automatically. The structural
+  invariant tooling gains a small product-vs-Foundation split (a product model is
+  held to the tenant-safety shape but not to the Foundation relation rule) plus a
+  targeted `_product_`-migration foreign-key check (§5A) — no runtime code
+  changes.
 - `proteus install` and `proteus doctor` are unchanged.
 - Smallest comprehensible surface for developers and coding agents: "put models
   in `prisma/schema/product/`, write your repositories on `@proteus/database/
@@ -293,8 +404,17 @@ Persistence v2" ADR:
   ordering (§6) — an unsolved interaction handed to §18.2.
 - The Product/Foundation boundary is convention- and tooling-enforced, not
   physical.
-- `packages/database` moves from a single `schema.prisma` to a schema folder
-  (mechanical), and gains one allowlisted subpath and two manifest exclusions.
+- A product model's `Tenant` foreign key is expressed in SQL in the `_product_`
+  migration, not in the Prisma schema (§5A) — one hand-authored `ALTER TABLE …
+  ADD CONSTRAINT … FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE
+  CASCADE` per product table, verified by the clean-room / product-migration
+  check rather than by `prisma validate`.
+- `packages/database` moved from a single `schema.prisma` to the schema folder
+  `prisma/schema/` (`datasource.prisma` + `foundation/**` + empty `product/**` +
+  `migrations/`; configured via `package.json` `prisma.schema`), and gained one
+  allowlisted subpath (`./product`) plus the `productPersistence` manifest
+  block. The eight historical migrations + `migration_lock.toml` relocated
+  byte-identical into `prisma/schema/migrations/`.
 
 ## Invariants
 
@@ -310,9 +430,15 @@ Persistence v2" ADR:
   directories. No product repository, query, or domain logic lives in
   `packages/database`.
 - Every product tenant-owned model is a well-formed tenant-owned model
-  (non-null `tenant_id uuid`, index, tenant-inclusive uniqueness) and is covered
-  by `schema-invariant.test.mjs`; every product tenant-owned model ships its own
-  negative cross-tenant test (ADR-011 §14, unchanged).
+  (non-null `tenant_id uuid`, tenant index, tenant-inclusive uniqueness) and is
+  covered by `schema-invariant.test.mjs`. A product-owned model is **not**
+  required to declare a Prisma `tenant Tenant @relation(...)` field and product
+  work never edits `prisma/schema/foundation/**`; the Foundation `Tenant` model
+  acquires no product back-relation (§4, §5A). The PostgreSQL foreign key
+  `tenant_id → tenant(id)` (normally `ON DELETE CASCADE`) is authored in the
+  model's `_product_` migration and verified by the clean-room / product-migration
+  check. Every product tenant-owned model ships its own negative cross-tenant
+  test (ADR-011 §14, unchanged).
 - `withAuditTransaction` remains the atomic seam for "product mutation +
   `AuditEvent`"; product audit events use the product namespace (ADR-013).
 - `proteus create` must be **fail-closed** against inheriting product Prisma
@@ -326,41 +452,76 @@ Persistence v2" ADR:
 
 ## Agent Guidance
 
-- **Architecture is ACCEPTED; implementation is PENDING.** The
-  `prisma/schema/product/` folder, the `@proteus/database/product` accessor, the
-  `_product_` migration convention, and the `proteus create` exclusions **do not
-  exist yet**. Normal consuming-product persistence work must **wait** until
-  Product Persistence v1 has been delivered and verified. Do not create the
-  folder, the accessor, product models, or product migrations as part of
-  ordinary product work before then.
+- **Architecture is ACCEPTED; implementation is IMPLEMENTED.** The
+  `prisma/schema/product/` folder (empty in the Proteus source — `README.md` +
+  `.gitkeep`), the `@proteus/database/product` seam (`withProductTenantDb`), the
+  `<timestamp>_product_<name>` migration convention, and the `proteus create`
+  exclusions all exist. A consuming product populates `prisma/schema/product/**`
+  **after `proteus create`**; the Proteus source itself never adds a product
+  model or a `_product_` migration.
 - During normal product development, **follow ADR-018** — do not reopen the
   location / ownership decision. If a real §9 exit criterion appears, surface it
   as a "Product Persistence v2" question; do not act on it unilaterally.
 - Do not add a tenant-owned domain model, a product repository, or a
   product-specific query to `packages/database`. Product repositories are built
-  on `@proteus/database/product` in the product's own layer.
+  on `@proteus/database/product` in the product's own layer, using
+  `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)`.
+- A product tenant-owned model references tenancy **structurally**
+  (`tenantId String @db.Uuid` + tenant index + tenant-inclusive uniqueness) and
+  declares **no** Prisma `Tenant` relation field. Never edit
+  `prisma/schema/foundation/tenancy.prisma` (or any `foundation/**` file) for
+  product work. Author the `tenant_id → tenant(id)` foreign key (normally
+  `ON DELETE CASCADE`) directly in the `_product_` migration SQL — `prisma
+  migrate diff` will not generate it (§5A).
 - Do not enable Prisma `previewFeatures` (`multiSchema` or otherwise) for
   product persistence without a demonstrated requirement and its own decision.
 - The shared-migration-history interaction with later Proteus changes is
   unsolved — see `ARCHITECTURE.md` §18.2. Do not design an updater or overload
   provenance.
 
-## Validation
+## Validation — delivered (all green)
 
-When implemented (a separate reviewed task), at minimum:
-
-- `schema-invariant.test.mjs` exercised against a synthetic product model in
-  `prisma/schema/product/` (accepted) and malformed variants (rejected).
-- A negative cross-tenant test template shipped for consuming products.
-- `create.test.mjs` asserts `prisma/schema/product/**` and `*_product_*`
-  migration directories are **excluded** by `proteus create`, while
-  `prisma/schema/product/README.md` **is** inherited; the manifest ↔
-  `proteus.template.json` parity test still passes.
-- A `withAuditTransaction` test covering a product-model mutation + `AuditEvent`
-  that both commit, and one where the audit insert fails and the product
-  mutation rolls back.
+- **`packages/database/test/schema-invariant.test.mjs`** — origin-aware
+  structural invariant. A relation-less synthetic product model under
+  `prisma/schema/product/` is accepted; malformed variants (missing `tenantId`,
+  nullable / wrong-typed / unmapped `tenantId`, missing tenant index,
+  tenant-independent uniqueness, a field-level `@unique`, or a Prisma `Tenant`
+  relation) are each rejected. Foundation-owned models keep their existing
+  relation rule; the Foundation invariant is not globally weakened. A dedicated
+  test proves a product model needs no edit to `foundation/tenancy.prisma`.
+- **`packages/database/test/migration-convention.test.mjs`** +
+  **`test/fixtures/migration-rules.mjs`** — `<timestamp>_product_<name>` naming;
+  `productMigrationTenantFkFindings` (the §5A tenant-FK check); a repo guard that
+  every `_product_` migration in the shared history carries the
+  `FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") … ON DELETE CASCADE`.
+- **`packages/database/test/product-seam.test.mjs`** — the
+  `@proteus/database/product` surface is exactly
+  `{ withProductTenantDb, ForgedTenantScopeError, TenantScopeRequiredError }`;
+  fail-closed on a forged context and outside the callback.
+- **`packages/database/test/product-runtime-safety.test.mjs`** — tenant A/B
+  isolation through the seam; no unscoped path; `withAuditTransaction` product
+  mutation + `AuditEvent` both commit / both roll back.
+- **`tooling/installer/test/create.test.mjs`** — `prisma/schema/product/**` and
+  `*_product_*` migration directories are excluded by `proteus create`;
+  `README.md` / `.gitkeep` inherited; unrelated `product`-segment paths kept;
+  clean Foundation source triggers no product gate; manifest ↔
+  `proteus.template.json` parity holds.
+- **`packages/database/test/product-clean-room.test.mjs`** — the RELEASE GATE:
+  `proteus create` a product; add a structural (relation-less) tenant-owned
+  product model under `prisma/schema/product/**`; every
+  `prisma/schema/foundation/**` file is **byte-identical** before/after;
+  `prisma validate` / `prisma generate` succeed; the `_product_` migration
+  carries the hand-authored tenant FK (`prisma migrate diff` does not emit it);
+  a repository built only on `@proteus/database/product` passes tenant A/B
+  isolation and product-mutation + `AuditEvent` atomicity; `proteus create`
+  **from** that derived product yields a second product that has Foundation
+  persistence + the canonical empty product scaffolding, contains no reference
+  to the product model anywhere, and itself passes `prisma validate` /
+  `prisma generate`.
 - `proteus install` / `proteus doctor` behavior unchanged (one
-  `_prisma_migrations`, one client).
+  `_prisma_migrations`, one client) — no installer code changed for v1.
+- A negative cross-tenant test remains **mandatory per product tenant-owned
+  model** (ADR-011 §14); consuming products author it in their own layer.
 
 ## References
 

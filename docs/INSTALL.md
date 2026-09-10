@@ -44,6 +44,15 @@ get Proteus  →  proteus create  →  pnpm install  →  proteus install
 - **`proteus install` does not put your app on the internet.** It does not start
   a permanent service, does not set up a web server, and does not touch DNS or
   TLS certificates. Those are separate steps you do afterward (§11–§12).
+- **Your product's own data models are part of the foundation contract.**
+  Proteus owns the database mechanism (one PostgreSQL connection, one Prisma
+  project, one migration history); your product owns its tenant-scoped domain
+  models and repositories and adds them after `proteus create`. The Foundation
+  stays product-agnostic. `install` / `create` / `doctor` behave exactly as
+  described here whether or not your product has added models. Building product
+  features is covered in
+  [`docs/WORKING_WITH_AGENTS.md`](WORKING_WITH_AGENTS.md) and
+  [`docs/adr/ADR-018`](adr/ADR-018-product-persistence-foundation-v1.md).
 
 ---
 

@@ -1,0 +1,122 @@
+// =====================================================================
+// Proteus-owned models — Tenancy Foundation v1 (ADR-002, ADR-003, ADR-011)
+//
+// Naming precedent (ADR-011 / human decision): Proteus-owned tables and
+// columns are snake_case at the PostgreSQL layer via `@map` / `@@map`;
+// Prisma model/field names stay idiomatic camelCase. Better-Auth-owned
+// models above are never renamed.
+//
+// IDs: UUIDv7, application-generated through `packages/database/src/id.ts`
+// (ADR-007), stored in a native `uuid` column (`@db.Uuid`). There is NO
+// database `DEFAULT` — one generation site only.
+//
+// Isolation classification: `Tenant` and `TenantMembership` are GLOBAL
+// control-plane models (see `src/global-models.ts`) — they are the index of
+// tenancy itself and are reached only through the resolver's internal reads
+// and `SystemDataAccess`, never a tenant-scoped repository. Any future model
+// that is NOT in `GLOBAL_MODELS` is presumed tenant-owned and must carry a
+// non-null `tenantId uuid` FK to `tenant(id)`, a `[tenantId, ...]` index,
+// tenant-inclusive uniqueness, and a `TenantContext`-scoped repository with a
+// negative cross-tenant isolation test (enforced by the schema-invariant
+// test).
+//
+// Tenancy Foundation v1 ships NO consuming-product tenant-owned domain model
+// (ADR-011): the first real tenant-owned models will come from consuming
+// products (e.g. a pilot product), and each MUST then receive its own mandatory
+// negative cross-tenant tests. The tenant-scoped repository pattern and the
+// fail-closed backstop are validated here by TEST-ONLY fixtures
+// (`test/isolation.test.mjs`, `test/prisma-extension.test.mjs`,
+// `test/schema-invariant.test.mjs`) — never by a model shipped in this schema.
+//
+// RLS: this schema is RLS-READY (`Tenant` / `TenantMembership` and every future
+// tenant-owned model have the shape a PostgreSQL Row-Level Security policy
+// needs) but RLS is deliberately NOT enabled in v1 — activation is gated on a
+// dedicated future ADR. See ADR-011 §"PostgreSQL Row-Level Security — RLS-ready
+// now, activation deferred".
+// =====================================================================
+
+/// Lifecycle state of a Tenant. Only `ACTIVE` can ever yield a TenantContext;
+/// `PENDING`, `SUSPENDED` and `ARCHIVED` all fail closed as "inactive".
+/// `ARCHIVED` is a non-resolvable lifecycle state only — true soft-delete
+/// semantics / retention policy are a future decision (no `deletedAt` in v1).
+enum TenantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+
+  @@map("tenant_status")
+}
+
+/// State of a User's association with a Tenant. Only `ACTIVE` participates in
+/// tenant resolution; `REVOKED` rows are retained for history and never
+/// resolve. Membership is association ONLY — it carries no role, permission,
+/// entitlement or access decision (ADR-005 / ADR-011 §17).
+enum TenantMembershipStatus {
+  ACTIVE
+  REVOKED
+
+  @@map("tenant_membership_status")
+}
+
+/// The Proteus isolation boundary (ADR-002, ADR-011) — mandatory infrastructure.
+/// Distinct from a Better Auth Organization, in concept and in persistence
+/// (invariant Tenant != Organization). Carries NO billing, subscription, plan,
+/// credits, Stripe, branding, custom-domain, locale, role, permission,
+/// organization or consuming-product fields. Organization is a SEPARATE,
+/// OPTIONAL Proteus capability (status PLANNED): a product may run indefinitely
+/// on Tenant + TenantMembership with no Organization at all. ADR-011 supersedes
+/// the ADR-002 assumption that an Organization <-> Tenant 1:1 binding
+/// necessarily arrives in the initial tenancy sequence; if Organizations are
+/// introduced, their relationship to Tenant is defined by a future dedicated ADR.
+model Tenant {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id        String       @id @db.Uuid
+  /// Globally unique, URL-safe, human-readable identifier
+  /// (`^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$`). Immutable by default; a
+  /// rename is an explicit operation. NOT an isolation identifier and NOT
+  /// authorizing by itself (ADR-007) — `id` is the isolation identity.
+  slug      String       @unique
+  /// Human display label. Not unique, not security-bearing.
+  name      String
+  status    TenantStatus @default(PENDING)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  memberships     TenantMembership[]
+  roles           Role[]
+  rolePermissions RolePermission[]
+  roleAssignments RoleAssignment[]
+  auditEvents     AuditEvent[]
+  storedFiles     StoredFile[]
+  tenantInvites   TenantInvite[]
+
+  @@index([status])
+  @@map("tenant")
+}
+
+/// Proteus-owned association between a Better-Auth `User` and a `Tenant`
+/// (ADR-011). N:N, so a user may belong to several tenants (tenant switching)
+/// without a fixed `User.tenantId`. Association ONLY — no role/permission/
+/// entitlement/access. `userId` references the Better-Auth `user.id` (TEXT)
+/// and is never coerced into a Tenant id (ADR-007).
+model TenantMembership {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id        String                 @id @db.Uuid
+  tenantId  String                 @map("tenant_id") @db.Uuid
+  userId    String                 @map("user_id")
+  status    TenantMembershipStatus @default(ACTIVE)
+  createdAt DateTime               @default(now()) @map("created_at")
+  updatedAt DateTime               @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Exactly one membership row per (tenant, user).
+  @@unique([tenantId, userId])
+  /// Hot path: "which tenants can this authenticated user act in".
+  @@index([userId, status])
+  /// Admin/support direction: "who is associated with this tenant".
+  @@index([tenantId, status])
+  @@map("tenant_membership")
+}

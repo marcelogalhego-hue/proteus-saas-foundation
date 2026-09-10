@@ -49,6 +49,15 @@
     "docs/internal/",
     "docs/commercial/"
   ],
+  "productPersistence": {
+    "schemaProductPrefix": "packages/database/prisma/schema/product/",
+    "schemaProductKeepBasenames": [
+      "README.md",
+      ".gitkeep"
+    ],
+    "migrationsPrefix": "packages/database/prisma/schema/migrations/",
+    "productMigrationDirPattern": "^[0-9]{14}_product_[a-z0-9]+(?:_[a-z0-9]+)*$"
+  },
   "denyBasenameGlobs": [
     ".env",
     ".env.*",

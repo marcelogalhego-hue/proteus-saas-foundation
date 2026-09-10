@@ -56,11 +56,13 @@ export async function preflight(input: PreflightInput): Promise<Check[]> {
     add("pnpm", "PASS", `pnpm ${input.pnpmVersion ?? "detected"}`);
   }
 
-  // repo shape
+  // repo shape. `packages/database/prisma/schema` is the Prisma schema FOLDER
+  // (multi-file layout — ADR-018); a `stat` on the directory is the equivalent
+  // of the old single-file check.
   const mustExist: Array<[string, string]> = [
     ["pnpm-workspace.yaml", "repo root has no pnpm-workspace.yaml — run from a Proteus-derived repository."],
     ["package.json", "repo root has no package.json."],
-    ["packages/database/prisma/schema.prisma", "packages/database Prisma schema not found."],
+    ["packages/database/prisma/schema", "packages/database Prisma schema not found."],
   ];
   for (const [rel, msg] of mustExist) {
     try {

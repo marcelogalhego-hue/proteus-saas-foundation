@@ -314,12 +314,22 @@ expected behavior is:
 
 `ARCHITECTURE.md` §18 tracks these. Two matter for product work:
 
-- **Where product data models live** (§18.1) — **decided.** ADR-018 (Product
-  Persistence Foundation v1) settles where a consuming product's tenant-owned
-  models, migrations, and repositories live. **The architecture is accepted, but
-  it is not implemented yet** — the folder, the accessor, and the tooling do not
-  exist, so normal product persistence work waits until it ships. When you get
-  there, the agent follows ADR-018 rather than reopening the decision.
+- **Where product data models live** (§18.1) — **decided and IMPLEMENTED.**
+  ADR-018 (Product Persistence Foundation v1) settles where a consuming
+  product's tenant-owned models, migrations, and repositories live, and the
+  folder / seam / tooling all exist. Follow ADR-018; do not reopen the decision.
+  The rules a product agent needs:
+
+  | Question | Answer |
+  |---|---|
+  | Where product `.prisma` model sources live | `packages/database/prisma/schema/product/**` (empty in the Proteus source — you add files here **after `proteus create`**) |
+  | How product migrations are named | `<timestamp>_product_<name>` |
+  | Where product migrations live | `packages/database/prisma/schema/migrations/` (the one shared, append-only history) |
+  | How product repositories obtain DB access | the `@proteus/database/product` seam — `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)`; build your repository on top, no method takes a `tenantId` |
+  | Tenant-owned model shape | non-null `tenantId String @db.Uuid @map("tenant_id")` + `@@index([tenantId, …])` + tenant-inclusive `@@unique([tenantId, …])`; **no** `tenant Tenant @relation(...)` field; **never** edit `packages/database/prisma/schema/foundation/**` |
+  | Referential integrity | hand-author `ALTER TABLE "<t>" ADD CONSTRAINT … FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE CASCADE;` into the `_product_` migration — `prisma migrate diff` does **not** emit it |
+  | Tests | a negative cross-tenant test is **mandatory** for every product tenant-owned model (ADR-011 §14) |
+
 - **Bringing later Proteus changes into an existing product** (§18.2) — still
   **open.** Proteus
   has `create`, `install`, and `doctor` — but **no** update / synchronize
@@ -347,17 +357,19 @@ prompt wording.
 > - Scope: `apps/web` routes + server actions + UI for equipment CRUD; a new
 >   `equipment.item.read` / `equipment.item.write` permission pair.
 > - Product-specific — product repository/domain logic stays out of `packages/*`.
->   (Under ADR-018, product `.prisma` model sources will live in
->   `packages/database/prisma/schema/product/` once Product Persistence v1 is
->   implemented — see the persistence line below.)
+>   (Under ADR-018, product `.prisma` model sources live in
+>   `packages/database/prisma/schema/product/`; the repository is built on
+>   `@proteus/database/product` in `apps/web` — see the persistence line below.)
 > - Tenant: every read/write is scoped to the resolved `TenantContext`;
 >   cross-tenant access must be impossible (negative test required).
 > - Auth/access: `getAuthenticatedActor` → `resolveTenantContext` →
 >   `requirePermission("equipment.item.write")` before create/edit.
-> - Data model: a tenant-owned `EquipmentItem`. **Persistence follows ADR-018
->   (Product Persistence v1) — accepted, but implementation is pending**, so
->   this part waits until Product Persistence v1 ships; the rest of the feature
->   can proceed.
+> - Data model: a tenant-owned `EquipmentItem` — **`.prisma` source in
+>   `packages/database/prisma/schema/product/`** (structural `tenant_id`, no
+>   Prisma `Tenant` relation), a `<timestamp>_product_equipment` migration in
+>   the shared history with a hand-authored `tenant_id → tenant(id)
+>   ON DELETE CASCADE` FK, and a repository on `@proteus/database/product`
+>   (`withProductTenantDb`). Follows ADR-018 (Product Persistence v1).
 > - Audit: record `equipment.item.created` / `.retired` via the audit
 >   foundation.
 > - i18n: all labels through `next-intl`, en-US + pt-BR.
@@ -389,9 +401,11 @@ The agent then:
 3. **Designs** — actor → tenant context → permission check flow; the
    `equipment.item.*` permissions; a tenant-owned `EquipmentItem` model;
    `equipment.item.*` audit events; i18n keys.
-4. **Checks the persistence decision** — notes that where the tenant-owned model
-   lives is settled by ADR-018 (Product Persistence v1) but its implementation
-   is pending, so that part waits; flags any genuinely new foundation question
+4. **Checks the persistence decision** — where the tenant-owned model lives is
+   settled and implemented by ADR-018 (Product Persistence v1): `.prisma` source
+   under `packages/database/prisma/schema/product/`, a `<timestamp>_product_*`
+   migration with a hand-authored tenant FK, a repository on
+   `@proteus/database/product`. Flags any genuinely new foundation question
    instead of inventing a workaround.
 5. **Plans** — posts a short plan for your approval.
 6. **Implements** — only after the plan is agreed, using the public APIs.

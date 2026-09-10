@@ -178,7 +178,8 @@ with their indexes and FKs. It performs **no** `ALTER` on any Better-Auth table
 (the `User.tenantMemberships` relation is a Prisma-level back-relation only — no
 column is added to `user`). Produced with the host procedure from
 `packages/database/AGENTS.md`: `prisma migrate diff --from-url "$DATABASE_URL"
---to-schema-datamodel prisma/schema.prisma --script`, written by hand, applied
+--to-schema-datamodel prisma/schema --script` (the schema is a folder since
+ADR-018), written by hand, applied
 with `prisma migrate deploy` — **not** `prisma migrate dev` (the DEV role has
 no `CREATEDB`, so there is no shadow database; `P3014`).
 
@@ -205,7 +206,8 @@ data. The first real tenant-owned models will come from **consuming products**
 scaffolding a capability that does not yet exist (root `AGENTS.md`).
 
 Consequently, the isolation guarantees are validated with **test-only
-fixtures**, never with a model shipped in `schema.prisma` or a migration:
+fixtures**, never with a model shipped in the `prisma/schema/` folder or a
+migration:
 
 - `test/isolation.test.mjs` — a raw-SQL fixture table
   (`_test_tenant_scoped_record`), created and dropped by the test hooks and

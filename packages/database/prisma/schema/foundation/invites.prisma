@@ -1,0 +1,105 @@
+// =====================================================================
+// Invites / Tenant Invitations Foundation v1 (ADR-011, ADR-012, ADR-015)
+//
+// A Proteus-owned way for an authorized tenant member to invite another
+// person by email into the same Tenant, optionally with ONE initial
+// non-OWNER role. NOT a Better Auth Organization-plugin invitation (ADR-015
+// refines ADR-004): a tenant invitation creates Proteus-owned
+// `TenantMembership` + `RoleAssignment` state, which Better Auth does not own.
+// Organizations are NOT involved.
+//
+// `TenantInvite` is TENANT-OWNED and RLS-ready under ADR-011 (non-null
+// `tenant_id uuid` FK, tenant-leading indexes, `@@unique([tenantId, id])`,
+// tenant-inclusive composite relation to `role`). RLS is NOT enabled.
+//
+// The raw invite token is NEVER stored — only `tokenHash` = sha256(rawToken)
+// as lowercase hex, and that is NULLed on every terminal state
+// (ACCEPTED/DECLINED/REVOKED). There is NO persisted `EXPIRED` status:
+// expiry is derived (`status == PENDING && expiresAt <= now()`), no scheduler.
+//
+// The pre-membership token-resolution lookup (`resolveInviteByTokenHash`) and
+// the atomic acceptance transaction run on the un-extended client as an
+// explicit CONTROL-PLANE EXCEPTION (documented for the future RLS ADR): the
+// recipient has no `TenantContext` yet — acceptance CREATES the membership a
+// later `TenantContext` resolution reads.
+// =====================================================================
+
+/// Lifecycle of a `TenantInvite`. NO persisted `EXPIRED` — expiry is derived
+/// (`status == PENDING && expiresAt <= now()`); nothing flips a status on a
+/// timer. `tokenHash` is cleared to NULL on every terminal state.
+enum TenantInviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+
+  @@map("tenant_invite_status")
+}
+
+/// TENANT-OWNED tenant invitation record (ADR-015). One optional initial role
+/// (`roleId`), never the built-in OWNER / a system / a `grantsAllInTenant`
+/// role — rejected at BOTH creation and acceptance. At most one PENDING invite
+/// per `(tenantId, email)` — enforced in a transaction and backstopped by a
+/// hand-written partial unique index `(tenant_id, email) WHERE status = 'PENDING'`
+/// (Prisma cannot express a partial index).
+model TenantInvite {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id String @id @db.Uuid
+
+  tenantId String @map("tenant_id") @db.Uuid
+
+  /// Normalized recipient address (trim -> NFC -> lowercase). The authoritative
+  /// value for the "one live invite per (tenant, email)" rule and for the
+  /// acceptance identity check (verified authenticated email must equal this).
+  email String @map("email")
+
+  /// The address exactly as entered by the inviter. DISPLAY ONLY — never used
+  /// for uniqueness or identity binding.
+  emailOriginal String @map("email_original")
+
+  /// `sha256(rawToken)` as lowercase hex. The raw token is NEVER stored.
+  /// Globally unique while non-null; **NULL on ACCEPTED / DECLINED / REVOKED**
+  /// (and optionally cleared lazily once a PENDING invite is past `expiresAt`).
+  tokenHash String? @map("token_hash")
+
+  status TenantInviteStatus @default(PENDING)
+
+  /// Optional single initial role. NULL is valid (acceptance creates/reactivates
+  /// membership and assigns no role). Composite FK `(tenantId, roleId)` ->
+  /// `role(tenantId, id)` makes a cross-tenant role reference impossible.
+  roleId String? @map("role_id") @db.Uuid
+
+  /// Display snapshot of `role.key` captured at creation — for list/audit
+  /// readability if the role is later renamed. The authoritative reference is
+  /// `roleId`; the role is re-validated at acceptance (fail-closed).
+  roleKeySnapshot String? @map("role_key_snapshot")
+
+  /// Absolute expiry horizon = createdAt + TTL (default 72h, PROTEUS_INVITE_TTL_HOURS).
+  expiresAt DateTime @map("expires_at")
+
+  /// Better Auth `user.id` (TEXT) of the inviter. NOT a FK — history survives
+  /// user deletion (same rule as `AuditEvent.actorId`).
+  invitedByUserId  String    @map("invited_by_user_id")
+  acceptedByUserId String?   @map("accepted_by_user_id")
+  acceptedAt       DateTime? @map("accepted_at")
+  declinedAt       DateTime? @map("declined_at")
+  revokedByUserId  String?   @map("revoked_by_user_id")
+  revokedAt        DateTime? @map("revoked_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role   Role?  @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+
+  /// ADR-011 tenant-inclusive uniqueness.
+  @@unique([tenantId, id])
+  /// Single global pre-membership lookup key. Multiple NULLs are allowed by
+  /// Postgres, so terminal rows (tokenHash = NULL) do not collide.
+  @@unique([tokenHash])
+  /// Admin listing (newest first).
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  /// "is there a live invite for this email" + cooldown lookup.
+  @@index([tenantId, email])
+  @@map("tenant_invite")
+}

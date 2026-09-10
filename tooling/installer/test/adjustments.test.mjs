@@ -232,12 +232,13 @@ test("no chown / privileged ownership mutation anywhere in the built installer",
 
 async function fixtureRepo() {
   const dir = await mkdtemp(join(tmpdir(), "adj-repo-"));
-  await mkdir(join(dir, "packages/database/prisma"), { recursive: true });
+  await mkdir(join(dir, "packages/database/prisma/schema"), { recursive: true });
   await mkdir(join(dir, "apps/web"), { recursive: true });
   await writeFile(join(dir, "pnpm-workspace.yaml"), "packages:\n");
   await writeFile(join(dir, "pnpm-lock.yaml"), "lockfileVersion: 9\n");
   await writeFile(join(dir, "package.json"), '{ "name": "proteus-saas-foundation" }\n');
-  await writeFile(join(dir, "packages/database/prisma/schema.prisma"), "// fixture\n");
+  // Prisma schema FOLDER layout (multi-file — ADR-018).
+  await writeFile(join(dir, "packages/database/prisma/schema/datasource.prisma"), "// fixture\n");
   return dir;
 }
 

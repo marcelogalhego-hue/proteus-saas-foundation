@@ -1,0 +1,81 @@
+// =====================================================================
+// Files / Storage Foundation v1 (ADR-011, ADR-014)
+//
+// A generic, tenant-safe file capability. The DB row (metadata + a
+// SERVER-GENERATED provider key) and the binary object (in a StorageProvider,
+// NEVER in PostgreSQL) are distinct concerns. Proteus knows files, not any
+// product's domain — a consuming product owns the link from its own entity to
+// `StoredFile.id` (NO generic polymorphic Attachment). v1 ships ONE real
+// provider: local filesystem; an S3-compatible provider is PLANNED. Migrating a
+// StoredFile to another provider must not touch consuming-product entities.
+//
+// RLS-ready under ADR-011; RLS NOT enabled. Deleting a Tenant cascades these
+// rows but does NOT delete physical objects — future Tenant Lifecycle must
+// orchestrate that (ADR-014 §Risks).
+// =====================================================================
+
+enum StoredFileStatus {
+  PENDING // row created; binary not yet confirmed present. NEVER served.
+  READY // provider write confirmed; size + checksum + media type are real.
+
+  @@map("stored_file_status")
+}
+
+enum StoredFileOrigin {
+  UPLOAD // an end-user upload
+  GENERATED // produced server-side (e.g. a rendered PDF) — same lifecycle/provider
+
+  @@map("stored_file_origin")
+}
+
+/// TENANT-OWNED generic stored-file record (ADR-014). Binary content is NEVER
+/// stored here — only metadata and a server-generated `storageKey`. For a
+/// PENDING row `mediaType` / `sizeBytes` / `checksumSha256` are placeholders
+/// (`application/octet-stream` / 0 / `""`); they hold confirmed values only
+/// once `status = READY`.
+model StoredFile {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id              String           @id @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  /// Which backend holds the bytes ("local" in v1). Lets a later migration
+  /// move objects provider-by-provider with no ambiguity.
+  storageProvider String           @map("storage_provider")
+  /// SERVER-GENERATED object key (`tenants/<tenantId>/<yyyy>/<mm>/<fileId>`).
+  /// NEVER derived from a filename / browser MIME / caller input, and NEVER
+  /// accepted from an API/client request.
+  storageKey      String           @map("storage_key")
+  /// Sanitised display metadata ONLY — never a path component.
+  originalName    String           @map("original_name")
+  /// Optional product-set download name (sanitised). Falls back to originalName.
+  displayName     String?          @map("display_name")
+  /// Server-DETECTED media type (content sniffing + policy), NOT the browser
+  /// Content-Type. Placeholder until READY.
+  mediaType       String           @map("media_type")
+  /// Byte size confirmed by the streaming counter after the write. `BigInt`
+  /// (a file may exceed 2 GiB). Supports future per-tenant totals with NO
+  /// Billing coupling. 0 until READY.
+  sizeBytes       BigInt           @map("size_bytes")
+  /// Lowercase-hex SHA-256 computed in ONE streaming pass during the write.
+  /// A CONTENT hash only — NOT legal-evidence / tamper-proof / time proof /
+  /// signer identity / chain of custody (ADR-014 §10). `""` until READY.
+  checksumSha256  String           @map("checksum_sha256")
+  status          StoredFileStatus @default(PENDING)
+  origin          StoredFileOrigin @default(UPLOAD)
+  /// Better Auth `user.id` (TEXT) of the uploader / generator. NOT a FK —
+  /// history survives user deletion (same rule as `AuditEvent.actorId`).
+  createdByUserId String?          @map("created_by_user_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// ADR-011 tenant-inclusive uniqueness.
+  @@unique([tenantId, id])
+  /// Exactly one row per physical object.
+  @@unique([storageProvider, storageKey])
+  /// "recent files for a tenant" / listing.
+  @@index([tenantId, createdAt(sort: Desc)])
+  /// Reconciliation: find stuck PENDING rows.
+  @@index([tenantId, status])
+  @@map("stored_file")
+}

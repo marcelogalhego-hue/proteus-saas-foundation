@@ -613,8 +613,8 @@ imminent):**
   transaction-scoped tenant context it needs are gated on a dedicated future
   decision record and have not been built.
 - A tenant-selection / tenant-switcher **UI**, and any tenant-owned
-  product data model — the first tenant-owned models will come from
-  consuming products, not the foundation.
+  product data model — the foundation ships none; a consuming product adds
+  its own under the "Product-Owned Persistence" contract below.
 
 **Configuration**
 No end-user configuration. Tenants are created through the internal
@@ -623,6 +623,74 @@ provisioning path; there is no self-serve tenant creation screen yet.
 **Implementation evidence**
 `docs/adr/ADR-011-tenancy-foundation-v1.md`; `packages/tenancy/AGENTS.md`;
 `packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 7.
+
+---
+
+### Product-Owned Persistence (Product Persistence Foundation v1)
+
+**Status:** IMPLEMENTED (foundation — a transitional v1 bridge; see the precise
+scope and the explicit exclusions below)
+
+**Customer value**
+A product built on Proteus can add its **own** tenant-scoped domain models,
+migrations, and repositories without forking the database layer and without
+weakening tenant isolation or audit guarantees. The product owns its domain;
+the Foundation stays product-agnostic and keeps owning the database mechanism.
+
+**Included**
+- A dedicated area for product model sources —
+  `packages/database/prisma/schema/product/**` — inside the Prisma schema
+  **folder** (`prisma/schema/` = `datasource.prisma` + `foundation/**` + empty
+  `product/**` + `migrations/`). Empty in the Proteus source.
+- A narrow public database seam, `@proteus/database/product`, exposing
+  `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)` — a
+  tenant-scoped database handle bound to an already-validated tenant context.
+  A forged context is rejected; a tenant-owned operation outside the callback
+  fails closed. The product builds its own repositories on top; it never
+  reaches the base client or other database internals (lint-enforced).
+- One shared, append-only migration history. Product migrations are named
+  `<timestamp>_product_<name>`; a product tenant-owned table's
+  `tenant_id → tenant(id)` foreign key (normally `ON DELETE CASCADE`) is
+  hand-authored in that migration and verified by an automated check.
+- The existing tenant-safety and audit guarantees apply to product models
+  unchanged: the structural schema check requires every product model to be a
+  well-formed tenant-owned model (non-null `tenant_id uuid`, tenant index,
+  tenant-inclusive uniqueness); `withAuditTransaction` still makes a product
+  mutation and its `AuditEvent` commit or roll back together.
+- `proteus create` run **from** a product that has added its own persistence
+  is fail-closed: the next generated product inherits the Foundation schema and
+  the empty product scaffolding but **none** of the first product's models or
+  `_product_` migrations. Proven end-to-end by a clean-room simulation.
+
+**Not included (do not describe these as implemented, in progress, or
+imminent):**
+- **Independent Prisma projects / independent migration histories per
+  product** — there is exactly **one** datasource, **one** Prisma project,
+  **one** generated client, **one** `_prisma_migrations` history. Physical
+  project separation is a PLANNED v2 direction with explicit exit criteria.
+- **Foundation → derived-product update / sync** — there is still no
+  `proteus update` / `sync`. Bringing later Foundation changes (including later
+  Foundation migrations) into a product that already authored `_product_`
+  migrations is an open architectural question (`ARCHITECTURE.md` §18.2), not a
+  delivered capability.
+- **PostgreSQL Row-Level Security** — PLANNED, not enabled (unchanged).
+- **A Prisma-level relation from a product model to the Foundation `Tenant`
+  model** — deliberately not used; the reference is structural (`tenant_id`
+  column + a migration-level FK), so product work never edits a Foundation
+  schema file.
+- Any product domain model shipped **by Proteus itself** — the foundation
+  ships none.
+
+**Configuration**
+No end-user configuration. This is a development-time contract for building a
+product on Proteus; `proteus install` / `doctor` behavior is unchanged (one
+`_prisma_migrations`, one client).
+
+**Implementation evidence**
+`docs/adr/ADR-018-product-persistence-foundation-v1.md`;
+`packages/database/AGENTS.md`; `docs/WORKING_WITH_AGENTS.md`;
+`packages/database/test/product-clean-room.test.mjs` (release gate);
+`ARCHITECTURE.md` Section 9 and §18.1.
 
 ---
 
@@ -1225,6 +1293,14 @@ in progress, configurable, or imminent in any commercial material:
   in `ARCHITECTURE.md` Section 5; none exist in this repository in any form.
   (File storage is now implemented as a foundation — see "Tenant-Scoped File
   Storage" above — with the exclusions listed there.)
+- **Independent per-product Prisma projects / migration histories, and any
+  Foundation → derived-product update / sync operation** — Product-Owned
+  Persistence (see "Product-Owned Persistence" above) is implemented as a
+  transitional v1 on **one** shared Prisma project and **one** migration
+  history. Physical project separation is a PLANNED v2 direction
+  (`docs/adr/ADR-018` §9), and pulling later Foundation changes into an
+  already-derived product remains an open architectural question
+  (`ARCHITECTURE.md` §18.2) — not a delivered capability.
 
 ---
 

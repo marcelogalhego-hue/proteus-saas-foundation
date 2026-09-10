@@ -35,6 +35,19 @@ import tseslint from "typescript-eslint";
  *                                        system/bootstrap wrappers +
  *                                        read-only probes for the operator CLI;
  *                                        NO PG admin DDL here) (ADR-006, ADR-016).
+ *  - `@proteus/database/product`       — the INVERSE of the above: the PUBLIC
+ *                                        consuming-product persistence seam
+ *                                        (ADR-018). Blocked in every Foundation
+ *                                        package + tooling by this shared
+ *                                        config; ALLOWED in `apps/web` (not
+ *                                        governed by this config) and in
+ *                                        product-owned packages (each opts in
+ *                                        via its own `eslint.config.js`, same
+ *                                        as an owning package un-bans its one
+ *                                        internal subpath). Foundation code
+ *                                        must use its own
+ *                                        `@proteus/database/<subpath>` or
+ *                                        `SystemDataAccess`, never this seam.
  *  - `pg`                              — only `tooling/installer` (PostgreSQL
  *                                        admin role/db creation + connectivity
  *                                        probes; operator tooling, never a
@@ -44,12 +57,11 @@ import tseslint from "typescript-eslint";
  * `TenantContext`-scoped repository from `@proteus/database`, and resolve a
  * `TenantContext` only through `@proteus/tenancy` — never these internals.
  */
-const noRestrictedInternalImports = {
-  rules: {
-    "no-restricted-imports": [
-      "error",
-      {
-        patterns: [
+/**
+ * The `no-restricted-imports` `patterns` list, exported so the boundary can be
+ * exercised directly (`tooling/eslint/test/import-boundary.test.mjs`).
+ */
+export const RESTRICTED_IMPORT_PATTERNS = [
           {
             group: ["better-auth", "better-auth/*", "@better-auth/*"],
             message:
@@ -101,6 +113,11 @@ const noRestrictedInternalImports = {
               "@proteus/database/installer is a private entrypoint for tooling/installer only (ADR-006, ADR-016). It exposes narrow system/bootstrap wrappers and read-only probes for the operator CLI; application code has no reason to use it.",
           },
           {
+            group: ["@proteus/database/product"],
+            message:
+              "@proteus/database/product is the PUBLIC consuming-product persistence seam (ADR-018) — for apps/web and product-owned packages only. A Foundation package or tooling must use its own @proteus/database/<subpath> boundary, or SystemDataAccess for a sanctioned cross-tenant operation, not this seam.",
+          },
+          {
             group: ["pg", "pg/*"],
             message:
               "The `pg` PostgreSQL driver is only for tooling/installer (ADR-016) — operator-time database admin (CREATE ROLE / CREATE DATABASE) and connectivity probes. Application data access goes through @proteus/database. `pg` must never become a runtime dependency of apps/web or any feature package.",
@@ -110,9 +127,11 @@ const noRestrictedInternalImports = {
             message:
               "@proteus/database/test-support is a test-only entrypoint. It must never be imported by shipping code — only by *.test.* files inside packages/database and packages/tenancy.",
           },
-        ],
-      },
-    ],
+];
+
+const noRestrictedInternalImports = {
+  rules: {
+    "no-restricted-imports": ["error", { patterns: RESTRICTED_IMPORT_PATTERNS }],
   },
 };
 

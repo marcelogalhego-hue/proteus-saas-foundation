@@ -5,6 +5,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "prisma": {
+    "schema": "prisma/schema"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -41,6 +44,10 @@
     "./installer": {
       "types": "./dist/installer.d.ts",
       "default": "./dist/installer.js"
+    },
+    "./product": {
+      "types": "./dist/product.d.ts",
+      "default": "./dist/product.js"
     },
     "./test-support": {
       "types": "./dist/test-support.d.ts",

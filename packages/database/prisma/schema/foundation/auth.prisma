@@ -1,0 +1,117 @@
+// ---------------------------------------------------------------------
+// Better-Auth-owned models. Generated verbatim by `@better-auth/cli generate`
+// against packages/auth/src/server/auth.ts's actual config (emailAndPassword
+// only, no plugins) — not hand-typed, so field names/types/relations match
+// what the Better Auth Prisma adapter actually expects. Regenerate the same
+// way if that config's enabled methods/plugins ever change.
+//
+// Exception: `Account.issuer` below is hand-added, not CLI output. The
+// pinned `@better-auth/cli@1.4.21` still generates the pre-1.7 Account shape
+// (confirmed by re-running `generate` against the actual installed
+// `better-auth@1.7.2` runtime — output unchanged, no `issuer` field) even
+// though that runtime's own `db/schema.d.mts` declares `issuer: string` as a
+// required Account field and every credential/sign-up/sign-in/password
+// route writes it (see https://better-auth.com/docs/guides/1-7-upgrade-guide#account-identity-is-scoped-by-issuer).
+// Real signup was failing with `PrismaClientValidationError: Unknown
+// argument 'issuer'` until this was added — this is a CLI/core version-skew
+// bug, not a hand-typed shortcut around the generator.
+// ---------------------------------------------------------------------
+
+model User {
+  id               String      @id
+  name             String
+  email            String
+  emailVerified    Boolean     @default(false)
+  image            String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  twoFactorEnabled Boolean?    @default(false)
+  sessions         Session[]
+  accounts         Account[]
+  twoFactors       TwoFactor[]
+
+  // Prisma requires the opposite side of the TenantMembership -> User and
+  // RoleAssignment -> User relations to be declared. These are VIRTUAL
+  // back-relation fields only: no column is added to the `user` table, Better
+  // Auth never sees them, and the semantic ownership of `User` is unchanged
+  // (ADR-004, ADR-011/ADR-012 §Better-Auth-owned models). The generated
+  // migration must show no change to `user`. Better Auth remains identity /
+  // session only — no Access role or permission fields are ever added here.
+  tenantMemberships TenantMembership[]
+  roleAssignments   RoleAssignment[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  issuer                String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// `TwoFactor` was generated correctly by the CLI this time (unlike
+// `Account.issuer` above) — confirmed by re-running `generate` against the
+// installed 1.7.2 runtime with the `twoFactor` plugin enabled and diffing
+// its output; no hand-fix needed here. `secret`/`backupCodes` are
+// `returned: false` in Better Auth's own field config (never sent back to
+// any client after creation), encrypted at rest by the plugin itself before
+// this adapter ever sees them — this table stores ciphertext, not secrets
+// in the clear.
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}

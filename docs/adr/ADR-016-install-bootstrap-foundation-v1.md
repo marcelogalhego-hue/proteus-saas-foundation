@@ -80,7 +80,8 @@ migrations read it.
 ### 7. Preflight — read-only
 
 Node in `>=20 <21`; pnpm present; repo is Proteus-derived (`pnpm-workspace.yaml`,
-`package.json`, `packages/database/prisma/schema.prisma`); env dirs writable; app
+`package.json`, `packages/database/prisma/schema/` — the Prisma schema folder,
+per ADR-018); env dirs writable; app
 URL valid; storage-root shape valid; provider supported (`local` only). No
 system-package installation, no automatic remediation. Actionable failures.
 

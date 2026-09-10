@@ -10,14 +10,22 @@
  *    models plus Proteus's own tenancy control plane.
  *
  *  - **TENANT-OWNED** — everything else. Presumed tenant-owned; it MUST carry a
- *    non-null `tenantId` FK (native `uuid`) to `tenant(id)`, a `[tenantId, …]`
+ *    non-null `tenantId` (native `uuid`, mapped to `tenant_id`), a `[tenantId, …]`
  *    index, tenant-inclusive uniqueness, and be reached only through a scoped
- *    repository or `SystemDataAccess`.
+ *    repository or `SystemDataAccess`. A **Foundation-owned** tenant model also
+ *    declares a `tenant Tenant @relation(...)` field. A **product-owned** tenant
+ *    model (a file under `prisma/schema/product/`) does NOT — it references
+ *    tenancy structurally and its `tenant_id -> tenant(id)` foreign key is
+ *    authored in its `_product_` migration, so product work never edits a
+ *    `foundation/**` file (ADR-018 §4, §5A).
  *
  * The Prisma client extension (`prisma-extension.ts`) reads this set to decide
  * whether to require an ambient `TenantScope`. The schema-invariant test
- * (`test/schema-invariant.test.mjs`) parses `schema.prisma` and enforces that
- * every model is in exactly one of the two categories, structurally.
+ * (`test/schema-invariant.test.mjs`) scans the Prisma schema FOLDER (every
+ * `.prisma` file under `prisma/schema/` — the `foundation/` models today and
+ * any `product/` models a consuming product adds under ADR-018), tracks each
+ * model's origin file, and enforces that every model is in exactly one of the
+ * two categories with the origin-correct shape.
  *
  * Adding a model here is a deliberate act: it opts the model OUT of automatic
  * tenant isolation. Do it only for a genuinely global model and document why

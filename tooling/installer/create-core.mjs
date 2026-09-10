@@ -197,6 +197,9 @@ export function buildCopyPlan({ source, git = null, fs = nodeFs }) {
   const allowBasenames = new Set(m.allowBasenames);
   const denyRegexes = m.denyBasenameGlobs.map(globToRegExp);
   const warnAllowExt = new Set(m.warnAllowExtensions);
+  const productMigrationDirRe = m.productPersistence
+    ? new RegExp(m.productPersistence.productMigrationDirPattern)
+    : /^$/;
 
   // tracked map: rel -> { mode, sha } (files only), or null when Git-less
   let tracked = null;
@@ -258,6 +261,32 @@ export function buildCopyPlan({ source, git = null, fs = nodeFs }) {
       if (m.reservedDocPrefixes.some((p) => `${rel}/`.startsWith(p) || rel.startsWith(p))) {
         note("reserved doc path (maintainer/commercial-only)", rel);
         continue;
+      }
+      // gate 2d — consuming-product PERSISTENCE artifacts (ADR-018). When
+      // `proteus create` runs FROM a derived product, that product's own
+      // tenant-owned models (under the product schema area) and its own
+      // `_product_` migrations must NOT propagate into the next product. Only
+      // the canonical empty scaffolding survives. Fail-closed; a clean Proteus
+      // source ships none of these so it is unaffected.
+      const pp = m.productPersistence;
+      if (pp) {
+        if (rel.startsWith(pp.schemaProductPrefix) && !pp.schemaProductKeepBasenames.includes(name)) {
+          if (ent.isDirectory()) {
+            // a product-authored SUBDIRECTORY of the schema/product area:
+            // nothing inside it may be inherited.
+            note("consuming-product schema model dir (ADR-018 — not inherited)", rel);
+            continue;
+          }
+          note("consuming-product schema model (ADR-018 — not inherited)", rel);
+          continue;
+        }
+        if (rel.startsWith(pp.migrationsPrefix)) {
+          const migDir = rel.slice(pp.migrationsPrefix.length).split("/")[0];
+          if (productMigrationDirRe.test(migDir)) {
+            note("consuming-product migration (ADR-018 `_product_` — not inherited)", rel);
+            continue;
+          }
+        }
       }
       // gate 1 — manifest allowlist (depth-1 only; deeper paths already inside an allowed root)
       if (depth === 1 && !roots.has(name) && !rootFilesAllow.has(name)) {

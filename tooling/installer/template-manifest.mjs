@@ -81,6 +81,25 @@ export const TEMPLATE_MANIFEST = {
   reservedDocPrefixes: ["docs/internal/", "docs/commercial/"],
 
   /**
+   * Consuming-product PERSISTENCE artifacts (ADR-018 Product Persistence v1).
+   * A product created from Proteus authors its OWN tenant-owned Prisma models
+   * under `schemaProductPrefix` and its OWN migrations (the `_product_` infix)
+   * in the shared history. Those are that product's; they must NEVER propagate
+   * into the NEXT product when `proteus create` runs FROM a derived product.
+   * Fail-closed: anything under the product schema area is dropped EXCEPT the
+   * canonical empty scaffolding (`schemaProductKeepBasenames`); any migration
+   * directory matching `productMigrationDirPattern` is dropped whole. The
+   * Proteus source itself ships none of these, so a clean-source `create` is
+   * unaffected.
+   */
+  productPersistence: {
+    schemaProductPrefix: "packages/database/prisma/schema/product/",
+    schemaProductKeepBasenames: ["README.md", ".gitkeep"],
+    migrationsPrefix: "packages/database/prisma/schema/migrations/",
+    productMigrationDirPattern: "^[0-9]{14}_product_[a-z0-9]+(?:_[a-z0-9]+)*$",
+  },
+
+  /**
    * Hard-deny basenames (simple `*` globs). A match that survived the segment
    * gates ABORTS the run. `.env.example` is rescued by `allowBasenames`.
    */

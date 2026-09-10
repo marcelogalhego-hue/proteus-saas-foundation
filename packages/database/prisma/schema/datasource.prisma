@@ -1,0 +1,24 @@
+// Proteus SaaS Foundation — packages/database — Prisma schema FOLDER
+//
+// Ownership (ADR-006, ADR-007): `packages/database/prisma/schema/` is the
+// exclusive Prisma schema project. `foundation/*.prisma` holds every
+// Proteus-owned and Better-Auth-owned model; `product/` is the consuming
+// product's tenant-owned model area under ADR-018 (Product Persistence
+// Foundation v1) and is EMPTY in the Proteus source. Prisma 6.19.3 composes
+// every `.prisma` file in this folder (recursively) into one project, one
+// generated client, one migration history — configured via `package.json`
+// `prisma.schema`. No other package or app defines models; no other package
+// imports the generated client's raw type from anywhere but the explicit
+// internal entrypoints this package exposes.
+//
+// This file holds only the single `generator` and `datasource` blocks. Models
+// live in `foundation/` (auth / tenancy / access / audit / files / invites).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}

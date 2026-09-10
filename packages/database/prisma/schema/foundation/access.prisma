@@ -1,0 +1,120 @@
+// =====================================================================
+// Access / RBAC Foundation v1 (ADR-005, ADR-011, ADR-012)
+//
+// Tenant-scoped RBAC. NOT a consuming-product domain model — this is Proteus
+// authorization control data. `PermissionDefinition` is GLOBAL (a product-wide
+// vocabulary catalog); `Role` / `RolePermission` / `RoleAssignment` are
+// TENANT-OWNED and satisfy the ADR-011 RLS-ready invariant (non-null
+// `tenant_id uuid` FK, index, tenant-inclusive uniqueness, tenant-inclusive
+// composite relations). No Organization is involved. RLS is NOT enabled.
+// =====================================================================
+
+/// GLOBAL vocabulary catalog — a persisted mirror of the code-defined
+/// permission registry (`@proteus/access`). One row per registered permission.
+/// The canonical dotted string IS the id (`proteus.access.role.write`,
+/// `pilotapp.mission.close`): a deliberate, documented exception to ADR-007's
+/// UUIDv7 rule for a GLOBAL catalog keyed by a stable canonical identifier —
+/// NOT a precedent for tenant-owned entity ids (ADR-012). Rows are DEACTIVATED
+/// (`active = false`), never deleted, when a permission leaves the registry, so
+/// historical `RolePermission` links stay valid.
+model PermissionDefinition {
+  id          String   @id
+  /// First segment of `id`. `proteus` is reserved for Proteus; every consuming
+  /// product owns its own namespace. Indexed for per-product enumeration.
+  namespace   String
+  description String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  rolePermissions RolePermission[]
+
+  @@index([namespace])
+  @@map("permission_definition")
+}
+
+/// TENANT-OWNED — a named bundle of permissions within one tenant. A role is
+/// nothing more than that (no hierarchy, no inheritance in v1).
+model Role {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id                String   @id @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  /// Immutable machine identifier, unique per tenant (`owner`, `admin`,
+  /// `pilot`, ...). Set at creation, never updated. `owner` is reserved.
+  key               String
+  /// Mutable display label. The product may rename this without touching `key`.
+  name              String
+  description       String?
+  /// True ONLY for the built-in `owner` role. System roles are undeletable and
+  /// their `key` is frozen.
+  isSystem          Boolean  @default(false) @map("is_system")
+  /// True ONLY for the built-in `owner` role — the EXPLICIT representation of
+  /// "every permission within this tenant", so the engine can explain an owner
+  /// ALLOW. Cannot be set on a product/user-created role (ADR-012).
+  grantsAllInTenant Boolean  @default(false) @map("grants_all_in_tenant")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  assignments     RoleAssignment[]
+  tenantInvites   TenantInvite[]
+
+  /// One role per `key` per tenant.
+  @@unique([tenantId, key])
+  /// Lets `RolePermission` / `RoleAssignment` use a tenant-inclusive composite
+  /// FK `(tenantId, roleId) -> role(tenantId, id)` — a cross-tenant link is
+  /// then impossible at the database constraint level (ADR-011, ADR-012 §11).
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("role")
+}
+
+/// TENANT-OWNED — links a tenant's `Role` to a GLOBAL `PermissionDefinition`.
+model RolePermission {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  /// FK -> `permission_definition.id` (the canonical dotted string).
+  permissionId String   @map("permission_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Tenant-inclusive: the role must belong to the SAME tenant as this row.
+  role       Role                 @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  /// `Restrict`: a permission still granted to any role cannot be deleted — it
+  /// is deactivated in the catalog instead.
+  permission PermissionDefinition @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, roleId, permissionId])
+  @@index([tenantId, roleId])
+  @@index([permissionId])
+  @@map("role_permission")
+}
+
+/// TENANT-OWNED — links a tenant's `Role` to a Better Auth `User`. An actor's
+/// effective permissions in a tenant are the UNION across all their assignments
+/// (ADR-012 §9); no explicit deny in v1.
+model RoleAssignment {
+  /// UUIDv7, application-generated (ADR-007). No DB default.
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  /// Better Auth `user.id` (TEXT) — never coerced to a uuid (ADR-007).
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Tenant-inclusive: the role must belong to the SAME tenant as this row.
+  role   Role   @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// One assignment row per (tenant, user, role).
+  @@unique([tenantId, userId, roleId])
+  /// Hot path: "what can this user do in this tenant".
+  @@index([tenantId, userId])
+  /// Admin direction: "who holds this role".
+  @@index([tenantId, roleId])
+  @@map("role_assignment")
+}

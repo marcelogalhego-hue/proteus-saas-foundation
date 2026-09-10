@@ -67,7 +67,14 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "apps/web/app/page.tsx", "export default function Page() { return null; }\n");
   w(root, "packages/database/package.json", `${JSON.stringify({ name: "@proteus/database" }, null, 2)}\n`);
   w(root, "packages/database/AGENTS.md", "# db agents\n");
-  w(root, "packages/database/prisma/schema.prisma", "// schema\n");
+  // Prisma schema FOLDER layout (multi-file — ADR-018). `foundation/` holds
+  // the Proteus-owned models; `product/` is the empty consuming-product area.
+  w(root, "packages/database/prisma/schema/datasource.prisma", "// datasource\n");
+  w(root, "packages/database/prisma/schema/foundation/tenancy.prisma", "// foundation model\n");
+  w(root, "packages/database/prisma/schema/product/README.md", "# product schema area\n");
+  w(root, "packages/database/prisma/schema/product/.gitkeep", "");
+  w(root, "packages/database/prisma/schema/migrations/20260101000000_x/migration.sql", "-- x\n");
+  w(root, "packages/database/prisma/schema/migrations/migration_lock.toml", "provider = \"postgresql\"\n");
   w(root, "packages/database/.env.example", "DATABASE_URL=\"\"\n");
   w(root, "tooling/installer/package.json", `${JSON.stringify({ name: "@proteus/installer", version: "0.1.0" }, null, 2)}\n`);
   w(root, "tooling/installer/create-core.mjs", "// placeholder\n");
@@ -181,7 +188,11 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "apps/web/AGENTS.md",
     "apps/web/.env.example",
     "packages/database/AGENTS.md",
-    "packages/database/prisma/schema.prisma",
+    "packages/database/prisma/schema/datasource.prisma",
+    "packages/database/prisma/schema/foundation/tenancy.prisma",
+    "packages/database/prisma/schema/product/README.md",
+    "packages/database/prisma/schema/product/.gitkeep",
+    "packages/database/prisma/schema/migrations/20260101000000_x/migration.sql",
     "packages/database/.env.example",
     "docs/adr/ADR-001-monorepo-topology.md",
     "docs/INSTALLATION.md",
@@ -208,6 +219,81 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     assert.ok(![...rels].some((r) => r === bad || r.startsWith(`${bad}/`)), `must NOT copy ${bad}`);
   }
   assert.ok(![...rels].some((r) => r.split("/").includes(".git")), "no .git anywhere");
+  assert.equal(plan.errors.length, 0, plan.errors.join("; "));
+  assert.equal(plan.trackedMode, true);
+
+  // clean Proteus source: NOTHING is dropped by the ADR-018 product-persistence
+  // gate (the source ships no product artifacts).
+  const reasons = plan.excludedSummary.map((x) => x.reason).join(" | ");
+  assert.ok(!/consuming-product/.test(reasons), `clean source triggered a product gate: ${reasons}`);
+});
+
+test("buildCopyPlan: consuming-product persistence artifacts do NOT propagate (ADR-018, Stage 6)", (t) => {
+  // A source that is itself a DERIVED product: it has authored its own
+  // tenant-owned models under the product schema area and its own `_product_`
+  // migrations in the shared history. `proteus create` FROM it must inherit
+  // Foundation persistence + the empty product scaffolding, and NOTHING of the
+  // derived product's own persistence.
+  const src = makeSource(t, { commit: false });
+
+  // synthetic product models (no domain meaning) — must be EXCLUDED
+  w(src, "packages/database/prisma/schema/product/mission.prisma", "model Mission { id String @id }\n");
+  w(src, "packages/database/prisma/schema/product/equipment.prisma", "model Equipment { id String @id }\n");
+  w(src, "packages/database/prisma/schema/product/nested/aircraft.prisma", "model Aircraft { id String @id }\n");
+  // synthetic product migrations (`_product_` infix) — must be EXCLUDED whole
+  w(src, "packages/database/prisma/schema/migrations/20260201000000_product_missions/migration.sql", "-- product\n");
+  w(src, "packages/database/prisma/schema/migrations/20260202000000_product_add_status/migration.sql", "-- product\n");
+  // an UNRELATED path that merely has `product` as a segment — must NOT be excluded
+  w(src, "apps/web/app/product/page.tsx", "export default function P() { return null; }\n");
+
+  sh(src, ["init", "-q", "-b", "main"]);
+  sh(src, ["config", "user.email", "t@e.test"]);
+  sh(src, ["config", "user.name", "T"]);
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "derived product with its own persistence"]);
+
+  const git = (args) => {
+    try {
+      return sh(src, args);
+    } catch {
+      return null;
+    }
+  };
+  const plan = buildCopyPlan({ source: src, git });
+  const rels = new Set(plan.files.map((f) => f.rel));
+
+  // EXCLUDED — the derived product's own persistence
+  for (const gone of [
+    "packages/database/prisma/schema/product/mission.prisma",
+    "packages/database/prisma/schema/product/equipment.prisma",
+    "packages/database/prisma/schema/product/nested/aircraft.prisma",
+    "packages/database/prisma/schema/migrations/20260201000000_product_missions/migration.sql",
+    "packages/database/prisma/schema/migrations/20260202000000_product_add_status/migration.sql",
+  ]) {
+    assert.ok(!rels.has(gone), `must NOT propagate ${gone}`);
+  }
+  assert.ok(
+    ![...rels].some((r) => r.startsWith("packages/database/prisma/schema/product/nested/")),
+    "the whole product subdir must be dropped",
+  );
+
+  // SURVIVES — Foundation persistence + canonical empty product scaffolding
+  for (const keep of [
+    "packages/database/prisma/schema/datasource.prisma",
+    "packages/database/prisma/schema/foundation/tenancy.prisma",
+    "packages/database/prisma/schema/product/README.md",
+    "packages/database/prisma/schema/product/.gitkeep",
+    "packages/database/prisma/schema/migrations/20260101000000_x/migration.sql",
+    "packages/database/prisma/schema/migrations/migration_lock.toml",
+    "apps/web/app/product/page.tsx", // `product` as a path segment ≠ the schema area
+  ]) {
+    assert.ok(rels.has(keep), `expected to still copy ${keep}`);
+  }
+
+  // fail-closed: it was the ADR-018 gate that dropped them, and the run is clean
+  const reasons = plan.excludedSummary.map((x) => x.reason).join(" | ");
+  assert.match(reasons, /consuming-product schema model/);
+  assert.match(reasons, /consuming-product migration/);
   assert.equal(plan.errors.length, 0, plan.errors.join("; "));
   assert.equal(plan.trackedMode, true);
 });

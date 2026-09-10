@@ -20,12 +20,13 @@ import {
 async function fixtureRepo({ withSource = true } = {}) {
   const parent = await mkdtemp(join(tmpdir(), "bx-parent-"));
   const dir = join(parent, "public_html");
-  await mkdir(join(dir, "packages/database/prisma"), { recursive: true });
+  await mkdir(join(dir, "packages/database/prisma/schema"), { recursive: true });
   await mkdir(join(dir, "apps/web"), { recursive: true });
   await writeFile(join(dir, "pnpm-workspace.yaml"), "packages:\n");
   await writeFile(join(dir, "pnpm-lock.yaml"), "lockfileVersion: 9\n");
   await writeFile(join(dir, "package.json"), JSON.stringify({ name: "pilotapp" }, null, 2) + "\n");
-  await writeFile(join(dir, "packages/database/prisma/schema.prisma"), "// fixture\n");
+  // Prisma schema FOLDER layout (multi-file — ADR-018).
+  await writeFile(join(dir, "packages/database/prisma/schema/datasource.prisma"), "// fixture\n");
   if (withSource) {
     await writeFile(
       join(dir, "proteus.source.json"),

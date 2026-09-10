@@ -47,7 +47,7 @@ indexes, `@@unique([tenantId, id])`, tenant-inclusive composite relation to
 `role`. Satisfies the ADR-011 schema invariant unchanged. Added to the
 schema-invariant test's tenant-owned list. Organizations are **not involved**.
 
-Final schema (see also `packages/database/prisma/schema.prisma`):
+Final schema (see also `packages/database/prisma/schema/foundation/invites.prisma`):
 
 ```prisma
 enum TenantInviteStatus { PENDING ACCEPTED DECLINED REVOKED  @@map("tenant_invite_status") }
