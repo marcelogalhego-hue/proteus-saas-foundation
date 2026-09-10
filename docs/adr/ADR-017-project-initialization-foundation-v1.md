@@ -275,10 +275,14 @@ install` with no manual per-package build.
 ## Risks / backlog
 
 - **A — Upstream sync / upgrade (PLANNED).** `proteusCommit` is recorded so a
-  future `proteus upgrade` / `proteus diff` can 3-way-merge foundation-owned
-  paths against a newer Proteus and surface security fixes. Needs a
-  foundation-owned vs product-owned path map and an upstream reference. Not
-  built.
+  future `proteus upgrade` / `proteus diff` (candidate names only) can
+  3-way-merge foundation-owned paths against a newer Proteus and surface
+  security fixes. Needs a foundation-owned vs product-owned path map and an
+  upstream reference. Not built. The full set of design questions this must
+  answer (provenance history, change discovery, product-modification detection,
+  conflicts, safe automation, dry-run, migration discovery, package/doc/AGENTS
+  evolution, partial-failure recovery, post-update `doctor`, versioning) is
+  recorded in `ARCHITECTURE.md` §18.2 — "Derived Product Foundation Updates".
 - **B — Baked provenance for Git-less distribution (PLANNED).** A future Proteus
   *release* process may bake `proteus.build.json` (`{proteusCommit,
   proteusRelease}`) so an unpacked artifact still yields truthful provenance.

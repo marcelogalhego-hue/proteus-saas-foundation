@@ -116,6 +116,118 @@ agent infers its role from how you phrase the task.
 | "Design and implement tenant-scoped equipment records." | acts as **single agent** |
 | "Analyze how we should add billing. Don't write code." | **analysis only** — returns a recommendation |
 
+### Ready to start? Copy one of these prompts
+
+Pick your mode and paste the matching prompt into a fresh conversation,
+replacing `<PRODUCT>` with your product name. That's enough to begin.
+
+**These are starting prompts, not required system prompts.** The repository is
+the durable source of technical context. You do **not** need to paste the
+stack, package maps, architectural invariants, ADR summaries, authorization
+rules, or tenancy rules into any conversation — a coding agent with repository
+access is expected to read that material from the repository itself. In
+**Architect + Coder** mode the architect may **not** have repository access;
+when repository truth matters it should ask the coder to inspect and report,
+not guess. (See §7 — "You don't need mega-prompts".)
+
+#### Mode A — Architect + Coder
+
+Sequence: **you → architect → requirements / architecture → coder in the
+repository → implementation report → architect → next decision.** The first
+conversation is normally with the **architect**, which can be a human, a
+ChatGPT / Claude / similar conversation acting as architect, or another
+reasoning agent. The **coder** is a separate agent with direct repository
+access.
+
+Starter prompt for the **architect**:
+
+```
+We are starting development of <PRODUCT> on an installed Proteus foundation.
+We will use Architect + Coder mode, and you are the architect.
+
+A separate coding agent has direct access to the product repository and will
+implement approved work. You do not edit the repository yourself.
+
+Your job:
+- run product discovery with me;
+- help define requirements and architecture;
+- separate product-domain requirements from potentially reusable foundation
+  concerns;
+- when repository truth matters, ask the coder to inspect and report it
+  rather than guessing;
+- turn approved decisions into clear implementation specs for the coder;
+- review the coder's implementation reports before we continue.
+
+Do not reproduce the Proteus architecture in every coder instruction — the
+repository carries its own AGENTS.md files, ADRs, and scoped guidance, and the
+coder reads them directly.
+
+If a requirement exposes a missing, ambiguous, or inadequate reusable
+foundation capability, raise it as a foundation question — do not have the
+coder build a silent product workaround.
+
+Start now by asking me about: the problem; the target user; the initial scope;
+the main workflows; the important domain concepts; and the major decisions
+still open.
+```
+
+**When the architect is ready to involve the coder**, it produces an
+implementation specification (or a read-only repository-inspection request) and
+hands it to the coder. The coder does **not** need another long prompt
+explaining Proteus. A short handoff is enough — and normally **the architect
+generates it for you**, so you never have to maintain a permanent coder
+prompt:
+
+```
+Work in Architect + Coder mode.
+
+First, read the repository-local AGENTS.md (root and the nearest scoped one)
+and any ADRs it points to.
+
+Implement the attached specification, and only its approved scope.
+
+If it materially conflicts with repository truth, an accepted ADR, an
+invariant, or a public contract, stop and report the conflict — do not
+redesign around it.
+
+Run the appropriate scoped checks and report the result.
+
+[attach the implementation specification]
+```
+
+#### Mode B — Single Agent
+
+Sequence: **you → agent in the repository → Discover → Classify → Design →
+Plan → Implement → Verify → Report.**
+
+Starter prompt for the **single agent**:
+
+```
+We are starting development of <PRODUCT> on this installed Proteus foundation.
+Work in Single Agent mode.
+
+Before changing anything, onboard yourself from the repository's own
+instructions — the root AGENTS.md ("For Coding Agents: Start Here"), the
+scoped AGENTS.md files, and the ADRs they reference.
+
+Then start product discovery with me. Do not implement substantial
+functionality until we have established: the problem; the target user; the
+initial scope; the main workflows; and the important domain concepts.
+
+For substantial requirements, state explicitly which parts are product-domain
+behavior and which are potentially reusable Proteus foundation concerns.
+
+If you hit an unresolved foundation question (see ARCHITECTURE.md section 18),
+surface it — do not invent a product workaround or quietly modify the
+foundation.
+
+For substantial work, follow the repository's documented loop:
+Discover -> Classify -> Design -> Plan -> Implement -> Verify -> Report.
+```
+
+You can start in one mode and move to the other later (§2, "When to use
+which").
+
 ### What the architect sends the coder (Mode A)
 
 A specification is **recommended, not a mandatory template**. Include only
@@ -198,16 +310,25 @@ expected behavior is:
 4. it brings the decision back to you (or the architect) instead of resolving a
    cross-cutting architecture question on its own.
 
-### Known open gap today
+### Known open gaps today
 
-There is **not yet a settled decision** on where a consuming product's own
-**tenant-owned data models** (their database schema, migrations, and
-tenant-scoped repositories) should live. The foundation ships none yet. When
-your first product feature needs to persist its own tenant-owned records, expect
-the agent to **surface this as an architectural decision** (likely needing a new
-ADR) rather than silently adding tables to the `@proteus/database` package. This
-is intentional — it's the first thing to resolve when real product development
-starts.
+`ARCHITECTURE.md` §18 records the unresolved foundation questions. Two matter
+for product work:
+
+- **Where product data models live** (§18.1). There is **not yet a settled
+  decision** on where a consuming product's own **tenant-owned data models**
+  (their database schema, migrations, and tenant-scoped repositories) should
+  live. The foundation ships none yet. When your first product feature needs to
+  persist its own tenant-owned records, expect the agent to **surface this as an
+  architectural decision** (likely a new ADR) rather than silently adding tables
+  to the `@proteus/database` package.
+- **Bringing later Proteus changes into an existing product** (§18.2). Proteus
+  has `create`, `install`, and `doctor` — but **no** update / synchronize
+  operation yet. If Proteus improves after you've already created your product
+  (a bug fix, a security fix, doc updates), there is currently no automatic way
+  to pull those in; it's a controlled, manual step for now. An agent asked to do
+  this should **flag it and point at §18.2**, not invent an updater or a sync
+  command.
 
 ---
 

@@ -488,3 +488,109 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 43. `proteus create` copies a fail-closed allowlist: an entry not covered by the template manifest is not copied; when the source is a Git repo every copied file is tracked at HEAD and its **committed** bytes are written; symlinks are never followed; `.git/`, `.env*` (≠ `.env.example`), `node_modules/`, build output, `.proteus/`, `.claude/`, `skills-lock.json`, keys/logs, and `docs/internal/**` + `docs/commercial/**` are never copied; `AGENTS.md` / `CLAUDE.md` / `ARCHITECTURE.md` / `docs/adr/**` are inherited. The code-owned manifest and the committed `proteus.template.json` are kept byte-identical by a test (ADR-017).
 44. `proteus create` writes atomically (temp dir → rename; cleanup on any failure), never into a non-empty destination (no merge / overwrite / clean / `--force`), never `chown`s or changes effective user, never runs `git init` / `pnpm install` / the installer, and — as root — WARNs that ownership must be verified for the app's runtime user (ADR-017).
 45. Source provenance, installer identity, and runtime provenance are three distinct records and are never conflated (ADR-016 §28, ADR-017 §11): (a) `proteus.source.json` — authoritative source provenance, committed with the product, derived by `proteus create` live from read-only Git (full HEAD SHA always; release tag only when HEAD is exactly that tag, else `null`); (b) `tooling/installer/src/version.ts` — `INSTALLER_VERSION` (what `proteus --version` prints) and `INSTALLER_BUILD_RELEASE` / `INSTALLER_BUILD_COMMIT` (the installer package build: `proteus-v0.1.0` / `3951a53`); (c) `.proteus/instance.json` (`schemaVersion 2`) — runtime provenance, embedding a `source` block that `proteus install` copies from `proteus.source.json` (or, only in a raw Proteus source tree, from live Git; else `origin: "unknown"`). The installer build constants are never written as a product's `proteusCommit` / `proteusRelease`; a malformed `proteus.source.json` yields `"unknown"`, never invented provenance (ADR-017).
+
+---
+
+## 18. Open Architectural Questions
+
+Unresolved foundation questions that a future ADR must answer. They are recorded
+here so architects and coding agents can find them and **not** improvise a
+solution. Each is a **separate** concern — do not merge them, and do not resolve
+either one as a side effect of unrelated work.
+
+### 18.1 Consuming-Product Domain Persistence
+
+**Question:** where does a consuming product's own **tenant-owned domain model**
+(its Prisma schema, migrations, and `TenantContext`-bound repositories) live,
+given that `packages/database` is the sole owner of `schema.prisma`, migrations,
+and the `TenantScope` mint, while ADR-011 §14 says such a model "belongs to the
+consuming product"?
+
+**Status:** open. Already surfaced in root `AGENTS.md` ("Where should this code
+go?"), `apps/web/AGENTS.md` ("Product persistence"),
+`packages/database/AGENTS.md` ("Open architectural decision"),
+`docs/WORKING_WITH_AGENTS.md` §5, and ADR-011 §14. Proteus ships no
+consuming-product tenant-owned model yet; the first one to be introduced must be
+raised as an architectural decision (an ADR or an ADR-011 amendment), not added
+silently to `packages/database`.
+
+### 18.2 Derived Product Foundation Updates
+
+**The lifecycle gap.** Proteus defines the operations **CREATE** (`proteus
+create` — a new independent product from Proteus source, ADR-017), **INSTALL**
+(`proteus install` — configure the product instance, ADR-016), and **DOCTOR**
+(`proteus doctor` — validate the installation, ADR-016). It does **not** yet
+define an **UPDATE / SYNCHRONIZE** operation.
+
+**Question:** *how should a product created from Proteus safely consume later
+Proteus foundation changes without overwriting or corrupting product-specific
+work?*
+
+`proteus upgrade` / `proteus sync` / `proteus diff` are **candidate UX names
+only** — the eventual name is not decided (see also ADR-017 "Risks / backlog A —
+Upstream sync / upgrade (PLANNED)").
+
+**Why this is a reusable foundation concern, not a pilot-product concern.** Any
+real product derived from Proteus may later need foundation bug fixes, security
+fixes, new reusable capabilities, documentation/instruction updates, `packages/*`
+changes, database migrations, or architectural-guidance updates. The lifecycle
+relationship between Proteus and every derived product is therefore a reusable
+foundation matter. the first real pilot product merely exposed the need
+through real use during install validation — no pilot-specific behavior
+belongs in Proteus.
+
+**Current decision: NOT being implemented yet.** The first synchronization
+happened before the product had any meaningful product-domain customization,
+making the case too simple to safely design the general solution. The pilot product
+continues as the real pilot; the next time Proteus evolves *after* the pilot product
+contains real product-specific changes will be a far more representative case
+for designing the mechanism. Until then, synchronization stays
+controlled/manual when necessary.
+
+**Provenance must remain truthful.** Do not modify `proteus.source.json`
+behavior or reinterpret an existing field because files were manually
+synchronized. `proteusCommit` describes the source the product was *created*
+from; "synchronized to" is not yet a defined concept and must not be overloaded
+onto an existing provenance field without an architectural decision.
+
+**Design dimensions a future ADR must answer (recorded, not resolved):**
+
+- **A. Provenance.** How is later synchronization history represented? A future
+  design may need concepts such as *created from* / *last successfully
+  synchronized with* / *synchronization history* / *target release or version* —
+  distinct from today's single "created from" record. (Do not change the current
+  schema now.)
+- **B. Change discovery.** How does Proteus determine what changed between the
+  product's known foundation state and a target Proteus version/release?
+- **C. Product modifications.** A derived product may legitimately modify files
+  originally copied from Proteus. How are *unchanged inherited content*,
+  *product-specific modifications*, and *new upstream foundation changes*
+  distinguished?
+- **D. Conflicts.** What happens when both Proteus and the product changed the
+  same inherited content? The mechanism must not blindly overwrite product work.
+- **E. Safe automation.** Which changes (if any) may be applied automatically,
+  and which require explicit review or an architect/user decision?
+- **F. Dry run.** An expectation-safe preview before writing anything is a
+  **requirement candidate** (`--dry-run`), not an already-approved API.
+- **G. Database migrations.** How are new foundation-owned migrations discovered
+  and applied to an existing consuming product, and how are product-domain
+  migrations kept distinct from foundation evolution? (This interacts with §18.1
+  but does not resolve it.)
+- **H. Package / source evolution.** How are reusable `packages/*`, application
+  foundation code, documentation, `AGENTS.md` guidance, tests, and configuration
+  templates updated safely?
+- **I. Agent / product guidance.** `AGENTS.md` files may originate in Proteus
+  but later gain legitimate product-specific guidance. The mechanism must
+  account for this rather than assume every inherited file can be replaced.
+- **J. Failure / recovery.** What happens on a partial update? What is the
+  forward-recovery / retry contract? (Do not assume destructive rollback —
+  consistent with the installer's ADR-016 posture.)
+- **K. Validation.** What should `proteus doctor` validate after a successful
+  foundation update?
+- **L. Versioning.** How does this interact with Proteus releases, installer /
+  tooling versions, source commits, and derived-product provenance? (The
+  versioning model is not defined here.)
+
+**Landing:** this is an unresolved architectural lifecycle question, not a
+shipped capability — Proteus must not be described as supporting automatic
+derived-product updates.

@@ -152,6 +152,10 @@ Product development is expected to surface real foundation gaps. When a product 
 6. Apply the **Public Landing Synchronization Rule** (below) — record LANDING UPDATE REQUIRED / NOT REQUIRED.
 7. Update `docs/PRODUCT_CAPABILITIES.md` if a capability's status changed.
 
+**Two foundation questions are recorded as UNRESOLVED in `ARCHITECTURE.md` §18** — keep them separate, do not resolve either in passing:
+- **§18.1 — Consuming-product domain persistence:** where a product's own tenant-owned schema / migrations / repositories live (also in "Where should this code go?" above).
+- **§18.2 — Derived product foundation updates:** how a product created from Proteus safely consumes *later* Proteus changes. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
+
 **Agent-friendly is not agent-autonomous.** This map makes correct implementation easier and the architecture discoverable. It does not mean an agent may change architecture without review, that documentation replaces tests, or that a security boundary can be inferred from a prompt. Implementation boundaries + tests + explicit ADRs remain the enforcement layers.
 
 ## Fundamental Rule
