@@ -74,6 +74,7 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "docs/adr/ADR-001-monorepo-topology.md", "# ADR-001\n");
   w(root, "docs/INSTALLATION.md", "# install\n");
   w(root, "docs/PROJECT_INITIALIZATION.md", "# project init\n");
+  w(root, "docs/WORKING_WITH_AGENTS.md", "# working with agents\n");
 
   if (commit) {
     sh(root, ["init", "-q", "-b", "main"]);
@@ -184,6 +185,7 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "packages/database/.env.example",
     "docs/adr/ADR-001-monorepo-topology.md",
     "docs/INSTALLATION.md",
+    "docs/WORKING_WITH_AGENTS.md",
   ]) {
     assert.ok(rels.has(keep), `expected to copy ${keep}`);
   }

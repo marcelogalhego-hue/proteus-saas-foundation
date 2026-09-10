@@ -6,6 +6,154 @@ Proteus SaaS Foundation is an AI-native, self-hostable foundation for building m
 
 Read `ARCHITECTURE.md` for the consolidated architecture. Read `docs/adr/` for the authoritative decisions behind it.
 
+## For Coding Agents: Start Here
+
+This is the map for an agent entering this repository to build a **product feature**. It is a routing layer — the detailed rules are the sections below and the linked ADRs; do not skip them for substantial work. For the copy-paste patterns, read `apps/web/AGENTS.md`. For the human-facing walkthrough of the two workflows below, see `docs/WORKING_WITH_AGENTS.md`.
+
+### Development modes — infer your role from the task
+
+Proteus supports two equally first-class AI-assisted workflows. **Both** are governed by the same ADRs, `AGENTS.md` rules, public contracts, tests, and invariants — there is no mode-specific architecture and no separate architecture doc per mode.
+
+| The task sounds like… | Your role |
+|---|---|
+| "Implement exactly this approved plan…" · "Make only these approved changes…" · "Here is the architecture — implement Phase 1…" | **Coder / implementer** (Mode A, coder side) |
+| "Build mission management." · "Design and implement tenant-scoped aircraft records." | **Single agent** — architect *then* coder (Mode B) |
+| "Analyze how we should implement billing. Do not code." | **Architectural analysis only** — no code |
+
+No flags or explicit mode names are required — read the intent.
+
+**Mode A — Architect + Coder.** A separate architect (human or agent) has already done the discovery/architecture and hands you an implementation spec. As the coder you still: read this file + the nearest scoped `AGENTS.md` + the cited ADRs, verify the spec against repository truth, implement only the approved scope, run scoped checks, and report. **Do not silently redesign an architectural decision the architect supplied.** But an architect instruction never overrides an ACCEPTED ADR, a security / tenant invariant, repository-local `AGENTS.md`, an actual public contract, or repository truth. On a **material** conflict: (1) stop the conflicting part, (2) name the conflict precisely, (3) cite the repository evidence (file / ADR / section), (4) give the smallest viable alternatives, (5) return the decision to the architect / user. Ordinary implementation choices are yours — do not escalate those. The model is disciplined separation of responsibilities, not blind obedience.
+
+**Mode B — Single Agent.** You perform both roles for substantial work: **Discover** (this file, affected packages, ADRs) → **Classify** (product-specific vs reusable-foundation) → **Design** (data model, tenant / auth / access / permissions / audit / storage / i18n / UI / migration implications as applicable) → **Plan** (state a concise plan for substantial work) → **Implement** (via existing public boundaries) → **Verify** (scoped tests / typecheck / lint) → **Report**. Do not impose this ceremony on trivial edits.
+
+**Foundation-evolution checkpoint (both modes).** Do not turn a missing product capability into a reusable Proteus abstraction merely because it is convenient.
+- **Mode A:** the coder *identifies and reports* the gap; the architect classifies it (product-specific / reusable foundation / intentionally deferred). A cross-cutting foundation change proceeds only after that classification — unless the approved spec already made the call.
+- **Mode B:** before modifying any `packages/*` for a product requirement, explicitly answer *"why is this reusable foundation rather than product-domain behavior?"* and surface that classification in the plan before implementing.
+
+See "Safe foundation evolution" below for the mechanics. The unresolved product-persistence question (in "Where should this code go?") is this checkpoint's first likely trigger — surface it, do not resolve it in passing.
+
+**Reporting after substantial work.** A useful report for someone who did not edit the code covers, as relevant: implementation summary · files changed · architectural compliance (which ADRs / invariants apply and how they were honored) · schema / migrations · permissions & security implications · tests / checks run and results · deviations from the approved plan · issues discovered · decisions needing architect / user input · `git diff` / status · commit / push status. Relevant sections only — no report bureaucracy for small changes. The architect → coder spec and coder → architect report checklists live in `docs/WORKING_WITH_AGENTS.md`; natural-language prompts remain valid and no mega-prompt is required (the repository carries the stable architecture).
+
+### A. What this repository is
+
+This repository is **either the Proteus foundation itself, or a product created from it** with `proteus create`. Tell them apart at the repo root:
+
+- **`proteus.source.json` present** → a **derived product**. `projectName` / `projectSlug` name the product; `proteusCommit` / `proteusRelease` record the Proteus source it came from; root `package.json` `name` is the product's. After `proteus install`, `.proteus/instance.json` (gitignored) adds runtime provenance; `pnpm proteus doctor` cross-checks them.
+- **`proteus.source.json` absent** → the **Proteus foundation repo** itself.
+
+Either way: **Proteus provides reusable foundations** (auth, tenancy, access, invites, audit, storage, config, mail, i18n, UI, database). **Product / domain functionality is built on top of them, in the application layer — never inside the foundation packages.**
+
+### B. Stack (repository truth — verify before relying on a version)
+
+Full list and the "no swaps without an ADR" rule: `## Stack` below. Current pins:
+
+| Area | Detail |
+|---|---|
+| Language / build | TypeScript 5.9 · Node ≥20 <21 · pnpm 10 · Turborepo 2.10 |
+| App | Next.js 16 (App Router) + React 19 · Tailwind CSS v4 · shadcn/ui |
+| Auth | Better Auth 1.7 — **only** behind `@proteus/auth` (direct `better-auth` imports are lint-blocked elsewhere) |
+| Data | PostgreSQL + Prisma 6.19 — **only** via `@proteus/database` factories (never `PrismaClient` directly) |
+| i18n | next-intl 4.14 — en-US (canonical) + pt-BR |
+
+### C. Architectural direction (ADR-001)
+
+- **apps consume reusable packages; reusable packages never depend on `apps/*`.** No deep imports into a package's internals — use its public entrypoint.
+- **Product / domain code lives in the application layer** (`apps/web/` — routes, server actions, components, product-permission wiring, product audit events). How-to: `apps/web/AGENTS.md`.
+- **A new `packages/*` is only for a capability genuinely reusable by future Proteus products** — an architectural decision, not the default home for one product's feature. Never scaffold an empty package "for later" (ADR-001).
+
+### D. Foundation map — capability → use it via → authoritative detail
+
+| Capability | Public entrypoint | Scoped guide | ADR |
+|---|---|---|---|
+| Authentication / session / OAuth / 2FA | `@proteus/auth/server` (`getAuthenticatedActor`), `@proteus/auth/client` | `packages/auth/AGENTS.md` | ADR-004 |
+| Tenant resolution (`TenantContext`) | `@proteus/tenancy` (`resolveTenantContext`) | `packages/tenancy/AGENTS.md` | ADR-002/003/011 |
+| Authorization (RBAC / permissions) | `@proteus/access/server` (`authorize` / `requirePermission`) | `packages/access/AGENTS.md` | ADR-005/012 |
+| Tenant invitations | `@proteus/invites/server` (`createInviteService`) | `packages/invites/AGENTS.md` | ADR-015 |
+| Durable audit log | `@proteus/audit/server` (`recordAuditEvent` / `withAuditTransaction`) | `packages/audit/AGENTS.md` | ADR-013 |
+| Private tenant-scoped file storage | `@proteus/files/server` (`createFilesService`) | `packages/files/AGENTS.md` | ADR-014 |
+| Env / config, product theme, proxy-compat | `@proteus/config` · `@proteus/config/server` | — | ADR-009 |
+| Transactional email transport | `@proteus/mail/server` (`sendMail`) | `packages/mail/AGENTS.md` | — |
+| Schema / migrations / repositories / IDs | `@proteus/database` (+ allowlisted subpaths) | `packages/database/AGENTS.md` | ADR-006/007/011 |
+| UI primitives / design system / theming | `apps/web/components/ui/*` · `@proteus/config` theme | `docs/design/PROTEUS_DESIGN_SYSTEM.md` | — |
+| Localization (all user-facing text) | `next-intl` + `apps/web/messages/*.json` | `docs/I18N.md` | — |
+| Install / bootstrap / `doctor` (operator CLI) | `pnpm proteus …` (`tooling/installer`) | `tooling/installer/AGENTS.md` | ADR-016/017 |
+
+**IMPLEMENTED / CONFIGURABLE / PLANNED** status for every capability: `docs/PRODUCT_CAPABILITIES.md` (status legend + "Not part of the current foundation"). Never treat a PLANNED capability (Organizations, RLS, S3 storage, entitlements/billing, jobs, event bus, …) as available.
+
+### E. Source-of-truth order
+
+When sources disagree, the earlier wins:
+
+1. **ACCEPTED ADRs** in `docs/adr/` and explicit architecture decisions (ADR-008).
+2. **Root `AGENTS.md` + the nearest scoped `AGENTS.md`.**
+3. **A package's actual public contract + implementation** (`src/index.ts` / `src/server/*`, its types, its tests).
+4. **`ARCHITECTURE.md` and the rest of `docs/`.**
+5. **Examples, historical material, code comments, prior task descriptions.**
+
+Follow the higher source and note the drift when a lower one contradicts it.
+
+### F. Product vs foundation — the default
+
+**Do not modify Proteus foundation code (`packages/*`, `tooling/*`) merely because the product needs a feature.**
+
+- **Compose** existing foundation public APIs from the application layer.
+- Implement product-specific behavior (a model's *meaning*, routes, product permissions, product audit event names, product UI) in `apps/web/`.
+- Change a `@proteus/*` package **only** when the requirement genuinely belongs to the reusable foundation (it would help any product, not just this one) and breaks no foundation invariant.
+- If a foundation change looks necessary: **stop and say so explicitly** — name the gap, the package, and the invariant in play, and whether it needs an ADR — before making a cross-cutting change (see "Safe foundation evolution").
+
+### Startup protocol (substantial product work — not every small edit)
+
+1. Read this section and the root `AGENTS.md`.
+2. Identify the app / package(s) the change touches.
+3. Read the nearest scoped `AGENTS.md` (`apps/web/AGENTS.md` for app-layer work).
+4. Check the ADR(s) governing the area (Foundation map, column 4).
+5. Inspect the relevant package's public entrypoint before importing — never reach into internals.
+6. Identify tenancy / auth / access / audit / storage implications up front.
+7. For substantial or cross-cutting work, state a short implementation plan.
+8. Implement the smallest coherent change, then add/adjust tests (`## Testing`).
+
+### Where should this code go?
+
+| You are building… | It goes… |
+|---|---|
+| A product domain feature (screens, flows, rules) | `apps/web/` — routes, server actions, components |
+| A product permission | `proteus.registry.mjs` (`productPermissions`) → `pnpm proteus permissions:sync` → checked with `requirePermission(...)` |
+| A product audit event | your own event name `<product-ns>.<domain>.<action>` via `@proteus/audit/server`, composed by the app |
+| The authenticated actor | `getAuthenticatedActor(headers)` — never re-parse a session/cookie |
+| The current tenant | `resolveTenantContext(headers)` — never build a `TenantContext` yourself |
+| An authorization check | `requirePermission(...)` / `authorize(...)` from `@proteus/access/server`, server-side |
+| A capability reusable by *future* Proteus products | a new `packages/*` — an architectural decision; raise it explicitly |
+| A **tenant-owned product data model** + repository + migration | **Not yet established.** `packages/database` owns the one `schema.prisma`, migrations, and the `TenantScope` mint; ADR-011 §14 says the model belongs to the consuming product and MUST ship its own negative cross-tenant tests. Proteus has shipped none yet, so the home is an open decision — **surface it explicitly (an ADR / ADR-011 amendment)**, follow the `TenantContext`-bound repository pattern in `packages/database/AGENTS.md`, and do not silently add a domain model to `packages/database`. |
+
+### Foundation invariants to preserve
+
+Pointer list — the linked section/ADR is authoritative, and code boundaries + tests + CI enforce them:
+
+- **Tenancy** — `TenantContext` minted only by `@proteus/tenancy`; fail-closed resolution; every tenant-owned op is scope-bound, no caller `tenantId`; new tenant-owned model ⇒ negative cross-tenant test. (`## Tenancy…`, ADR-003/011)
+- **Auth** — Better Auth only behind `@proteus/auth`; no re-implemented session parsing; `session.user.role` is never an auth decision; the 2FA-pending gate holds. (`packages/auth/AGENTS.md`, ADR-004)
+- **Access** — authorize server-side, default deny; UI hiding ≠ authorization; product permissions extend the registry, never bypass it. (`## Authorization…`, ADR-012)
+- **Invites** — verified-email + single-use + non-OWNER role + atomic acceptance; a normal invite can never grant OWNER. (`packages/invites/AGENTS.md`, ADR-015)
+- **Audit** — write only via `@proteus/audit/server`; actor from context, not input; sanitizer throws; append-only **by API contract only, not tamper-proof** — never claim otherwise. (`## Auditability…`, ADR-013)
+- **Storage** — server-generated keys; pass the `TenantContext`; app-streamed private download after *your* permission check; no public/signed URLs; no `proteus.files.*` permission. (`packages/files/AGENTS.md`, ADR-014)
+- **Database** — no direct `PrismaClient`/generated-client import; Prisma migrations only; an applied migration is append-only (ship a corrective one); UUIDv7 from the one generator; tenant ownership explicit on every tenant-owned model. (`## Prisma…`, `## Migrations…`, ADR-006/007)
+- **i18n** — user-facing text via `next-intl` keys, never hardcoded; en-US + pt-BR both stay populated. (`docs/I18N.md`)
+- **UI** — reuse `apps/web/components/ui/*` and the theme-preset system; no second UI framework. (`docs/design/PROTEUS_DESIGN_SYSTEM.md`)
+- **Security** — never commit secrets or expose server secrets to client components; never weaken auth / tenant isolation to make a test pass. (`## Security`)
+
+### Safe foundation evolution
+
+Product development is expected to surface real foundation gaps. When a product feature reveals a genuinely reusable Proteus gap:
+
+1. Do **not** silently hard-code a workaround into a foundation package's internals.
+2. Name the gap precisely (what is missing, which package, which caller needs it).
+3. Decide: **this product** (→ app layer) or the **reusable foundation** (→ a `@proteus/*` change)?
+4. If foundation: preserve existing public contracts and invariants; smallest coherent, scoped change.
+5. Update that package's scoped `AGENTS.md` and tests; for a material architectural change, write/amend an **ADR** (ADR-008 — a material change needs an ADR, not just a note).
+6. Apply the **Public Landing Synchronization Rule** (below) — record LANDING UPDATE REQUIRED / NOT REQUIRED.
+7. Update `docs/PRODUCT_CAPABILITIES.md` if a capability's status changed.
+
+**Agent-friendly is not agent-autonomous.** This map makes correct implementation easier and the architecture discoverable. It does not mean an agent may change architecture without review, that documentation replaces tests, or that a security boundary can be inferred from a prompt. Implementation boundaries + tests + explicit ADRs remain the enforcement layers.
+
 ## Fundamental Rule
 
 > Proteus must never know Acme CRM. Acme CRM may depend on Proteus.
@@ -273,6 +421,27 @@ Never perform, without explicit authorization from the human operator:
 - Architectural decisions that materially change Proteus require an ADR, not just a note in `ARCHITECTURE.md` or this file.
 - Keep documentation synchronized with implementation; when a contract changes, update the relevant ADR/architecture doc in the same change set.
 - When a commercially relevant Proteus capability is completed, removed, or materially changed, update `docs/PRODUCT_CAPABILITIES.md` in the same change set. Planned capabilities must never be described there (or anywhere else) as already implemented.
+
+## Public Landing Synchronization Rule
+
+Material product capability changes require an explicit landing-review decision.
+Whenever a material capability changes status or behavior, contributors and coding
+agents must evaluate whether the public landing requires an update. This includes
+Planned → Implemented, deprecation/removal, new capabilities, limitations added or
+removed, installation/deployment behavior, supported stack/runtime, authentication,
+tenancy/access/invites/audit, and developer/agent workflows affecting public claims.
+
+Record one of the following in the change report or PR description:
+
+- **LANDING UPDATE REQUIRED** — identify affected public claims and the update needed.
+- **LANDING UPDATE NOT REQUIRED** — provide a brief reason.
+
+This does not require a landing change for every code change. Verify claims against
+implementation and accepted ADRs; preserve configuration and deployment limitations.
+The public landing is a separate project outside this
+repository; do not implement it inside the foundation.
+If an update is required but outside the authorized scope, report the outstanding
+landing update explicitly rather than silently leaving the public claims stale.
 
 ## Decision Priority
 
