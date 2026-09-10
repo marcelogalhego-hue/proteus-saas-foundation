@@ -7,6 +7,8 @@ automation — Proteus ships no deployment tooling.
 
 Assumes you have already followed [`../INSTALL.md`](../INSTALL.md) through
 `pnpm proteus install` and `pnpm proteus doctor` shows no failures.
+[`../INSTALL.md`](../INSTALL.md) §10–§14 walk the same ground in plain language
+for a less technical buyer; this page is the terser operator recipe.
 
 ---
 
@@ -27,7 +29,7 @@ Assumes you have already followed [`../INSTALL.md`](../INSTALL.md) through
 As the application's user, in the project directory:
 
 ```bash
-pnpm --filter @proteus/web build
+pnpm --filter web build
 ```
 
 ## 2. Run it under systemd
@@ -47,7 +49,7 @@ Group=your-app-group
 WorkingDirectory=/path/to/your-app
 Environment=NODE_ENV=production
 Environment=PORT=3000
-ExecStart=/usr/bin/env pnpm --filter @proteus/web start
+ExecStart=/usr/bin/env pnpm --filter web start
 Restart=on-failure
 RestartSec=5
 # harden as appropriate:
@@ -121,7 +123,7 @@ Then create the first workspace owner if you haven't:
 git pull                       # your product repo
 pnpm install
 pnpm proteus install           # idempotent — applies only what changed
-pnpm --filter @proteus/web build
+pnpm --filter web build
 sudo systemctl restart your-app
 ```
 

@@ -55,23 +55,29 @@ architectural authority; `docs/PROJECT_INITIALIZATION.md` is the operational gui
 
 ## Installing
 
-**Follow [`docs/INSTALL.md`](docs/INSTALL.md)** — the one guide to standing up a
-Proteus application. In short:
+**Follow [`docs/INSTALL.md`](docs/INSTALL.md)** — the one buyer guide to standing
+up a Proteus application, written for a non-technical or lightly technical
+reader. In short:
 
 ```
 cd /path/to/your-app
 pnpm install                     # links the `proteus` command
 pnpm proteus install --dry-run   # preview — changes nothing
-pnpm proteus install             # ~5 sections of questions → one review → confirm
-pnpm proteus doctor              # health check
+pnpm proteus install             # 5 sections of questions → one review → confirm
+pnpm proteus doctor              # installation health check
+# then: run it as a service (systemd) + connect a domain (reverse proxy + TLS)
 ```
 
 The installer asks about **your application** and **your infrastructure** — not
 about Proteus internals — and shows a full plan before it changes anything. The
 first `pnpm proteus` command compiles the installer once, automatically (no
-manual per-package builds). It prepares the **application** only — DNS, TLS, a
-reverse proxy, systemd, and the PostgreSQL server are your server's job (see
-`docs/deployment/`).
+manual per-package builds).
+
+**`proteus install` configures the application — it does not make it run or make
+it public.** Installation, a running background service, and public deployment
+are three separate stages: after `install` you still start the app under a
+process manager and put a reverse proxy + DNS + TLS in front of it. `INSTALL.md`
+§10–§14 and `docs/deployment/` cover that.
 
 `docs/INSTALLATION.md` is a deeper reference for advanced operators and
 automation; `docs/adr/ADR-016` is the architecture record.
