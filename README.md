@@ -55,38 +55,33 @@ architectural authority; `docs/PROJECT_INITIALIZATION.md` is the operational gui
 
 ## Installing
 
-To stand up a Proteus-derived application instance, follow the practical,
-step-by-step operator guide:
-
-- **[`docs/INSTALLATION.md`](docs/INSTALLATION.md)** — how to install and
-  bootstrap: configuration, database (use an existing one or let Proteus create
-  a least-privilege role + database), environment/secrets, migrations, Prisma
-  Client, permission catalog, local storage, mail validation, `doctor`,
-  `--dry-run`, and the first Tenant/OWNER.
-
-In short:
+**Follow [`docs/INSTALL.md`](docs/INSTALL.md)** — the one guide to standing up a
+Proteus application. In short:
 
 ```
-pnpm install                     # in the product tree; links the `proteus` command
-pnpm proteus install --dry-run   # first run compiles the installer packages once, then previews
-pnpm proteus install             # interactive; add --non-interactive for automation
-pnpm proteus doctor              # read-only health check (add --json for CI)
+cd /path/to/your-app
+pnpm install                     # links the `proteus` command
+pnpm proteus install --dry-run   # preview — changes nothing
+pnpm proteus install             # ~5 sections of questions → one review → confirm
+pnpm proteus doctor              # health check
 ```
 
-There is no manual compile step: `proteus`'s executable is a small committed
-bootstrap that builds its compiled Proteus-package closure on first use (or run
-`pnpm proteus prepare` to do it explicitly).
+The installer asks about **your application** and **your infrastructure** — not
+about Proteus internals — and shows a full plan before it changes anything. The
+first `pnpm proteus` command compiles the installer once, automatically (no
+manual per-package builds). It prepares the **application** only — DNS, TLS, a
+reverse proxy, systemd, and the PostgreSQL server are your server's job (see
+`docs/deployment/`).
 
-The installer prepares the **application** only — it does not configure DNS,
-TLS, a reverse proxy, systemd, Docker, or the PostgreSQL server (that is
-server/deployment preparation). `docs/adr/ADR-016-install-bootstrap-foundation-v1.md`
-is the architectural authority; `docs/INSTALLATION.md` is the operational guide.
+`docs/INSTALLATION.md` is a deeper reference for advanced operators and
+automation; `docs/adr/ADR-016` is the architecture record.
 
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — consolidated architecture, kept in sync with accepted ADRs.
-- [`docs/PROJECT_INITIALIZATION.md`](docs/PROJECT_INITIALIZATION.md) — the practical guide to creating a new Proteus-derived product source tree with `proteus create` (see also `docs/adr/ADR-017`).
-- [`docs/INSTALLATION.md`](docs/INSTALLATION.md) — the practical guide to installing a Proteus-derived application (see also `docs/adr/ADR-016`).
+- [`docs/INSTALL.md`](docs/INSTALL.md) — **the** buyer guide to installing a Proteus application (prerequisites → create → install → deploy → troubleshooting).
+- [`docs/PROJECT_INITIALIZATION.md`](docs/PROJECT_INITIALIZATION.md) — details of creating a new Proteus-derived product source tree with `proteus create` (see also `docs/adr/ADR-017`).
+- [`docs/INSTALLATION.md`](docs/INSTALLATION.md) — deeper installer reference for advanced operators and automation (see also `docs/adr/ADR-016`).
 - [`AGENTS.md`](AGENTS.md) — operational rules for humans and coding agents working in this repository.
 - [`docs/adr/`](docs/adr/) — the authoritative Architecture Decision Records.
 - [`docs/PRODUCT_CAPABILITIES.md`](docs/PRODUCT_CAPABILITIES.md) — the factual, commercially oriented inventory of what Proteus actually delivers today (for positioning, landing-page copy, and comparison material).

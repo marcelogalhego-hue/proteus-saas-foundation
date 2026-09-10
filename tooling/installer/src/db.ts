@@ -33,8 +33,8 @@ export function realPgConnector(): PgConnector {
         pg = (await import(modName)) as never;
       } catch {
         throw new Error(
-          "The `pg` package is not installed. It is required for --create-database and database " +
-            "connectivity probes. Install it in the installer workspace: `pnpm --filter @proteus/installer add pg`.",
+          "Proteus could not load its PostgreSQL driver. This usually means `pnpm install` did not " +
+            "finish. Run `pnpm install` again in this project, then re-run. Safe to re-run: yes.",
         );
       }
       const client = new pg.Client({ connectionString: connectionUrl }) as {
@@ -62,12 +62,75 @@ function quoteIdent(id: string): string {
 
 export type DbClassification = "empty" | "proteus" | "foreign";
 
+/** Buyer-facing failure category for a failed connection attempt. */
+export type ConnErrorKind = "unreachable" | "auth" | "missing-db" | "unknown";
+
 export interface ConnectivityReport {
   reachable: boolean;
   isSuperuser: boolean;
   canCreateInPublic: boolean;
   classification: DbClassification;
   error?: string;
+  errorKind?: ConnErrorKind;
+}
+
+/** Classify a raw pg/libpq connection error into a buyer-facing category. */
+export function classifyConnError(message: string): ConnErrorKind {
+  const m = message.toLowerCase();
+  if (/password authentication failed|no password supplied|role .* does not exist|authentication failed|pg_hba/.test(m)) {
+    return "auth";
+  }
+  if (/database .* does not exist/.test(m)) return "missing-db";
+  if (/econnrefused|enotfound|etimedout|timeout|could not connect|connection refused|no such host|ehostunreach|network is unreachable|server closed the connection/.test(m)) {
+    return "unreachable";
+  }
+  return "unknown";
+}
+
+export interface AdminPrivReport {
+  reachable: boolean;
+  authOk: boolean;
+  canCreateDb: boolean;
+  canCreateRole: boolean;
+  isSuperuser: boolean;
+  error?: string;
+  errorKind?: ConnErrorKind;
+}
+
+/**
+ * Read-only check of the admin/bootstrap connection: can it be reached, does it
+ * authenticate, and does `current_user` have CREATEDB + CREATEROLE? No mutation.
+ */
+export async function probeAdmin(conn: PgConnector, adminUrl: string): Promise<AdminPrivReport> {
+  let session: PgSession | undefined;
+  try {
+    session = await conn.connect(adminUrl);
+    const r = await session.query(
+      "SELECT rolcreatedb, rolcreaterole, rolsuper FROM pg_roles WHERE rolname = current_user",
+    );
+    const row = r.rows[0] ?? {};
+    const isSuperuser = row.rolsuper === true;
+    return {
+      reachable: true,
+      authOk: true,
+      canCreateDb: isSuperuser || row.rolcreatedb === true,
+      canCreateRole: isSuperuser || row.rolcreaterole === true,
+      isSuperuser,
+    };
+  } catch (e) {
+    const msg = redact((e as Error).message);
+    return {
+      reachable: false,
+      authOk: false,
+      canCreateDb: false,
+      canCreateRole: false,
+      isSuperuser: false,
+      error: msg,
+      errorKind: classifyConnError((e as Error).message),
+    };
+  } finally {
+    await session?.end().catch(() => {});
+  }
 }
 
 const PROTEUS_TABLES = new Set([
@@ -116,6 +179,7 @@ export async function probeConnectivity(conn: PgConnector, url: string): Promise
       canCreateInPublic: false,
       classification: "foreign",
       error: redact((e as Error).message),
+      errorKind: classifyConnError((e as Error).message),
     };
   } finally {
     await session?.end().catch(() => {});

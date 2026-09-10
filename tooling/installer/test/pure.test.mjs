@@ -114,7 +114,7 @@ test("assembleConfig: --create-database requires an admin connection", () => {
     BASE_ENV,
     REPO,
   );
-  assert.ok(r.errors.some((e) => /admin connection/i.test(e)));
+  assert.ok(r.errors.some((e) => /admin login|admin connection/i.test(e)));
 });
 
 test("assembleConfig: invalid db identifier rejected", () => {
@@ -131,7 +131,7 @@ test("assembleConfig: invalid db identifier rejected", () => {
     BASE_ENV,
     REPO,
   );
-  assert.ok(r.errors.some((e) => /db-name.*invalid/i.test(e)));
+  assert.ok(r.errors.some((e) => /database name .*invalid/i.test(e)));
 });
 
 test("parseCli: command + flags + unknown detection", () => {

@@ -53,6 +53,7 @@ async function main(): Promise<number> {
       return cmdDoctor(env, cli);
     case "permissions:sync":
       return cmdPermissionsSync(env, cli);
+    case "workspace:create":
     case "tenant:bootstrap":
       return cmdTenantBootstrap(env, cli);
     default:

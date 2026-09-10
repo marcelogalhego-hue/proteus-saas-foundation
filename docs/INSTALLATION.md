@@ -1,18 +1,28 @@
-# Installing a Proteus-derived application
+# Installer reference (advanced operators & automation)
 
-This is the practical guide for installing and bootstrapping a Proteus-derived
-SaaS application. You do **not** need to read the ADRs to follow it. The
-architectural authority for the installer is
-`docs/adr/ADR-016-install-bootstrap-foundation-v1.md`; this document is the
-operational guide.
+> **Just installing? Read [`docs/INSTALL.md`](INSTALL.md) instead.** That is the
+> short, linear buyer guide. This document is the deeper reference: every flag,
+> every environment variable, the non-interactive / CI path, the exact dry-run
+> contract, and the Mode A / Mode B internals. The architectural authority is
+> `docs/adr/ADR-016-install-bootstrap-foundation-v1.md`.
+
+The interactive installer (`pnpm proteus install`) asks about five things —
+application, database, file storage, email, first workspace — then shows a
+**Review screen** (the full plan, no secrets) and asks **once**: `Proceed? [y/N]`.
+After you confirm, it runs to completion with no further prompts. Technical
+settings (SSL mode, environment name, pasting a full `DATABASE_URL`, the admin
+database name) are behind `pnpm proteus install --advanced` and the equivalent
+flags/environment variables.
 
 The tool is `@proteus/installer`, run as `pnpm proteus <command>`:
 
 ```
-pnpm proteus install            # prepare this application instance
+pnpm proteus install            # prepare this application instance (--advanced for technical prompts)
+pnpm proteus install --dry-run  # preview only — changes nothing
 pnpm proteus doctor             # read-only health check
 pnpm proteus permissions:sync   # reconcile the permission catalog
-pnpm proteus tenant:bootstrap   # create the first workspace + owner
+pnpm proteus workspace:create   # create the first workspace + owner (alias of tenant:bootstrap)
+pnpm proteus prepare            # compile the installer once, up front
 ```
 
 > **Before you begin — create the project.** This guide assumes your product
@@ -176,13 +186,39 @@ initialized.
 
 ### Case 2 — Let Proteus create the database
 
-Choose this (`--create-database`, or option `(2)` interactively) if you want a
-clean, dedicated database and role and you have an **administrative** PostgreSQL
-connection available.
+Choose this (option `(1)` interactively — it is the default — or `--create-database`
+for automation) if you want a clean, dedicated database and login.
 
-- You supply the admin connection with `--admin-database-url` or the
-  `PROTEUS_INSTALL_ADMIN_DATABASE_URL` environment variable. It needs a role
-  that can create roles and databases (or a superuser).
+**Prerequisite:** a **temporary PostgreSQL admin login** that can create
+databases and logins (`CREATEDB CREATEROLE`, not a superuser). Create one once:
+
+```bash
+sudo -u postgres psql -c \
+  "CREATE ROLE <slug>_installer LOGIN PASSWORD '<strong-password>' CREATEDB CREATEROLE NOSUPERUSER;"
+```
+
+The installer verifies this login **before** any changes and, if it lacks the
+privileges, prints the exact `ALTER ROLE …` fix. It does **not** run `sudo`,
+spawn `psql`, or touch `pg_hba.conf`. After a successful install you may
+`DROP ROLE <slug>_installer;` — the app itself always runs as `<slug>_app`.
+
+**Interactive prompts** (semantic — you never compose a URL):
+
+```
+  PostgreSQL host [localhost]:
+  PostgreSQL port [5432]:
+  Installer/admin login [<slug>_installer]:
+  Installer/admin password: ********
+  Application database name [<slug>]:
+  Application database login [<slug>_app]:
+```
+
+**Non-interactive / CI:** `--create-database` with `PROTEUS_INSTALL_ADMIN_USER`
++ `PROTEUS_INSTALL_ADMIN_PASSWORD` (optionally `PROTEUS_INSTALL_ADMIN_HOST`,
+`PROTEUS_INSTALL_ADMIN_PORT`, `PROTEUS_INSTALL_ADMIN_DB`), or a full
+`--admin-database-url` / `PROTEUS_INSTALL_ADMIN_DATABASE_URL`. **Passwords are
+never command-line flags.**
+
 - **Admin credentials are held in memory for the run only. They are never
   written to any file and never logged.**
 - The installer creates:

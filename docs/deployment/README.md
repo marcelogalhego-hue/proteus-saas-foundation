@@ -1,45 +1,136 @@
-# Deployment recipes
+# Deploying a Proteus application
 
-**Status: stub.** Per-environment deployment recipes are future documentation
-(ADR-016 §37). This directory exists to hold them; there is **no deployment
-automation** in Proteus and none is planned inside `@proteus/installer`.
+`pnpm proteus install` prepares the **application**. Running it and exposing it
+to the internet is your server's job, and it is environment-specific. This page
+is a **minimal, generic Linux recipe** you can adapt. It is documentation, not
+automation — Proteus ships no deployment tooling.
 
-## The boundary
+Assumes you have already followed [`../INSTALL.md`](../INSTALL.md) through
+`pnpm proteus install` and `pnpm proteus doctor` shows no failures.
 
-`@proteus/installer` (`proteus install` / `proteus doctor`) prepares the
-**application** on a host that is *already* provisioned:
+---
 
-- environment files + application secrets
-- database connectivity (or opt-in, non-destructive app role/database creation)
-- Prisma `migrate deploy` + `generate`
-- permission-catalog synchronization
-- local file-storage configuration
-- structural mail-config validation
-- an optional, audited first Tenant / OWNER bootstrap
-- installation health checks
+## What you provide (not Proteus)
 
-Everything *around* that — provisioning the host itself — is **deployment**, and
-is environment-specific:
+- **DNS** — your domain pointing at the server's IP.
+- **TLS** — a certificate (Let's Encrypt via the reverse proxy is simplest).
+- **A reverse proxy** — nginx or Caddy — terminating TLS and forwarding to the
+  app on `127.0.0.1:3000`.
+- **A process manager** — systemd (shown here) or pm2 — to build and run the app
+  and restart it on reboot / crash.
+- **The PostgreSQL server** — installed, running, and backed up.
 
-- DNS / Cloudflare
-- TLS certificates
-- a reverse proxy (nginx / Caddy / OpenLiteSpeed / HAProxy / …)
-- process supervision (systemd, `next start`, a container runtime)
-- the PostgreSQL **server** (install / version / tuning / backups)
-- Node.js installation
-- firewall / OS hardening
+---
 
-The installer must run identically behind any of these, or none.
+## 1. Build the application
 
-## Planned recipe pages (not yet written)
+As the application's user, in the project directory:
 
-- `generic-linux.md` — a plain VPS: PostgreSQL server, Node, a reverse proxy of
-  your choice, systemd, then `proteus install`.
-- `cyberpanel-openlitespeed.md` — the CyberPanel / OpenLiteSpeed environment
-  (see also `docs/PROXY_COMPATIBILITY.md` / ADR-009 for the Origin-header
-  compatibility layer), then `proteus install`.
-- `docker-compose.md` — a Compose stack for local self-hosted execution, then
-  `proteus install` inside the app container.
+```bash
+pnpm --filter @proteus/web build
+```
 
-Each recipe will end with: run `pnpm proteus install`, then `pnpm proteus
-doctor`.
+## 2. Run it under systemd
+
+`/etc/systemd/system/your-app.service`:
+
+```ini
+[Unit]
+Description=Your App (Proteus)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=your-app-user
+Group=your-app-group
+WorkingDirectory=/path/to/your-app
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/bin/env pnpm --filter @proteus/web start
+Restart=on-failure
+RestartSec=5
+# harden as appropriate:
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/path/to/your-app /path/to/your-storage-folder
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now your-app
+sudo systemctl status your-app
+```
+
+The app reads its configuration from the `.env` files `proteus install` wrote.
+The storage folder from `proteus install` must be writable by `User=`.
+
+## 3. Reverse proxy + TLS
+
+### Caddy (`/etc/caddy/Caddyfile`)
+
+```
+app.yourdomain.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+Caddy obtains and renews TLS automatically.
+
+### nginx (sketch)
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name app.yourdomain.com;
+    ssl_certificate     /etc/letsencrypt/live/app.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.yourdomain.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+> The application URL you gave `proteus install` (`BETTER_AUTH_URL`) must match
+> the public HTTPS URL the proxy serves. If your proxy duplicates the `Origin`
+> header (some OpenLiteSpeed builds do), see `docs/PROXY_COMPATIBILITY.md`.
+
+## 4. Verify
+
+```bash
+curl -I https://app.yourdomain.com/
+pnpm proteus doctor
+```
+
+Then create the first workspace owner if you haven't:
+`pnpm proteus workspace:create --slug <slug> --name "<Name>" --owner-email <verified-email>`
+(after that person has signed up and verified their email in the running app).
+
+---
+
+## Updating later
+
+```bash
+git pull                       # your product repo
+pnpm install
+pnpm proteus install           # idempotent — applies only what changed
+pnpm --filter @proteus/web build
+sudo systemctl restart your-app
+```
+
+---
+
+## Other environments (not yet written up)
+
+- **CyberPanel / OpenLiteSpeed** — same shape; see `docs/PROXY_COMPATIBILITY.md`
+  and ADR-009 for the `Origin`-header compatibility layer.
+- **Docker Compose** — a Compose stack has not started (ARCHITECTURE.md §15).
+
+Each ends the same way: `pnpm proteus install`, then `pnpm proteus doctor`.

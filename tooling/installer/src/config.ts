@@ -84,6 +84,8 @@ export interface BootstrapTenantConfig {
 
 export interface InstallConfig {
   readonly appUrl: string; // -> BETTER_AUTH_URL
+  /** Display name only (Review screen, provenance) — not persisted to app env. */
+  readonly appName?: string;
   readonly environmentName: string;
   readonly defaultLocale: string;
   readonly db: DbConfig;
@@ -114,6 +116,13 @@ export interface RawInput {
   dbPassword?: string;
   sslmode?: string;
   adminDatabaseUrl?: string;
+  /** Mode A — semantic admin/bootstrap-role fields (the buyer never composes a URL). */
+  adminUser?: string;
+  /** Mode A admin password — interactive/env only, NEVER a command-line flag. */
+  adminPassword?: string;
+  adminDbName?: string;
+  /** Display name for the application (Review screen + provenance). */
+  appName?: string;
   betterAuthSecret?: string;
   smtpSkip?: boolean;
   smtpHost?: string;
@@ -274,13 +283,9 @@ export function assembleConfig(raw: RawInput, env: NodeJS.ProcessEnv, repoRoot: 
   // database
   let db: DbConfig | undefined;
   if (raw.createDatabase) {
-    const adminUrl = raw.adminDatabaseUrl ?? env.PROTEUS_INSTALL_ADMIN_DATABASE_URL;
-    if (!adminUrl) {
-      errors.push("--create-database requires an admin connection (--admin-database-url or PROTEUS_INSTALL_ADMIN_DATABASE_URL).");
-    }
     const host = raw.dbHost && raw.dbHost.trim() ? raw.dbHost.trim() : "localhost";
-    const name = need(raw.dbName, "--db-name") ?? "";
-    const role = need(raw.dbRole, "--db-role") ?? "";
+    const name = need(raw.dbName, "the application database name") ?? "";
+    const role = need(raw.dbRole, "the application database user") ?? "";
     const port = raw.dbPort ? Number(raw.dbPort) : 5432;
     let sslmode: SslMode = "prefer";
     try {
@@ -289,12 +294,40 @@ export function assembleConfig(raw: RawInput, env: NodeJS.ProcessEnv, repoRoot: 
       errors.push((e as Error).message);
     }
     try {
-      if (name) validateIdentifier("--db-name", name);
-      if (role) validateIdentifier("--db-role", role);
+      if (name) validateIdentifier("application database name", name);
+      if (role) validateIdentifier("application database user", role);
     } catch (e) {
       errors.push((e as Error).message);
     }
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) errors.push(`--db-port "${raw.dbPort}" invalid.`);
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) errors.push(`PostgreSQL port "${raw.dbPort}" is not valid.`);
+
+    // Admin/bootstrap connection: a full URL (advanced/CI) OR semantic parts.
+    // The password is NEVER a flag — interactive prompt or PROTEUS_INSTALL_ADMIN_PASSWORD.
+    let adminUrl = raw.adminDatabaseUrl ?? env.PROTEUS_INSTALL_ADMIN_DATABASE_URL;
+    if (!adminUrl) {
+      const adminUser = raw.adminUser ?? env.PROTEUS_INSTALL_ADMIN_USER;
+      const adminPassword = raw.adminPassword ?? env.PROTEUS_INSTALL_ADMIN_PASSWORD ?? "";
+      const adminHost = env.PROTEUS_INSTALL_ADMIN_HOST ?? host;
+      const adminPort = env.PROTEUS_INSTALL_ADMIN_PORT ? Number(env.PROTEUS_INSTALL_ADMIN_PORT) : port;
+      const adminDb = raw.adminDbName ?? env.PROTEUS_INSTALL_ADMIN_DB ?? "postgres";
+      if (adminUser && Number.isInteger(adminPort) && adminPort > 0) {
+        adminUrl = buildDatabaseUrl({
+          user: adminUser,
+          password: adminPassword,
+          host: adminHost,
+          port: adminPort,
+          name: adminDb,
+          sslmode,
+        });
+      }
+    }
+    if (!adminUrl) {
+      errors.push(
+        "To create the database and role, Proteus needs a temporary PostgreSQL admin login. " +
+          "Provide the installer/admin user and password (interactively, or via PROTEUS_INSTALL_ADMIN_USER + " +
+          "PROTEUS_INSTALL_ADMIN_PASSWORD), or choose an existing database instead.",
+      );
+    }
     if (adminUrl && name && role && errors.length === 0) {
       db = { mode: "create", host, port, name, role, sslmode, adminDatabaseUrl: adminUrl };
     }
@@ -412,6 +445,7 @@ export function assembleConfig(raw: RawInput, env: NodeJS.ProcessEnv, repoRoot: 
     errors: [],
     config: {
       appUrl,
+      appName: raw.appName?.trim() || undefined,
       environmentName,
       defaultLocale,
       db,
@@ -454,6 +488,8 @@ export interface ParsedCli {
     skipGenerate: boolean;
     /** `proteus create` — proceed from a dirty Git source (uncommitted changes still not copied). */
     allowDirty: boolean;
+    /** `proteus install` — expose technical connection/config prompts in the interactive flow. */
+    advanced: boolean;
     help: boolean;
     version: boolean;
   };
@@ -474,14 +510,18 @@ const OPTIONS = {
   "bootstrap-tenant": { type: "boolean" },
   "skip-generate": { type: "boolean" },
   "allow-dirty": { type: "boolean" },
+  advanced: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
   // config values (NO secrets here except where the operator insists — env preferred)
   "app-url": { type: "string" },
+  "app-name": { type: "string" },
   env: { type: "string" },
   "default-locale": { type: "string" },
   "database-url": { type: "string" },
   "admin-database-url": { type: "string" },
+  "admin-user": { type: "string" },
+  "admin-db": { type: "string" },
   "db-host": { type: "string" },
   "db-port": { type: "string" },
   "db-name": { type: "string" },
@@ -542,16 +582,20 @@ export function parseCli(argv: string[]): ParsedCli {
       bootstrapTenant: b("bootstrap-tenant"),
       skipGenerate: b("skip-generate"),
       allowDirty: b("allow-dirty"),
+      advanced: b("advanced"),
       help: b("help"),
       version: b("version"),
     },
     raw: {
       appUrl: s("app-url"),
+      appName: s("app-name"),
       environmentName: s("env"),
       defaultLocale: s("default-locale"),
       databaseUrl: s("database-url"),
       createDatabase: b("create-database"),
       adminDatabaseUrl: s("admin-database-url"),
+      adminUser: s("admin-user"),
+      adminDbName: s("admin-db"),
       dbHost: s("db-host"),
       dbPort: s("db-port"),
       dbName: s("db-name"),

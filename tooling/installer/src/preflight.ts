@@ -38,14 +38,23 @@ export async function preflight(input: PreflightInput): Promise<Check[]> {
   const nv = (input.nodeVersion ?? process.version).replace(/^v/, "");
   const major = Number(nv.split(".")[0]);
   if (!Number.isInteger(major) || major < NODE_MAJOR_MIN || major > NODE_MAJOR_MAX) {
-    add("node", "FAIL", `Node ${nv} — this Proteus baseline requires Node >=${NODE_MAJOR_MIN} <${NODE_MAJOR_MAX + 1}.`);
+    add(
+      "node",
+      "FAIL",
+      `Node ${nv} is not supported. This Proteus version needs Node ${NODE_MAJOR_MIN}.x. ` +
+        `Install it (e.g. with nvm: \`nvm install ${NODE_MAJOR_MIN} && nvm use ${NODE_MAJOR_MIN}\`, or from https://nodejs.org/), ` +
+        `then re-run. Nothing was changed.`,
+    );
   } else {
     add("node", "PASS", `Node ${nv}`);
   }
 
   // pnpm
-  if (input.pnpmVersion === null) add("pnpm", "FAIL", "pnpm was not found on PATH.");
-  else add("pnpm", "PASS", `pnpm ${input.pnpmVersion ?? "detected"}`);
+  if (input.pnpmVersion === null) {
+    add("pnpm", "FAIL", "pnpm was not found. Install it with `npm install -g pnpm@10` (or enable corepack), then re-run.");
+  } else {
+    add("pnpm", "PASS", `pnpm ${input.pnpmVersion ?? "detected"}`);
+  }
 
   // repo shape
   const mustExist: Array<[string, string]> = [

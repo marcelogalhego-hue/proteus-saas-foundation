@@ -18,7 +18,7 @@ clean, independent product source
       │   cd <destination> && pnpm install       ← you control this
       ▼
 dependencies installed
-      │   pnpm proteus install                   ← ADR-016 / docs/INSTALLATION.md
+      │   pnpm proteus install                   ← docs/INSTALL.md
       ▼
 configured, running application instance
 ```
@@ -212,7 +212,7 @@ implemented today.)
 cd /path/to/new-product
 # if create ran as root: chown -R <app-user>:<app-group> .
 pnpm install
-pnpm proteus install --dry-run      # preview — see docs/INSTALLATION.md
+pnpm proteus install --dry-run      # preview — see docs/INSTALL.md
 pnpm proteus install                # configure the instance
 ```
 

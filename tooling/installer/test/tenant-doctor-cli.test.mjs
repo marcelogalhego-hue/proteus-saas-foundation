@@ -167,6 +167,7 @@ test("cmdInstall --dry-run --non-interactive: NO writes, prints DRY RUN banner",
     "install",
     "--non-interactive",
     "--dry-run",
+    "--advanced",
     "--app-url",
     "https://app.example.com",
     "--database-url",
@@ -176,7 +177,7 @@ test("cmdInstall --dry-run --non-interactive: NO writes, prints DRY RUN banner",
   ]);
   const code = await cmdInstall(env, cli);
   const text = out.join("\n");
-  assert.match(text, /DRY RUN — nothing was changed/);
+  assert.match(text, /Dry run — no changes will be made/);
   assert.doesNotMatch(text, /\bp@127/); // credentials never printed raw
   assert.doesNotMatch(text, /postgresql:\/\/u:p@/);
   assert.match(text, /\[dry-run\] SKIPPED/);
@@ -186,8 +187,8 @@ test("cmdInstall --dry-run --non-interactive: NO writes, prints DRY RUN banner",
 
 test("commandHelp lists the four commands and warns about env-only secrets", () => {
   const h = commandHelp();
-  for (const c of ["install", "doctor", "permissions:sync", "tenant:bootstrap"]) assert.ok(h.includes(c), c);
-  assert.match(h, /Secrets come from env/i);
+  for (const c of ["create", "install", "doctor", "permissions:sync", "workspace:create"]) assert.ok(h.includes(c), c);
+  assert.match(h, /Passwords are never command-line flags/i);
 });
 
 test("parseCli: non-interactive install missing required -> assembled errors surface via cmdInstall", async () => {
@@ -198,5 +199,5 @@ test("parseCli: non-interactive install missing required -> assembled errors sur
     parseCli(["install", "--non-interactive", "--app-url", "https://x.example"]),
   );
   assert.equal(code, 1);
-  assert.match(out.join("\n"), /incomplete or invalid/i);
+  assert.match(out.join("\n"), /missing or not valid/i);
 });

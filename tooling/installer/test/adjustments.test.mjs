@@ -88,17 +88,16 @@ test("assembleConfig: a full DATABASE_URL still works unchanged (non-interactive
   assert.equal(r.config.db.databaseUrl, "postgresql://u:p@h:5432/d?schema=public");
 });
 
-test("collectInteractive: existing-DB path fills split fields with defaults and reads the password with secret()", async () => {
+test("collectInteractive: existing-DB path — semantic fields, [defaults] accepted with Enter, hidden password", async () => {
   const answers = [
     "https://app.example.com", // appUrl
-    "prod", // environmentName
-    "", // db mode choice -> default (1) existing
-    "", // Host [localhost]
-    "", // Port [5432]
+    "Acme", // Display name
+    "2", // DB mode -> use a database you already created
+    "", // PostgreSQL host [localhost]
+    "", // PostgreSQL port [5432]
     "acme", // Database name
-    "acme_app", // Database user
-    "", // SSL [auto]
-    "/var/lib/acme/storage", // storage root
+    "acme_app", // Database login
+    "/var/lib/acme/storage", // storage folder
   ];
   const secrets = [];
   let i = 0;
@@ -108,20 +107,92 @@ test("collectInteractive: existing-DB path fills split fields with defaults and 
       secrets.push(p);
       return "s3cr3t";
     },
-    confirm: async () => false, // "Configure SMTP now?" -> no
+    confirm: async () => false, // email? no ; first workspace? no
     close: () => {},
   };
-  const raw = await collectInteractive(io, {});
-  assert.equal(raw.dbHost, undefined); // left blank -> assembleConfig defaults to localhost
+  const raw = await collectInteractive(io, {}, { advanced: false });
+  assert.equal(raw.appName, "Acme");
+  assert.equal(raw.dbHost, "localhost"); // blank -> default applied at the prompt
+  assert.equal(raw.dbPort, "5432");
   assert.equal(raw.dbName, "acme");
   assert.equal(raw.dbUser, "acme_app");
   assert.equal(raw.dbPassword, "s3cr3t");
   assert.ok(secrets.some((s) => /password/i.test(s)));
   assert.equal(raw.createDatabase, undefined);
+  assert.equal(raw.sslmode, undefined); // SSL not asked outside --advanced
 
   const assembled = assembleConfig(raw, {}, REPO);
   assert.equal(assembled.errors.length, 0, assembled.errors.join("; "));
-  assert.match(assembled.config.db.databaseUrl, /^postgresql:\/\/acme_app:s3cr3t@localhost:5432\/acme\?schema=public&sslmode=prefer$/);
+  assert.match(
+    assembled.config.db.databaseUrl,
+    /^postgresql:\/\/acme_app:s3cr3t@localhost:5432\/acme\?schema=public&sslmode=prefer$/,
+  );
+});
+
+test("collectInteractive: create-database path — semantic admin fields, NEVER asks for a URL", async () => {
+  const answers = [
+    "https://app.example.com", // appUrl
+    "Acme", // Display name
+    "", // DB mode -> default (1) create
+    "", // host [localhost]
+    "", // port [5432]
+    "acme_installer", // Installer/admin login
+    "acme", // Application database name
+    "acme_app", // Application database login
+    "/srv/acme-storage", // storage folder
+  ];
+  const secrets = [];
+  let i = 0;
+  const io = {
+    question: async () => answers[i++] ?? "",
+    secret: async (p) => {
+      secrets.push(p);
+      return "adminpw";
+    },
+    confirm: async () => false,
+    close: () => {},
+  };
+  const raw = await collectInteractive(io, {}, { advanced: false });
+  assert.equal(raw.createDatabase, true);
+  assert.equal(raw.adminUser, "acme_installer");
+  assert.equal(raw.adminPassword, "adminpw");
+  assert.equal(raw.dbName, "acme");
+  assert.equal(raw.dbRole, "acme_app");
+  assert.equal(raw.adminDatabaseUrl, undefined, "no URL is ever requested");
+  assert.equal(raw.databaseUrl, undefined);
+  assert.ok(secrets.some((s) => /admin password/i.test(s)));
+
+  const assembled = assembleConfig(raw, {}, REPO);
+  assert.equal(assembled.errors.length, 0, assembled.errors.join("; "));
+  assert.equal(assembled.config.db.mode, "create");
+  // admin URL built internally from the semantic parts
+  assert.match(assembled.config.db.adminDatabaseUrl, /^postgresql:\/\/acme_installer:adminpw@localhost:5432\/postgres\?/);
+});
+
+test("collectInteractive: --advanced exposes SSL + environment + admin-database prompts", async () => {
+  const answers = [
+    "https://app.example.com",
+    "Acme",
+    "en-US", // language (advanced)
+    "staging", // environment (advanced)
+    "2", // use existing
+    "db.internal", // host
+    "5432", // port
+    "acme",
+    "acme_app",
+    "require", // SSL mode (advanced)
+    "/srv/x",
+  ];
+  let i = 0;
+  const io = {
+    question: async () => answers[i++] ?? "",
+    secret: async () => "pw",
+    confirm: async () => false,
+    close: () => {},
+  };
+  const raw = await collectInteractive(io, {}, { advanced: true });
+  assert.equal(raw.environmentName, "staging");
+  assert.equal(raw.sslmode, "require");
 });
 
 // ---------------------------------------------------------------------------
@@ -295,8 +366,9 @@ test("cmdInstall: prisma generate FAILURE stops the install (fail-closed), redac
   );
   const text = out.join("\n");
   assert.equal(code, 1);
-  assert.match(text, /FAILED at step "generate"/);
-  assert.match(text, /re-run `proteus install` to resume/);
+  assert.match(text, /Could not finish/);
+  assert.match(text, /data layer could not be prepared/);
+  assert.match(text, /Re-run .pnpm proteus install. to continue/);
   assert.doesNotMatch(text, /sekret/); // redacted
 });
 
@@ -320,8 +392,8 @@ test("cmdInstall: --skip-generate skips generate without failing", async () => {
     ]),
   );
   const text = out.join("\n");
-  assert.match(text, /generate: skipped \(--skip-generate\)/);
-  assert.doesNotMatch(text, /FAILED at step "generate"/);
+  assert.match(text, /data layer step skipped/);
+  assert.doesNotMatch(text, /Could not finish/);
   assert.equal(code, 0);
 });
 

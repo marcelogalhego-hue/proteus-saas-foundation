@@ -42,6 +42,8 @@ export interface DetectedState {
   storageParentWritable: boolean;
   tenantExists?: boolean;
   tenantHasOwner?: boolean;
+  /** A buyer-facing, pre-mutation database problem (unreachable / auth / insufficient privilege). */
+  dbError?: string;
 }
 
 export function buildPlan(config: InstallConfig, detected: DetectedState, update: boolean): Step[] {

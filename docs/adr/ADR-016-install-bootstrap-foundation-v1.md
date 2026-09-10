@@ -264,15 +264,26 @@ step, **never** on app boot). `systemContext` = `{ actor: { kind: "service", id:
 "proteus-installer" }, reason, correlationId }`. Standalone: `proteus
 permissions:sync`. No product strings in installer source.
 
-### 24. `--dry-run` performs a REAL read-only permission diff
+### 24. `--dry-run` — the semantic contract (preview, never mutation)
 
-`--dry-run` reads `permission_definition` and reports `would add` / `would
-reactivate` / `would deactivate` / `unchanged` — **without writing**. It also
-previews the redacted env diff and the Mode-A DDL (password `<redacted>`). It
-does NOT simulate: `migrate deploy`, `generate`, `CREATE ROLE/DATABASE` effects,
-first-tenant provisioning, or the provenance write — those are labelled
-`SKIPPED (cannot be simulated)`. `--dry-run` guarantees NO write to any DB,
-env, directory, or file, and prints `DRY RUN — nothing was changed`.
+`--dry-run` seeds derived defaults so it does not interrogate, collects only what
+it must, then prints the **Review screen** (§31) and stops with `Dry run — no
+changes will be made.`
+
+**A dry run MAY:** compile the installer's own code once (a one-time local build,
+no database — §35); connect to the database **read-only** (`SELECT 1`, catalog
+inspection, `prisma migrate status`, the `permission_definition` read for the
+`would add / reactivate / deactivate / unchanged` diff); and read existing `.env`
+files. With `--advanced` it also previews the redacted env diff and the Mode-A
+DDL (`PASSWORD '<redacted>'`).
+
+**A dry run MUST NOT:** create or alter PostgreSQL roles, databases, grants, or
+schema; run `migrate deploy`; run `prisma generate` as an install step; write,
+back up, or delete any file; create a directory; bootstrap a tenant/owner;
+connect to or send mail; or restart anything.
+
+`--yes` never overrides `--dry-run`. A failed read-only database check does not
+stop a dry run — it is shown as a note and the preview still renders.
 
 ### 25. First Tenant / OWNER — optional, default OFF
 
@@ -350,13 +361,83 @@ provenance file is NOT consulted for decisions. **No install-state journal.**
 No destructive "start over" — a `proteus reset` would be a separate, explicitly
 dangerous command (out of v1).
 
-### 31. Confirmation gates
+### 31. Confirmation — one Review screen, one consent (Buyer Installation Experience V1)
 
-Interactive: `y/N` (default No) before create DB/role, write/update env, run
-migrations, create storage dir, bootstrap first tenant. Non-interactive: the
-corresponding flag (`--create-database`, `--write-env`, `--run-migrations`,
-`--create-storage-dir`, `--bootstrap-tenant`) or `--yes`. `--yes` never
-overrides `--dry-run`.
+**Interactive:** the installer collects configuration in five semantic sections
+(application, database, file storage, email, first workspace), then renders a
+**Review screen** — the complete plan built from the real config + detected state
++ step plan, with **no secrets and no internal vocabulary** (no `Prisma`,
+`Turbo`, `tsc`, `packages/*/.env`, `DATABASE_URL`, `sslmode`, permission-registry
+internals) — and asks **once**: `Proceed? [y/N]`. After `y`, execution runs to
+completion with **no further per-step prompts**. If the plan contains an ABORT
+condition, no `Proceed?` is offered.
+
+**Non-interactive:** unchanged safety — the per-step gate flags
+(`--create-database`, `--write-env`, `--run-migrations`, `--create-storage-dir`,
+`--bootstrap-tenant`) or `--yes` are still required, and `--yes` never overrides
+`--dry-run`.
+
+**Derived defaults (ASK ONCE · DERIVE WHEN SAFE · ALLOW OVERRIDE):**
+`deriveDefaults(repoRoot)` reads `proteus.source.json` + `package.json` and seeds
+the app name, slug, `<slug>` database name, `<slug>_app` application login,
+`<slug>_installer` bootstrap-login default, workspace name/slug, `production`
+environment, `en-US` locale, `localhost:5432`, and a validated storage-folder
+path. The buyer accepts each with Enter or overrides it.
+
+**`--advanced`** (interactive only) exposes the technical prompts that do not
+belong in the default flow: SSL mode, environment name, pasting a full
+`DATABASE_URL`, and the admin database name. The equivalent flags / environment
+variables always work regardless of `--advanced`.
+
+### 31a. Database UX — semantic prompts, deterministic bootstrap role
+
+The interactive installer **never asks the buyer to compose a `postgresql://…`
+URL.** It asks host / port / login / password (hidden) and builds the connection
+string internally with `buildDatabaseUrl`.
+
+**Mode A (create) uses the deterministic bootstrap-role strategy.** There is **no
+peer-auth / `sudo` / `psql` auto-attempt.** The buyer runs one documented
+one-time command as a PostgreSQL superuser:
+
+```
+CREATE ROLE <slug>_installer LOGIN PASSWORD '<pw>' CREATEDB CREATEROLE NOSUPERUSER;
+```
+
+then gives that login + password to the installer (interactively, or via
+`PROTEUS_INSTALL_ADMIN_USER` / `PROTEUS_INSTALL_ADMIN_PASSWORD` /
+`PROTEUS_INSTALL_ADMIN_HOST` / `PROTEUS_INSTALL_ADMIN_PORT` /
+`PROTEUS_INSTALL_ADMIN_DB`, or a full `--admin-database-url`). **Passwords are
+never CLI flags.** The role name is not hard-coded to `proteus_installer`. After
+a successful install the summary tells the buyer the bootstrap login may be
+dropped; the application always runs as `<slug>_app`.
+
+### 31b. Pre-mutation database checks
+
+Before the Review screen and before any mutation, `detectState` verifies the
+database: **reachable** vs **authentication failure** vs (Mode A) **admin login
+lacks `CREATEDB` / `CREATEROLE`** vs the existing-database classification. A
+failure stops with a buyer-facing message (what failed / what to do next — the
+exact `ALTER ROLE …` for the privilege case / "safe to re-run: yes") and
+**nothing is changed**. (A `--dry-run` continues past a failed database check so
+the buyer still gets the preview.)
+
+### 31c. Mode A partial-failure recovery
+
+When Mode A creates the application role, its **generated password is written to
+the canonical env files immediately** (0600), before any fallible step. A re-run
+after a later failure reads the connection back from `packages/database/.env` and
+resumes.
+
+If the application role pre-exists and no password is known and none is saved,
+the installer stops with a buyer-facing recovery path whose **safe/default action
+is to recover or reset the password for that existing application login** and
+re-run choosing "use a database you already created". Removing the role is
+documented only as an **advanced/destructive alternative**, to be done by an
+admin **after verifying the role is disposable and has no dependencies**. The
+installer **never** runs `ALTER … PASSWORD` or `DROP ROLE` — forward-only,
+zero automatic destructive action. This does not weaken secret handling — a
+generated password only ever lives in the 0600 env file it was always destined
+for.
 
 ### 32. Redaction
 
@@ -486,7 +567,22 @@ and is announced on stderr.
   (never `dist/cli.js`); it self-prepares the compiled `@proteus` closure once
   via the workspace build graph (no hard-coded build order) and dispatches. This
   compile is codegen only (`prisma generate` from the schema, not the database);
-  the fail-closed instance `prisma generate` step (§22) is unchanged.
+  the fail-closed instance `prisma generate` step (§22) is unchanged. The bin is a
+  pure entry point — no `process.argv[1]` / main-module equality guard (that
+  broke `pnpm proteus` under pnpm's symlinked `.bin` shim); helpers live in
+  `bin/bootstrap-lib.mjs`. Preparation is quiet by default (`Preparing … / ✓
+  Installer ready`); `--verbose` / `PROTEUS_VERBOSE=1` shows the full build log; a
+  failure prints buyer-facing guidance (never a maintainer build command) and, on
+  `--verbose`, the captured output.
+- The interactive installer asks semantic questions about the buyer's application
+  and infrastructure only — never a `postgresql://…` URL, never SSL-mode jargon,
+  never internal file paths — shows one secret-free **Review screen**, and takes
+  **one** `Proceed?` consent; after which no per-step prompts. Mode A uses a
+  deterministic, buyer-created bootstrap login (`<slug>_installer`,
+  `CREATEDB CREATEROLE NOSUPERUSER`); Proteus never runs `sudo` / `psql` /
+  `pg_hba` edits. A Mode-A generated app-role password is persisted to the 0600
+  env file immediately so a partial-install re-run recovers. Every buyer-facing
+  error states what failed / what to do next / whether it is safe to re-run.
 
 ## Agent Guidance
 

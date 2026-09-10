@@ -30,11 +30,17 @@ export {
 export { parseEnv, mergeEnv, envTargets, describeEnvPlan, writeEnvAtomic, backupEnv } from "./env.js";
 export {
   probeConnectivity,
+  probeAdmin,
+  classifyConnError,
   planModeA,
   applyModeA,
   type PgConnector,
   type PgSession,
+  type ConnErrorKind,
+  type AdminPrivReport,
 } from "./db.js";
+export { deriveDefaults, type DerivedDefaults } from "./derive.js";
+export { renderReview, type ReviewInput } from "./review.js";
 export {
   composeRegistryEntries,
   diffCatalog,
@@ -66,12 +72,13 @@ export {
   type WriteProvenanceResult,
 } from "./provenance.js";
 export { systemContext, type InstallerDb } from "./db-installer.js";
-export { collectInteractive, type PromptIO } from "./prompts.js";
+export { collectInteractive, type PromptIO, type CollectOptions } from "./prompts.js";
 export {
   cmdInstall,
   cmdDoctor,
   cmdPermissionsSync,
   cmdTenantBootstrap,
+  applyDerived,
   commandHelp,
   type Env,
 } from "./commands.js";

@@ -11,10 +11,14 @@ import {
   applyModeA,
   buildDatabaseUrl,
   planModeA,
+  probeAdmin,
   probeConnectivity,
   realPgConnector,
+  type ConnErrorKind,
   type PgConnector,
 } from "./db.js";
+import { deriveDefaults, type DerivedDefaults } from "./derive.js";
+import { renderReview } from "./review.js";
 import { realInstallerDb, systemContext, type InstallerDb } from "./db-installer.js";
 import {
   backupEnv,
@@ -86,29 +90,38 @@ async function pathExists(p: string): Promise<boolean> {
 export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
   const dryRun = cli.flags.dryRun;
   const nonInteractive = cli.flags.nonInteractive;
+  const advanced = cli.flags.advanced;
   const pg = env.pg ?? realPgConnector();
   const runner = env.runner ?? defaultRunner;
 
-  // ---- phase 2/3: collect + assemble config -----------------------------
+  // ---- defaults from `proteus create` --------------------------------
+  const derived = await deriveDefaults(env.repoRoot, env.env);
+
+  // ---- collect --------------------------------------------------------
   let raw: RawInput = { ...cli.raw };
+  if (dryRun) raw = applyDerived(raw, derived); // a preview should not interrogate
   if (!nonInteractive) {
     const { collectInteractive, realPromptIO } = await import("./prompts.js");
     const io = await realPromptIO();
     try {
-      raw = await collectInteractive(io, raw);
+      raw = await collectInteractive(io, raw, { advanced, derived });
     } finally {
       io.close();
     }
   }
+  raw = applyDerived(raw, derived);
+
   const assembled = assembleConfig(raw, env.env, env.repoRoot);
   if (!assembled.config) {
-    log(env, "Configuration is incomplete or invalid:");
-    for (const e of assembled.errors) log(env, `  - ${e}`);
+    log(env, "\nSome settings are missing or not valid:\n");
+    for (const e of assembled.errors) log(env, `  • ${e}`);
+    log(env, "\nSafe to re-run: yes — nothing was changed.");
     return FAIL;
   }
   const config = assembled.config;
+  const appName = config.appName ?? derived.projectName ?? safeHost(config.appUrl);
 
-  // ---- phase 1: preflight --------------------------------------------------
+  // ---- checks (read-only) -------------------------------------------
   const pnpmV = env.pnpmVersion ? await env.pnpmVersion() : "detected";
   const pf = await preflight({
     repoRoot: env.repoRoot,
@@ -116,183 +129,246 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     storageRootValidated: config.storageRoot,
     pnpmVersion: pnpmV,
   });
-  printChecks(env, "Preflight", pf);
+  printChecks(env, "Checks", pf);
   if (hasFail(pf)) {
-    log(env, "\nPreflight failed — fix the above and re-run. Nothing was changed.");
+    log(env, "\nSome checks failed. Fix the items marked FAIL above, then re-run.");
+    log(env, "Safe to re-run: yes — nothing was changed.");
     return FAIL;
   }
 
-  // ---- detect state -----------------------------------------------------
+  // ---- detect state + pre-mutation database checks -----------------
   const detected = await detectState(env, config, pg, runner);
+  if (detected.dbError && !dryRun) {
+    // A real run stops before any mutation. A dry run keeps going so the
+    // buyer still gets the preview (the database may not be up yet).
+    log(env, `\n${detected.dbError}`);
+    return FAIL;
+  }
 
-  // ---- phase 4: plan --------------------------------------------------
+  // ---- plan + Review ------------------------------------------------
   const plan = buildPlan(config, detected, cli.flags.update);
-  log(env, "\nPlan:");
-  for (const s of plan) log(env, `  [${s.decision.toUpperCase()}] ${s.id} — ${s.message}`);
   const abort = planAborts(plan);
+  for (const l of renderReview({ appName, config, detected, plan, dryRun })) log(env, l);
+  if (detected.dbError && dryRun) {
+    log(env, `\nNote — the database check did not pass:\n${detected.dbError}`);
+  }
+  if (abort) {
+    log(env, `\nThis cannot proceed: ${humanAbort(abort, config)}`);
+    log(env, "Safe to re-run: yes, after you fix the above. Nothing was changed.");
+  }
 
   if (dryRun) {
-    // A dry run reports EVERYTHING (including a would-be ABORT) and writes nothing.
-    if (abort) log(env, `\n(the plan would ABORT at "${abort.id}": ${abort.message})`);
-    await dryRunReport(env, config, detected, pg);
-    log(env, "\nDRY RUN — nothing was changed.");
+    log(env, "\nDry run — no changes will be made.");
+    log(
+      env,
+      "(A dry run may compile the installer once and read your database read-only. It never creates, migrates, writes, or sends anything.)",
+    );
+    if (advanced) await dryRunReport(env, config, detected, pg);
     return abort ? FAIL : OK;
   }
+  if (abort) return FAIL;
 
-  if (abort) {
-    log(env, `\nABORT at "${abort.id}": ${abort.message}\nNothing was changed.`);
-    return FAIL;
-  }
-
-  // ---- gate check (non-interactive) ------------------------------------
-  const missingGate = plan.find(
-    (s) => s.decision === "confirm" && s.gateFlag && !gateGranted(cli, s.gateFlag),
-  );
-  if (missingGate && nonInteractive) {
-    log(env, `\nStep "${missingGate.id}" needs confirmation: pass ${missingGate.gateFlag} (or --yes). Nothing was changed.`);
-    return FAIL;
+  // ---- single consent --------------------------------------------
+  let consent = cli.flags.yes;
+  if (!consent) {
+    if (nonInteractive) {
+      const missingGate = plan.find(
+        (s) => s.decision === "confirm" && s.gateFlag && !gateGranted(cli, s.gateFlag),
+      );
+      if (missingGate) {
+        log(env, `\nThis needs approval in non-interactive mode: pass ${missingGate.gateFlag} (or --yes).`);
+        log(env, "Nothing was changed.");
+        return FAIL;
+      }
+      consent = true;
+    } else {
+      const { realPromptIO } = await import("./prompts.js");
+      const io = await realPromptIO();
+      try {
+        consent = await io.confirm("\nProceed?");
+      } finally {
+        io.close();
+      }
+      if (!consent) {
+        log(env, "Cancelled — nothing was changed.");
+        return OK;
+      }
+    }
   }
 
   const correlationId = newCorrelationId();
   const completed: string[] = [];
+  const secret = config.betterAuthSecret ?? generateBetterAuthSecret();
 
   try {
-    // ---- phase 5: database ------------------------------------------------
+    log(env, "");
+    // ---- database + application configuration --------------------
     let databaseUrl: string;
     if (config.db.mode === "create") {
       const modePlan = await planModeA(pg, config.db);
-      for (const w of modePlan.warnings) log(env, `  WARN: ${w}`);
+      for (const w of modePlan.warnings) log(env, `  note: ${w}`);
       const pw = modePlan.createRole ? generateDbPassword() : undefined;
       if (modePlan.createRole || modePlan.createDatabase) {
-        if (!(await confirmGate(env, cli, nonInteractive, "--create-database", `Create role/database on ${config.db.host}?`))) {
-          throw new StepError("database", "declined");
-        }
         await applyModeA(pg, config.db, modePlan, pw ?? "");
-        completed.push("database: created role/database");
+        completed.push("created the application database / login");
+        log(env, "  ✓ application database and login ready");
       }
-      if (!pw) {
-        throw new StepError(
-          "database",
-          "the app role already exists and no password is known — supply a full DATABASE_URL instead of --create-database.",
-        );
+      if (pw) {
+        databaseUrl = buildDatabaseUrl({
+          user: config.db.role,
+          password: pw,
+          host: config.db.host,
+          port: config.db.port,
+          name: config.db.name,
+          sslmode: config.db.sslmode,
+        });
+        // Persist the generated password IMMEDIATELY (0600 env files) so a
+        // failure in a later step never loses it — a re-run reads it back.
+        await writeEnvFiles(env, config, databaseUrl, secret, completed);
+      } else {
+        // Role pre-exists (a previous run created it, or the operator did).
+        const known = await readDatabaseUrlFromEnv(env.repoRoot);
+        if (known && known.includes(`/${config.db.name}`)) {
+          databaseUrl = known;
+          log(env, "  ✓ reusing the connection saved by a previous run");
+        } else {
+          throw new StepError(
+            "database",
+            `the PostgreSQL application login "${config.db.role}" already exists, but Proteus does not have ` +
+              "the password it needs to continue (a previous attempt created the login, then stopped before " +
+              "the password was saved).\n" +
+              "  What to do next:\n" +
+              `    1. Recover or reset the password for the existing "${config.db.role}" login\n` +
+              "       (your PostgreSQL admin can set a new one), then run install again and choose\n" +
+              "       \"use a database you already created\", entering that login and password.\n" +
+              "    2. Or, if you have another way to reach this database with a known login,\n" +
+              "       use that with \"use a database you already created\".\n" +
+              `  Advanced / destructive alternative: if you have verified that the "${config.db.role}" login is\n` +
+              "  disposable and nothing depends on it, a PostgreSQL admin may remove it and re-run install.\n" +
+              "  Proteus will NOT change or remove the login itself.\n" +
+              "  Safe to re-run: yes, once the login's password is known (or the login has been removed by an admin).",
+          );
+        }
       }
-      databaseUrl = buildDatabaseUrl({
-        user: config.db.role,
-        password: pw,
-        host: config.db.host,
-        port: config.db.port,
-        name: config.db.name,
-        sslmode: config.db.sslmode,
-      });
     } else {
       const rep = await probeConnectivity(pg, config.db.databaseUrl);
-      if (!rep.reachable) throw new StepError("database", `cannot connect: ${rep.error ?? "unknown"}`);
-      if (rep.classification === "foreign") throw new StepError("database", "database is non-empty and not a recognized Proteus schema");
-      if (rep.isSuperuser) log(env, "  WARN: the app DB role is a superuser — a least-privilege role is strongly recommended.");
-      if (!rep.canCreateInPublic) log(env, "  WARN: the app role cannot CREATE in schema public — `migrate deploy` will fail unless it owns the database.");
+      if (!rep.reachable) {
+        throw new StepError("database", connErrorMessageFor(rep.errorKind ?? "unknown", "your database", "database"));
+      }
+      if (rep.classification === "foreign") {
+        throw new StepError("database", "the database you pointed at already contains data that is not a Proteus install.");
+      }
+      if (rep.isSuperuser) log(env, "  note: the application login is a PostgreSQL superuser — a least-privilege login is safer.");
+      if (!rep.canCreateInPublic) log(env, "  note: the application login may not be able to change the database structure unless it owns the database.");
       databaseUrl = config.db.databaseUrl;
-      completed.push("database: validated existing DATABASE_URL");
+      completed.push("checked the database connection");
     }
 
-    // ---- phase 6: env write --------------------------------------------
-    const secret = config.betterAuthSecret ?? generateBetterAuthSecret();
-    const targets = envTargets(config, env.repoRoot, databaseUrl, secret);
-    for (const t of targets) {
-      const existed = await pathExists(t.path);
-      const existing = existed ? await readFile(t.path, "utf8") : "";
-      const preSecret = parseEnv(existing).get("BETTER_AUTH_SECRET");
-      // never overwrite an existing secret
-      if (preSecret && t.updates.BETTER_AUTH_SECRET) {
-        t.updates = { ...t.updates, BETTER_AUTH_SECRET: preSecret };
-      }
-      const merge = mergeEnv(existing, t.updates);
-      for (const line of describeEnvPlan(t, existed, merge)) log(env, `  ${line}`);
-      if (merge.applied.length === 0) continue;
-      if (!(await confirmGate(env, cli, nonInteractive, "--write-env", `Write ${t.path}?`))) {
-        throw new StepError("env", "declined");
-      }
-      if (existed) await backupEnv(t.path);
-      await writeEnvAtomic(t.path, merge.content);
-      completed.push(`env: ${t.path} (+${merge.applied.length} keys)`);
-    }
+    // env write (idempotent; Mode A above already wrote DATABASE_URL)
+    await writeEnvFiles(env, config, databaseUrl, secret, completed);
+    log(env, "  ✓ application configuration written");
 
-    // ---- phase 7: migrate ---------------------------------------------
+    // ---- database structure --------------------------------------
     const runEnv = { ...env.env, DATABASE_URL: databaseUrl };
     const ms = await migrateStatus(runner, env.repoRoot, runEnv);
-    if (ms.status === "drift-or-failed") throw new StepError("migrate", `migrate status: drift/failed —\n${ms.raw}`);
+    if (ms.status === "drift-or-failed") {
+      throw new StepError(
+        "migrate",
+        "the database structure is in an inconsistent state from a previous attempt and needs to be resolved by hand before Proteus can continue.\n" +
+          "  What to do next: inspect the database, or start from an empty one, then re-run.\n" +
+          "  Safe to re-run: yes, once the database is consistent.",
+      );
+    }
     if (ms.status === "up-to-date") {
-      log(env, "  migrations: already up to date");
+      log(env, "  ✓ database structure already current");
     } else {
-      if (!(await confirmGate(env, cli, nonInteractive, "--run-migrations", "Run prisma migrate deploy?"))) {
-        throw new StepError("migrate", "declined");
-      }
       const dep = await migrateDeploy(runner, env.repoRoot, runEnv);
-      if (!dep.ok) throw new StepError("migrate", `prisma migrate deploy failed —\n${dep.raw}`);
-      completed.push("migrate: deployed");
+      if (!dep.ok) {
+        throw new StepError(
+          "migrate",
+          `the database structure could not be set up.\n${indentRedact(dep.raw)}\n` +
+            "  What to do next: fix the cause shown above, then re-run. Nothing partial was left behind.\n" +
+            "  Safe to re-run: yes.",
+        );
+      }
+      completed.push("set up the database structure");
+      log(env, "  ✓ database structure set up");
     }
 
-    // ---- phase 8: generate (FAIL-CLOSED unless --skip-generate) -------
+    // ---- data layer ------------------------------------------------
     if (cli.flags.skipGenerate) {
-      log(env, "  generate: skipped (--skip-generate)");
+      log(env, "  · data layer step skipped (--skip-generate)");
     } else {
       const gen = await prismaGenerate(runner, env.repoRoot, runEnv);
-      if (!gen.ok) throw new StepError("generate", `prisma generate failed —\n${gen.raw}`);
-      completed.push("generate: ok");
+      if (!gen.ok) {
+        throw new StepError(
+          "generate",
+          `the application's data layer could not be prepared.\n${indentRedact(gen.raw)}\n` +
+            "  What to do next: fix the cause shown above, then re-run.\n" +
+            "  Safe to re-run: yes.",
+        );
+      }
+      completed.push("prepared the data layer");
+      log(env, "  ✓ data layer prepared");
     }
 
-    // ---- phase 9: permission sync --------------------------------
+    // ---- permission catalogue -----------------------------------
     const db = await (env.installerDb ?? realInstallerDb)();
     const productLists = [await loadProjectRegistry(config.registryPath ?? (await defaultRegistryPath(env.repoRoot)))];
     const entries = composeRegistryEntries(productLists);
     const sync = await db.runPermissionRegistrySync(entries, systemContext("install: permission registry sync", correlationId));
-    log(env, `  permissions: +${sync.added} added, ${sync.reactivated} reactivated, ${sync.deactivated} deactivated, ${sync.unchanged} unchanged`);
-    completed.push("permissions: synced");
+    completed.push("loaded the permission catalogue");
+    log(env, `  ✓ permission catalogue loaded (+${sync.added}/${sync.reactivated}/${sync.deactivated}/${sync.unchanged})`);
 
-    // ---- phase 10: storage -------------------------------------
+    // ---- file storage -----------------------------------------
     const st = await inspectStorageRoot(config.storageRoot);
     if (!st.exists) {
-      if (!st.parentWritable) throw new StepError("storage", `parent of ${config.storageRoot} is not writable`);
-      if (!(await confirmGate(env, cli, nonInteractive, "--create-storage-dir", `Create ${config.storageRoot} (0750)?`))) {
-        throw new StepError("storage", "declined");
+      if (!st.parentWritable) {
+        throw new StepError(
+          "storage",
+          `the folder for uploaded files could not be created because its parent folder is not writable:\n      ${config.storageRoot}\n` +
+            "  What to do next: choose a writable location (or fix folder ownership), then re-run.\n" +
+            "  Safe to re-run: yes.",
+        );
       }
       await createStorageRoot(config.storageRoot);
-      completed.push(`storage: created ${config.storageRoot}`);
+      completed.push("created the file-storage folder");
+      log(env, `  ✓ file-storage folder created`);
     } else if (!st.writable) {
-      throw new StepError("storage", `${config.storageRoot} exists but is not writable`);
+      throw new StepError(
+        "storage",
+        `the file-storage folder exists but Proteus cannot write to it:\n      ${config.storageRoot}\n` +
+          "  What to do next: fix its ownership/permissions so this user (and later the app's runtime user) can write, then re-run.\n" +
+          "  Safe to re-run: yes.",
+      );
     } else {
-      log(env, `  storage: ${config.storageRoot} exists and is writable`);
+      log(env, `  ✓ file-storage folder ready`);
     }
     if (runningAsRoot(env.getuid)) {
-      log(env, `  WARN: ${ROOT_STORAGE_WARNING}`);
+      log(env, `  note: ${ROOT_STORAGE_WARNING}`);
     }
 
-    // ---- phase 11: mail ------------------------------------
-    log(env, config.smtp.skip ? "  mail: skipped (structural check only; nothing sent)" : "  mail: SMTP fields structurally valid (no connection, nothing sent)");
+    // ---- mail ------------------------------------------------
+    log(env, config.smtp.skip ? "  · email not configured (stored locally by the app until you set it up)" : "  ✓ email settings look consistent (not tested — send a message from the running app)");
 
-    // ---- phase 12: first tenant ----------------------------
+    // ---- first workspace / owner --------------------------
     let firstTenantBootstrapped = false;
     if (config.bootstrapTenant) {
-      if (!(await confirmGate(env, cli, nonInteractive, "--bootstrap-tenant", `Bootstrap tenant "${config.bootstrapTenant.slug}" + OWNER for ${maskEmail(config.bootstrapTenant.ownerEmail)}?`))) {
-        log(env, "  tenant: skipped (not confirmed)");
+      const outcome = await bootstrapFirstTenant(config.bootstrapTenant, {
+        db,
+        ctx: systemContext("install: first tenant / OWNER bootstrap", correlationId),
+      });
+      if (outcome.kind === "failed") {
+        log(env, `  · first workspace not created — ${outcome.reason}`);
+        log(env, "    (run `pnpm proteus workspace:create` once that person has signed up and verified their email)");
       } else {
-        const outcome = await bootstrapFirstTenant(config.bootstrapTenant, {
-          db,
-          ctx: systemContext("install: first tenant / OWNER bootstrap", correlationId),
-        });
-        if (outcome.kind === "failed") {
-          log(env, `  tenant: NOT bootstrapped — ${outcome.reason}`);
-        } else {
-          firstTenantBootstrapped = outcome.kind !== "noop";
-          log(env, `  tenant: ${outcome.kind} (${outcome.slug})`);
-          completed.push(`tenant: ${outcome.kind}`);
-        }
+        firstTenantBootstrapped = outcome.kind !== "noop";
+        completed.push(`first workspace: ${outcome.kind}`);
+        log(env, `  ✓ first workspace ${outcome.kind === "noop" ? "already set up" : "created"}`);
       }
     }
 
-    // ---- phase 13: provenance -----------------------------
-    // Runtime provenance (.proteus/instance.json) EMBEDS a copy of the product's
-    // SOURCE provenance (proteus.source.json is authoritative) plus the installer
-    // identity. It never substitutes installer build constants for source fields.
+    // ---- record installation details --------------------
     const applied = await db.readAppliedMigrations().catch(() => ({ latest: null }));
     const prov = await writeProvenance(env.repoRoot, {
       environmentName: config.environmentName,
@@ -304,35 +380,132 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
       migrationsAppliedThrough: applied.latest,
       firstTenantBootstrapped,
     });
-    if (prov.source.warning) log(env, `  WARN: ${prov.source.warning}`);
-    log(
-      env,
-      `  provenance: source ${prov.source.origin}` +
-        `${prov.source.proteusCommit ? ` @ ${prov.source.proteusCommit}` : ""}` +
-        `${prov.source.proteusRelease ? ` (${prov.source.proteusRelease})` : ""}`,
-    );
-    completed.push(`provenance: ${prov.path}`);
+    if (prov.source.warning) log(env, `  note: ${prov.source.warning}`);
+    completed.push("recorded installation details");
 
-    // ---- phase 14: doctor ------------------------------
-    log(env, "\nHealth check:");
+    // ---- health check ---------------------------
     const report = await runDoctor({ repoRoot: env.repoRoot, runner, installerDb: db, pnpmVersion: pnpmV, getuid: env.getuid });
-    printChecks(env, "Doctor", report.checks);
 
-    // ---- summary (allowlist, no secrets) --------------
-    log(env, "\nInstall complete.");
-    log(env, `  app URL:           ${config.appUrl}`);
-    log(env, `  database:          ${config.db.mode === "create" ? `${config.db.name} @ ${config.db.host}:${config.db.port} (role ${config.db.role})` : hostOf(databaseUrl)}`);
-    log(env, `  storage:           local @ ${config.storageRoot}`);
-    log(env, `  migrations:        ${applied.latest ?? "(status unavailable)"}`);
-    log(env, `  permissions:       +${sync.added}/${sync.reactivated}/${sync.deactivated}/${sync.unchanged} (add/reactivate/deactivate/unchanged)`);
-    log(env, `  first tenant:      ${firstTenantBootstrapped ? config.bootstrapTenant?.slug : "not bootstrapped"}`);
+    // ---- summary (no secrets) --------------
+    log(env, "\n✓ Installation complete.\n");
+    log(env, `  Application   ${appName} — ${config.appUrl}`);
+    log(env, `  Database      ${config.db.mode === "create" ? `${config.db.name} at ${config.db.host}:${config.db.port}` : safeHost(hostOf(databaseUrl))}`);
+    log(env, `  File storage  ${config.storageRoot}`);
+    log(env, `  Workspace     ${firstTenantBootstrapped ? config.bootstrapTenant?.slug : "not created yet — `pnpm proteus workspace:create`"}`);
+    log(env, "");
+    log(env, "  Next: start / deploy the application (see docs/INSTALL.md), then `pnpm proteus doctor`.");
+    if (config.db.mode === "create") {
+      log(env, "  You may now remove the temporary PostgreSQL admin login if you no longer need it.");
+    }
+    if (!report.ok) {
+      log(env, "\n  `proteus doctor` reports issues — run it to see details.");
+    }
     return report.ok ? OK : FAIL;
   } catch (e) {
     const se = e instanceof StepError ? e : new StepError("unknown", (e as Error).message);
-    log(env, `\nFAILED at step "${se.step}": ${redact(se.message)}`);
-    log(env, "Completed steps (nothing was rolled back — re-run `proteus install` to resume):");
-    for (const c of completed) log(env, `  - ${c}`);
+    log(env, `\n✗ Could not finish: ${redact(se.message)}`);
+    if (completed.length) {
+      log(env, "\nWhat was done before this point (nothing was rolled back):");
+      for (const c of completed) log(env, `  • ${c}`);
+      log(env, "\nRe-run `pnpm proteus install` to continue from here.");
+    }
     return FAIL;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// install helpers
+// ---------------------------------------------------------------------------
+
+function safeHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
+function indentRedact(raw: string): string {
+  return redact(raw)
+    .split("\n")
+    .map((l) => `      ${l}`)
+    .join("\n");
+}
+
+/** Fill in still-undefined RawInput fields from derived project defaults. */
+export function applyDerived(raw: RawInput, d: DerivedDefaults): RawInput {
+  const r: RawInput = { ...raw };
+  r.appName ??= d.projectName;
+  r.environmentName ??= d.environmentName;
+  r.defaultLocale ??= d.defaultLocale;
+  r.storageRoot ??= d.storageRoot;
+  r.dbHost ??= d.dbHost;
+  r.dbPort ??= d.dbPort;
+  if (r.createDatabase) {
+    r.dbName ??= d.appDatabaseName;
+    r.dbRole ??= d.appDatabaseRole;
+    r.adminUser ??= d.bootstrapDatabaseRole;
+  } else if (r.dbUser || r.dbName || r.dbPassword) {
+    // only when the buyer is clearly using the split-field form
+    r.dbName ??= d.appDatabaseName;
+    r.dbUser ??= d.appDatabaseRole;
+  }
+  if (r.bootstrapOwnerEmail) {
+    r.bootstrapName ??= d.workspaceName;
+    r.bootstrapSlug ??= d.workspaceSlug;
+  }
+  return r;
+}
+
+function humanAbort(step: { id: string; message: string }, config: InstallConfig): string {
+  switch (step.id) {
+    case "database":
+      return "the database Proteus was pointed at already contains data that is not a Proteus install. Point Proteus at an empty database, or one it set up before.";
+    case "env":
+      return "this project is already configured. Re-run with `--update` to fill in only missing settings.";
+    case "migrate":
+      return "the database structure is in an inconsistent state from a previous attempt and needs to be resolved by hand first.";
+    case "storage":
+      return `the folder for uploaded files cannot be created because its parent is not writable: ${config.storageRoot}`;
+    default:
+      return step.message;
+  }
+}
+
+async function readDatabaseUrlFromEnv(repoRoot: string): Promise<string | undefined> {
+  try {
+    const text = await readFile(join(repoRoot, "packages/database/.env"), "utf8");
+    return parseEnv(text).get("DATABASE_URL") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Write the canonical env files (merge-missing-only, atomic, 0600, backup first).
+ * Idempotent: keys already present are left as-is. Never overwrites an existing
+ * `BETTER_AUTH_SECRET`.
+ */
+async function writeEnvFiles(
+  env: Env,
+  config: InstallConfig,
+  databaseUrl: string,
+  secret: string,
+  completed: string[],
+): Promise<void> {
+  const targets = envTargets(config, env.repoRoot, databaseUrl, secret);
+  for (const t of targets) {
+    const existed = await pathExists(t.path);
+    const existing = existed ? await readFile(t.path, "utf8") : "";
+    const preSecret = parseEnv(existing).get("BETTER_AUTH_SECRET");
+    if (preSecret && t.updates.BETTER_AUTH_SECRET) {
+      t.updates = { ...t.updates, BETTER_AUTH_SECRET: preSecret };
+    }
+    const merge = mergeEnv(existing, t.updates);
+    if (merge.applied.length === 0) continue;
+    if (existed) await backupEnv(t.path);
+    await writeEnvAtomic(t.path, merge.content);
+    completed.push(`wrote configuration (${merge.applied.length} settings)`);
   }
 }
 
@@ -353,24 +526,6 @@ function gateGranted(cli: ParsedCli, flag: string): boolean {
     "--bootstrap-tenant": cli.flags.bootstrapTenant,
   };
   return map[flag] ?? false;
-}
-
-async function confirmGate(
-  env: Env,
-  cli: ParsedCli,
-  nonInteractive: boolean,
-  flag: string,
-  prompt: string,
-): Promise<boolean> {
-  if (gateGranted(cli, flag)) return true;
-  if (nonInteractive) return false;
-  const { realPromptIO } = await import("./prompts.js");
-  const io = await realPromptIO();
-  try {
-    return await io.confirm(prompt);
-  } finally {
-    io.close();
-  }
 }
 
 async function detectState(
@@ -394,18 +549,43 @@ async function detectState(
 
   try {
     if (config.db.mode === "create") {
+      // pre-mutation: is the admin/bootstrap login usable, and can it create?
+      const priv = await probeAdmin(pg, config.db.adminDatabaseUrl);
+      if (!priv.reachable) {
+        d.dbError = connErrorMessageFor(priv.errorKind ?? "unknown", "the database", "installer/admin");
+        return d;
+      }
+      if (!priv.canCreateDb || !priv.canCreateRole) {
+        const adminUser = adminUserOf(config.db.adminDatabaseUrl);
+        d.dbError =
+          `The installer/admin login "${adminUser}" cannot create databases and logins in PostgreSQL.\n` +
+          `  What to do next: as a PostgreSQL superuser, either grant it:\n` +
+          `      ALTER ROLE "${adminUser}" CREATEDB CREATEROLE;\n` +
+          `  or create a dedicated one:\n` +
+          `      CREATE ROLE "${config.db.role.replace(/_app$/, "")}_installer" LOGIN PASSWORD '<choose a password>' CREATEDB CREATEROLE NOSUPERUSER;\n` +
+          `  Then re-run and use that login.\n` +
+          `  Safe to re-run: yes — nothing was changed.`;
+        return d;
+      }
       const mp = await planModeA(pg, config.db);
       d.dbRoleExists = mp.roleExists;
       d.dbDatabaseExists = mp.databaseExists;
       if (mp.databaseExists) {
-        const rep = await probeConnectivity(pg, config.db.adminDatabaseUrl.replace(/\/[^/?]+(\?|$)/, `/${config.db.name}$1`));
+        const rep = await probeConnectivity(
+          pg,
+          config.db.adminDatabaseUrl.replace(/\/[^/?]+(\?|$)/, `/${config.db.name}$1`),
+        );
         d.dbClassification = rep.classification;
       } else {
         d.dbClassification = "empty";
       }
     } else {
       const rep = await probeConnectivity(pg, config.db.databaseUrl);
-      d.dbClassification = rep.reachable ? rep.classification : undefined;
+      if (!rep.reachable) {
+        d.dbError = connErrorMessageFor(rep.errorKind ?? "unknown", "your database", "database");
+        return d;
+      }
+      d.dbClassification = rep.classification;
       const ms = await migrateStatus(runner, env.repoRoot, { ...env.env, DATABASE_URL: config.db.databaseUrl });
       d.migrateStatus = ms.status;
     }
@@ -413,6 +593,39 @@ async function detectState(
     /* detection best-effort; the steps re-check with authority */
   }
   return d;
+}
+
+function connErrorMessageFor(kind: ConnErrorKind, who: string, credWord: string): string {
+  switch (kind) {
+    case "unreachable":
+      return (
+        `PostgreSQL is not reachable.\n` +
+        `  What to do next: make sure PostgreSQL is running and this machine can reach it (host, port, firewall), then re-run.\n` +
+        `  Safe to re-run: yes — nothing was changed.`
+      );
+    case "auth":
+      return (
+        `PostgreSQL refused the ${credWord} login (wrong username or password, or that login is not allowed from here).\n` +
+        `  What to do next: check the ${credWord} username and password, then re-run.\n` +
+        `  Safe to re-run: yes — nothing was changed.`
+      );
+    case "missing-db":
+      return (
+        `${who} does not exist yet.\n` +
+        `  What to do next: choose "create a new database", or point Proteus at one that already exists.\n` +
+        `  Safe to re-run: yes — nothing was changed.`
+      );
+    default:
+      return `Proteus could not use the database connection.\n  What to do next: check the connection details, then re-run. Safe to re-run: yes.`;
+  }
+}
+
+function adminUserOf(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).username) || "the admin login";
+  } catch {
+    return "the admin login";
+  }
 }
 
 async function dryRunReport(env: Env, config: InstallConfig, detected: DetectedState, pg: PgConnector): Promise<void> {
@@ -584,20 +797,26 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
 
 export function commandHelp(): string {
   return [
-    `@proteus/installer ${INSTALLER_VERSION}`,
+    `proteus ${INSTALLER_VERSION} — set up and run a Proteus-derived application`,
     "",
-    "Usage: proteus <command> [flags]",
+    "Usage: pnpm proteus <command>",
     "",
     "Commands:",
-    "  create <dest>         make a clean, independent Proteus-derived product source tree (ADR-017)",
-    "  install               prepare this application instance (interactive unless --non-interactive)",
-    "  doctor                read-only health check (PASS/WARN/FAIL; --json)",
-    "  permissions:sync      reconcile the permission catalog (Proteus core [+ proteus.registry.mjs]); --dry-run",
-    "  tenant:bootstrap      provision the first Tenant + OWNER for an existing verified --owner-email",
+    "  create <folder>       create a new independent Proteus-derived project",
+    "  install              set up this application (interactive; add --dry-run to preview)",
+    "  workspace:create     create the first workspace + owner later",
+    "  doctor               check the health of this installation (--json for CI)",
+    "  permissions:sync     reload the permission catalogue (--dry-run to preview)",
+    "  prepare              compile the installer once, up front (optional)",
     "",
-    "Key flags: --non-interactive --yes --dry-run --update --create-database --write-env",
-    "           --run-migrations --create-storage-dir --bootstrap-tenant --skip-generate --json",
-    "create flags: <dest> --name --slug --source --allow-dirty --dry-run --yes --json",
-    "Secrets come from env (PROTEUS_INSTALL_ADMIN_DATABASE_URL, SMTP_PASSWORD, BETTER_AUTH_SECRET), not flags.",
+    "Common flags:  --dry-run   preview without changing anything",
+    "               --advanced  show technical settings in the interactive flow",
+    "               --non-interactive --yes   for automation / CI",
+    "               --verbose   full build/diagnostic output",
+    "",
+    "Passwords are never command-line flags — you are prompted, or use environment",
+    "variables (PROTEUS_INSTALL_ADMIN_PASSWORD, PROTEUS_DB_PASSWORD, SMTP_PASSWORD).",
+    "",
+    "Full guide: docs/INSTALL.md",
   ].join("\n");
 }
