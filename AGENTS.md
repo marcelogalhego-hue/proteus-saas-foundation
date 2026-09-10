@@ -123,7 +123,7 @@ Follow the higher source and note the drift when a lower one contradicts it.
 | The current tenant | `resolveTenantContext(headers)` — never build a `TenantContext` yourself |
 | An authorization check | `requirePermission(...)` / `authorize(...)` from `@proteus/access/server`, server-side |
 | A capability reusable by *future* Proteus products | a new `packages/*` — an architectural decision; raise it explicitly |
-| A **tenant-owned product data model** + repository + migration | **Not yet established.** `packages/database` owns the one `schema.prisma`, migrations, and the `TenantScope` mint; ADR-011 §14 says the model belongs to the consuming product and MUST ship its own negative cross-tenant tests. Proteus has shipped none yet, so the home is an open decision — **surface it explicitly (an ADR / ADR-011 amendment)**, follow the `TenantContext`-bound repository pattern in `packages/database/AGENTS.md`, and do not silently add a domain model to `packages/database`. |
+| A **tenant-owned product data model** + repository + migration | **Decided by [ADR-018](docs/adr/ADR-018-product-persistence-foundation-v1.md) — Product Persistence Foundation v1 (ACCEPTED; implementation PENDING).** v1: product `.prisma` sources under `packages/database/prisma/schema/product/**`, product-authored migrations `<timestamp>_product_<name>` in the one shared history, product repositories/queries **outside** foundation packages on the narrow allowlisted `@proteus/database/product` accessor, the model still ships its own negative cross-tenant test (ADR-011 §14). **Follow ADR-018 — do not reopen the location/ownership decision.** Implementation is not delivered yet, so **wait** before creating the folder/accessor/product models as ordinary product work. Never add a product model, repository, or query to `packages/database` beyond the `prisma/schema/product/**` sources. |
 
 ### Foundation invariants to preserve
 
@@ -152,9 +152,9 @@ Product development is expected to surface real foundation gaps. When a product 
 6. Apply the **Public Landing Synchronization Rule** (below) — record LANDING UPDATE REQUIRED / NOT REQUIRED.
 7. Update `docs/PRODUCT_CAPABILITIES.md` if a capability's status changed.
 
-**Two foundation questions are recorded as UNRESOLVED in `ARCHITECTURE.md` §18** — keep them separate, do not resolve either in passing:
-- **§18.1 — Consuming-product domain persistence:** where a product's own tenant-owned schema / migrations / repositories live (also in "Where should this code go?" above).
-- **§18.2 — Derived product foundation updates:** how a product created from Proteus safely consumes *later* Proteus changes. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
+**`ARCHITECTURE.md` §18 tracks the two derived-product foundation questions — keep them separate:**
+- **§18.1 — Consuming-product domain persistence:** **RESOLVED by [ADR-018](docs/adr/ADR-018-product-persistence-foundation-v1.md)** (ACCEPTED; implementation PENDING). Follow ADR-018 for where product models/migrations/repositories live — do not reopen it. See "Where should this code go?" above.
+- **§18.2 — Derived product foundation updates:** still **OPEN**. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. ADR-018's single shared migration history is an explicit input to §18.2, not a resolution of it. If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
 
 **Agent-friendly is not agent-autonomous.** This map makes correct implementation easier and the architecture discoverable. It does not mean an agent may change architecture without review, that documentation replaces tests, or that a security boundary can be inferred from a prompt. Implementation boundaries + tests + explicit ADRs remain the enforcement layers.
 

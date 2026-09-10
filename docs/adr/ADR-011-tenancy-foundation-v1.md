@@ -368,9 +368,15 @@ own product defined.
 - Do not add an `Organization` model, an `organizationId` column, or an
   `Organization` ↔ `Tenant` binding as part of tenancy work. That is a separate
   future ADR.
-- Do not add a tenant-owned domain model to `packages/database`. Tenant-owned
-  models belong to consuming products; each one ships with its own negative
-  cross-tenant tests.
+- Do not add a tenant-owned domain model to `packages/database` beyond what
+  ADR-018 designates. Tenant-owned domain models belong to consuming products;
+  each one ships with its own negative cross-tenant tests. **ADR-018 (Product
+  Persistence Foundation v1) settles the "where":** under the transitional v1,
+  product `.prisma` model sources live in
+  `packages/database/prisma/schema/product/**` (this schema project stays the
+  one project), while product repositories / queries / domain logic live
+  **outside** foundation packages on the allowlisted `@proteus/database/product`
+  accessor. Follow ADR-018.
 - Do not reconstruct `TenantContext` in feature code or accept a tenant id from
   the client without the full pipeline.
 - Do not "fix" a type error by exporting the raw client or adding a `tenantId`

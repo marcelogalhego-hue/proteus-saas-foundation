@@ -310,19 +310,18 @@ expected behavior is:
 4. it brings the decision back to you (or the architect) instead of resolving a
    cross-cutting architecture question on its own.
 
-### Known open gaps today
+### Foundation questions relevant to product work
 
-`ARCHITECTURE.md` §18 records the unresolved foundation questions. Two matter
-for product work:
+`ARCHITECTURE.md` §18 tracks these. Two matter for product work:
 
-- **Where product data models live** (§18.1). There is **not yet a settled
-  decision** on where a consuming product's own **tenant-owned data models**
-  (their database schema, migrations, and tenant-scoped repositories) should
-  live. The foundation ships none yet. When your first product feature needs to
-  persist its own tenant-owned records, expect the agent to **surface this as an
-  architectural decision** (likely a new ADR) rather than silently adding tables
-  to the `@proteus/database` package.
-- **Bringing later Proteus changes into an existing product** (§18.2). Proteus
+- **Where product data models live** (§18.1) — **decided.** ADR-018 (Product
+  Persistence Foundation v1) settles where a consuming product's tenant-owned
+  models, migrations, and repositories live. **The architecture is accepted, but
+  it is not implemented yet** — the folder, the accessor, and the tooling do not
+  exist, so normal product persistence work waits until it ships. When you get
+  there, the agent follows ADR-018 rather than reopening the decision.
+- **Bringing later Proteus changes into an existing product** (§18.2) — still
+  **open.** Proteus
   has `create`, `install`, and `doctor` — but **no** update / synchronize
   operation yet. If Proteus improves after you've already created your product
   (a bug fix, a security fix, doc updates), there is currently no automatic way
@@ -347,14 +346,18 @@ prompt wording.
 **Architect produces a spec (sketch):**
 > - Scope: `apps/web` routes + server actions + UI for equipment CRUD; a new
 >   `equipment.item.read` / `equipment.item.write` permission pair.
-> - Product-specific — nothing goes into `packages/*`.
+> - Product-specific — product repository/domain logic stays out of `packages/*`.
+>   (Under ADR-018, product `.prisma` model sources will live in
+>   `packages/database/prisma/schema/product/` once Product Persistence v1 is
+>   implemented — see the persistence line below.)
 > - Tenant: every read/write is scoped to the resolved `TenantContext`;
 >   cross-tenant access must be impossible (negative test required).
 > - Auth/access: `getAuthenticatedActor` → `resolveTenantContext` →
 >   `requirePermission("equipment.item.write")` before create/edit.
-> - Data model: a tenant-owned `EquipmentItem`. **Persistence location is the
->   open architectural gap** — architect to decide/record before the coder
->   starts this part.
+> - Data model: a tenant-owned `EquipmentItem`. **Persistence follows ADR-018
+>   (Product Persistence v1) — accepted, but implementation is pending**, so
+>   this part waits until Product Persistence v1 ships; the rest of the feature
+>   can proceed.
 > - Audit: record `equipment.item.created` / `.retired` via the audit
 >   foundation.
 > - i18n: all labels through `next-intl`, en-US + pt-BR.
@@ -386,8 +389,10 @@ The agent then:
 3. **Designs** — actor → tenant context → permission check flow; the
    `equipment.item.*` permissions; a tenant-owned `EquipmentItem` model;
    `equipment.item.*` audit events; i18n keys.
-4. **Surfaces the open gap** — flags that where the tenant-owned model lives is
-   an unresolved architectural decision and asks you to confirm the approach.
+4. **Checks the persistence decision** — notes that where the tenant-owned model
+   lives is settled by ADR-018 (Product Persistence v1) but its implementation
+   is pending, so that part waits; flags any genuinely new foundation question
+   instead of inventing a workaround.
 5. **Plans** — posts a short plan for your approval.
 6. **Implements** — only after the plan is agreed, using the public APIs.
 7. **Verifies** — scoped typecheck / lint / tests, including a negative
