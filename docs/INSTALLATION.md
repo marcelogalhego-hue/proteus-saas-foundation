@@ -165,9 +165,12 @@ Database:
 
 - **Host** defaults to `localhost`, **Port** to `5432`.
 - The **password** input is hidden (no terminal echo) and is never logged.
-- **SSL `auto`** means: `prefer` for a local connection, `require` for a remote
-  host. You can type `disable`, `prefer`, `require`, `verify-ca`, or
-  `verify-full` to override.
+- **SSL `auto`** means: `disable` for a local connection, `require` for a remote
+  host. (The PostgreSQL driver Proteus uses has no opportunistic-TLS fallback —
+  `prefer` behaves exactly like `require` and fails hard against a server that
+  doesn't speak TLS — so `disable` is the correct default for a typical local
+  PostgreSQL, which usually has no TLS configured at all.) You can type
+  `disable`, `prefer`, `require`, `verify-ca`, or `verify-full` to override.
 - The installer builds the connection string internally — **you never compose a
   `DATABASE_URL` by hand**. The finished URL is written only into the
   environment files, never printed with credentials.

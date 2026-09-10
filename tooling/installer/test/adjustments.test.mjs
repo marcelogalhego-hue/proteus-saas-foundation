@@ -25,13 +25,20 @@ const REPO = "/repo/proteus";
 // 1. Existing-DB friendly interactive input
 // ---------------------------------------------------------------------------
 
-test("resolveSslMode: auto -> prefer (local) / require (remote); explicit passthrough; invalid throws", () => {
-  assert.equal(resolveSslMode("auto", "localhost"), "prefer");
-  assert.equal(resolveSslMode(undefined, "127.0.0.1"), "prefer");
-  assert.equal(resolveSslMode("", "/var/run/postgresql"), "prefer");
+test("resolveSslMode: auto -> disable (local) / require (remote); explicit passthrough; invalid throws", () => {
+  // Local -> disable, NOT "prefer": node-postgres has no opportunistic-TLS
+  // fallback — pg-connection-string maps "prefer" to the same truthy `ssl`
+  // config as "require", so a local PostgreSQL with no TLS configured (the
+  // common case) fails hard with "The server does not support SSL
+  // connections" (Clean-room V1 finding). See config.ts's resolveSslMode doc.
+  assert.equal(resolveSslMode("auto", "localhost"), "disable");
+  assert.equal(resolveSslMode(undefined, "127.0.0.1"), "disable");
+  assert.equal(resolveSslMode("", "/var/run/postgresql"), "disable");
   assert.equal(resolveSslMode("auto", "db.internal.example"), "require");
   assert.equal(resolveSslMode("disable", "anything"), "disable");
   assert.equal(resolveSslMode("verify-full", "db.example"), "verify-full");
+  // explicit "prefer" still passes through unchanged for an operator who asks for it
+  assert.equal(resolveSslMode("prefer", "localhost"), "prefer");
   assert.throws(() => resolveSslMode("nonsense", "h"));
 });
 
@@ -43,10 +50,11 @@ test("assembleConfig: split fields build DATABASE_URL internally; host defaults 
   );
   assert.equal(r.errors.length, 0, r.errors.join("; "));
   assert.equal(r.config.db.mode, "url");
-  // localhost default -> sslmode=prefer, credentials URL-encoded, schema=public
+  // localhost default -> sslmode=disable (no opportunistic TLS in `pg` — see
+  // resolveSslMode), credentials URL-encoded, schema=public
   assert.equal(
     r.config.db.databaseUrl,
-    "postgresql://acme_app:p%40ss%20w%2Fd@localhost:5432/acme?schema=public&sslmode=prefer",
+    "postgresql://acme_app:p%40ss%20w%2Fd@localhost:5432/acme?schema=public&sslmode=disable",
   );
 });
 
@@ -125,7 +133,7 @@ test("collectInteractive: existing-DB path — semantic fields, [defaults] accep
   assert.equal(assembled.errors.length, 0, assembled.errors.join("; "));
   assert.match(
     assembled.config.db.databaseUrl,
-    /^postgresql:\/\/acme_app:s3cr3t@localhost:5432\/acme\?schema=public&sslmode=prefer$/,
+    /^postgresql:\/\/acme_app:s3cr3t@localhost:5432\/acme\?schema=public&sslmode=disable$/,
   );
 });
 

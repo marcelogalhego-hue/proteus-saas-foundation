@@ -23,12 +23,42 @@ export interface DbUrlConfig {
 export type SslMode = "prefer" | "require" | "disable" | "allow" | "verify-ca" | "verify-full";
 
 /**
- * Resolve an SSL choice. `"auto"` / empty → `prefer` for a local connection,
- * `require` for a remote host (the already-approved Mode B/Mode A behavior).
+ * Resolve an SSL choice for a `pg`-driven connection (Clean-room V1 fix).
+ *
+ * `"auto"` / empty → `disable` for a local connection, `require` for a remote
+ * host.
+ *
+ * WHY LOCAL RESOLVES TO `disable`, NOT `prefer`: `node-postgres` ("pg", this
+ * installer's driver — see `db.ts`) has NO opportunistic-TLS behavior. Its
+ * connection-string parser (`pg-connection-string`) maps `sslmode=prefer` (and
+ * `require`/`verify-ca`/`verify-full`) to the SAME truthy `ssl` config as
+ * `require` — there is no "try TLS, fall back to plaintext" step. When the
+ * driver then receives the server's plaintext-only 'N' response to its TLS
+ * negotiation, it errors hard: `"The server does not support SSL
+ * connections"` (`pg/lib/connection.js`) — REGARDLESS of which of
+ * prefer/require/verify-* was requested. `prefer` is therefore not a safe
+ * "auto-detect" value in this driver stack; it behaves exactly like `require`.
+ * Most local/self-hosted PostgreSQL installs do not have TLS configured at
+ * all, so treating local `auto` as `require`-equivalent broke the single most
+ * common installation (a plain local PostgreSQL). `disable` is the coherent
+ * default for `auto` + local: it matches how `psql` and most local tooling
+ * behave by default, and TLS adds no confidentiality benefit for traffic that
+ * never leaves the machine (a Unix-socket host, matched by `isLocalHost`,
+ * never negotiates TLS at all).
+ *
+ * A REMOTE host still resolves `auto` to `require` — encryption is the
+ * security-conscious default for a connection leaving the machine, and a
+ * remote PostgreSQL that genuinely has no TLS is a real thing to surface, not
+ * paper over.
+ *
+ * Advanced/explicit values (`--sslmode`) are NEVER touched by this function —
+ * an operator who explicitly asks for `prefer`/`require`/`verify-full`/etc.
+ * still gets exactly that value, including its `require`-like behavior in
+ * `pg` for a local host, should they choose it deliberately.
  */
 export function resolveSslMode(raw: string | undefined, host: string): SslMode {
   const v = (raw ?? "auto").trim().toLowerCase();
-  if (v === "" || v === "auto") return isLocalHost(host) ? "prefer" : "require";
+  if (v === "" || v === "auto") return isLocalHost(host) ? "disable" : "require";
   if (["prefer", "require", "disable", "allow", "verify-ca", "verify-full"].includes(v)) return v as SslMode;
   throw new Error(`SSL mode "${raw}" is not valid (use auto | prefer | require | disable | allow | verify-ca | verify-full).`);
 }

@@ -429,3 +429,168 @@ test("cmdInstall: Mode A dead-end (role exists, no saved password) — leads wit
   // the installer issued NO ALTER / DROP (and no CREATE, since everything pre-exists)
   assert.deepEqual(issued, [], "no role/database DDL of any kind");
 });
+
+// ---------------------------------------------------------------------------
+// CLEAN-ROOM V1 regressions — real buyer flow: localhost, port 5432, admin
+// database "postgres", SSL mode auto — and dry-run / DATABASE_URL.
+// ---------------------------------------------------------------------------
+
+test("cmdInstall: Mode A — real buyer scenario (localhost:5432, admin db postgres, SSL auto) never requests TLS from the admin connection (defect 1 regression)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-ssl-"));
+  const connectedUrls = [];
+  const pg = {
+    connect: async (url) => {
+      connectedUrls.push(url);
+      return {
+        query: async (t) =>
+          t.includes("pg_tables")
+            ? { rows: [] }
+            : t.includes("rolcreatedb")
+              ? { rows: [{ rolcreatedb: true, rolcreaterole: true, rolsuper: false }] }
+              : t.includes("is_superuser")
+                ? { rows: [{ v: "off" }] }
+                : t.includes("has_schema_privilege")
+                  ? { rows: [{ v: true }] }
+                  : { rows: [] },
+        end: async () => {},
+      };
+    },
+  };
+  const { env, out } = installEnv(dir, { pg, env: { PROTEUS_INSTALL_ADMIN_PASSWORD: "adminpw" } });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--yes", "--create-database",
+      "--app-url", "https://app.example.com",
+      "--db-host", "localhost", "--db-port", "5432",
+      "--admin-user", "pilotapp_installer", "--admin-db", "postgres",
+      "--db-name", "pilotapp", "--db-role", "pilotapp_app",
+      "--storage-root", join(sp, "storage"),
+      "--skip-generate",
+    ]),
+  );
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.ok(connectedUrls.length > 0);
+  // no --sslmode was passed (SSL auto) — the admin connection must resolve to
+  // "disable" for a local host, never "require"/"prefer" (which `pg` treats
+  // identically and errors hard against a plaintext-only local server).
+  for (const url of connectedUrls) {
+    assert.match(url, /sslmode=disable/, url);
+    assert.doesNotMatch(url, /sslmode=(require|prefer)\b/, url);
+  }
+});
+
+test("cmdInstall: real (non-dry-run) install sets env.env.DATABASE_URL before any in-process Prisma-backed call (defect 2 regression)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-dburl-"));
+  const { env, out } = installEnv(dir);
+  const databaseUrl = "postgresql://pilotapp_app:pw@127.0.0.1:5432/pilotapp?schema=public";
+  const seenAtSyncTime = [];
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    runPermissionRegistrySync: async () => {
+      seenAtSyncTime.push(env.env.DATABASE_URL);
+      return { added: 1, reactivated: 0, deactivated: 0, unchanged: 5 };
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--yes",
+      "--app-url", "https://app.example.com",
+      "--database-url", databaseUrl,
+      "--storage-root", join(sp, "storage"),
+      "--skip-generate",
+    ]),
+  );
+  assert.equal(code, 0, out.join("\n"));
+  // this is exactly what `@proteus/database`'s Prisma client needs present in
+  // `process.env` (== `env.env` for the real CLI) before it is constructed.
+  assert.deepEqual(seenAtSyncTime, [databaseUrl]);
+});
+
+test("cmdInstall: dry-run --advanced, Mode A — permission diff reported 'not available yet', no DB call ever attempted (defect 2 regression)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-dry-a-"));
+  const { env, out } = installEnv(dir, { env: { PROTEUS_INSTALL_ADMIN_PASSWORD: "adminpw" } });
+  let called = false;
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    readAllPermissionDefinitions: async () => {
+      called = true;
+      return [];
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--dry-run", "--advanced", "--create-database",
+      "--app-url", "https://app.example.com",
+      "--admin-user", "pilotapp_installer",
+      "--db-name", "pilotapp", "--db-role", "pilotapp_app",
+      "--storage-root", join(sp, "storage"),
+    ]),
+  );
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.equal(called, false, "Mode A must not attempt a permission-diff connection — the app DB/login don't exist yet");
+  assert.match(text, /not available yet/i);
+  assert.doesNotMatch(text, /Environment variable not found/);
+});
+
+test("cmdInstall: dry-run --advanced, Mode B — permission diff uses a TRANSIENT env.env.DATABASE_URL, restored after (defect 2 regression)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-dry-b-"));
+  const { env, out } = installEnv(dir);
+  const databaseUrl = "postgresql://pilotapp_app:pw@127.0.0.1:5432/pilotapp?schema=public";
+  let seenDuringCall;
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    readAllPermissionDefinitions: async () => {
+      seenDuringCall = env.env.DATABASE_URL;
+      return [];
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--dry-run", "--advanced",
+      "--app-url", "https://app.example.com",
+      "--database-url", databaseUrl,
+      "--storage-root", join(sp, "storage"),
+    ]),
+  );
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.equal(seenDuringCall, databaseUrl, "the read-only diff must see the planned DATABASE_URL");
+  assert.equal(env.env.DATABASE_URL, undefined, "dry-run must leave no residue in the process env");
+  assert.match(text, /permission catalog diff/i);
+  assert.match(text, /would add:/i);
+});
+
+test("cmdInstall: dry-run --advanced — a Prisma/permission-diff failure is reported cleanly, never the raw driver/ORM error (defect 2 regression)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-dry-leak-"));
+  const { env, out } = installEnv(dir);
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    readAllPermissionDefinitions: async () => {
+      throw new Error("Environment variable not found: DATABASE_URL.");
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--dry-run", "--advanced",
+      "--app-url", "https://app.example.com",
+      "--database-url", "postgresql://pilotapp_app:pw@127.0.0.1:5432/pilotapp?schema=public",
+      "--storage-root", join(sp, "storage"),
+    ]),
+  );
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.doesNotMatch(text, /Environment variable not found/);
+  assert.match(text, /not available/i);
+});

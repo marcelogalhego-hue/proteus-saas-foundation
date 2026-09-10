@@ -104,9 +104,13 @@ input forms, one result:
   `Database user` → `Database password` (terminal echo disabled) → `SSL [auto]`.
   The installer assembles the `DATABASE_URL` internally with the existing
   URL-encoding logic (`buildDatabaseUrl`); an empty password omits the `:`
-  (peer/trust auth). `SSL "auto"` resolves to `prefer` for a local connection
-  and `require` for a remote host (unchanged behavior; `disable` / `prefer` /
-  `require` / `verify-ca` / `verify-full` override). The split‑field password
+  (peer/trust auth). `SSL "auto"` resolves to `disable` for a local connection
+  and `require` for a remote host — the `pg` driver has no opportunistic-TLS
+  behavior (`prefer` behaves identically to `require`: it fails hard if the
+  server doesn't support TLS), so `disable` is the only coherent default for a
+  local PostgreSQL, which typically has no TLS configured at all (`disable` /
+  `prefer` / `require` / `verify-ca` / `verify-full` override explicitly). The
+  split‑field password
   comes from the interactive prompt or `PROTEUS_DB_PASSWORD` / `PGPASSWORD` —
   **never a command-line flag**. The equivalent non-interactive split flags
   (`--db-host`, `--db-port`, `--db-name`, `--db-user`) are accepted but not
@@ -180,7 +184,8 @@ only for localhost), no path/query/fragment, trailing slash normalized. Sets
 ### 17. `DATABASE_URL`
 
 Mode A: constructed `postgresql://<role>:<encodeURIComponent(pw)>@<host>:<port>/<db>?schema=public&sslmode=<mode>`
-(`prefer` for localhost, `require` remote; `--sslmode` overrides), written to
+(`disable` for localhost, `require` remote — see §9 for why `disable`, not
+`prefer`; `--sslmode` overrides), written to
 BOTH env files. Mode B: parsed for validity, connectivity checked; credentials
 never surface (errors run through `redact()`).
 
@@ -276,6 +281,17 @@ inspection, `prisma migrate status`, the `permission_definition` read for the
 `would add / reactivate / deactivate / unchanged` diff); and read existing `.env`
 files. With `--advanced` it also previews the redacted env diff and the Mode-A
 DDL (`PASSWORD '<redacted>'`).
+
+The `permission_definition` diff is real and read-only **only in Mode B**
+(existing database), where a concrete, already-usable `DATABASE_URL` exists —
+`@proteus/database`'s Prisma client reads `process.env.DATABASE_URL` once, with
+no dotenv loading or datasource override of its own, so the process env is set
+to the in-memory URL for the duration of that one call and restored
+immediately after (nothing is ever written to disk). In Mode A (create) the
+application database/login do not exist yet, so this diff is reported as
+"not available yet" without attempting a connection. Either way, a check that
+cannot be performed safely is reported as a clean, buyer-friendly
+skipped/unavailable message — never a raw driver/ORM error.
 
 **A dry run MUST NOT:** create or alter PostgreSQL roles, databases, grants, or
 schema; run `migrate deploy`; run `prisma generate` as an install step; write,
@@ -608,7 +624,7 @@ and is announced on stderr.
   foreign DB abort, NO `DROP`/`TRUNCATE`, safe quoting, password never in the
   plan, URL credential encoding incl. empty-password form; **friendly
   split-field existing-DB input** — host defaults `localhost`, port `5432`,
-  `SSL auto` → prefer(local)/require(remote), split fields build the
+  `SSL auto` → disable(local)/require(remote), split fields build the
   `DATABASE_URL` internally, password from `PROTEUS_DB_PASSWORD`/`PGPASSWORD`
   (there is no `--db-password` flag), full `DATABASE_URL` unchanged,
   `collectInteractive` fills the fields + reads the password via `secret()`;

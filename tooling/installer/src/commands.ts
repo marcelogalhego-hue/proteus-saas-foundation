@@ -268,6 +268,18 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     await writeEnvFiles(env, config, databaseUrl, secret, completed);
     log(env, "  ✓ application configuration written");
 
+    // Make DATABASE_URL available to THIS process, not just to the .env file
+    // and subprocess `runEnv` below. `@proteus/database`'s Prisma client is
+    // instantiated lazily from `process.env.DATABASE_URL` with no explicit
+    // datasource override, so every in-process, Prisma-backed call the rest
+    // of this command makes (permission registry sync, `readAppliedMigrations`,
+    // `bootstrapFirstTenant`'s owner lookup — all reached via `installerDb`)
+    // needs it set here. `env.env` IS `process.env` by reference in the real
+    // CLI (see `cli.ts`), so this assignment actually takes effect for a real
+    // run; in tests `env.env` is an isolated mock object, so it has no
+    // observable side effect outside the test.
+    env.env.DATABASE_URL = databaseUrl;
+
     // ---- database structure --------------------------------------
     const runEnv = { ...env.env, DATABASE_URL: databaseUrl };
     const ms = await migrateStatus(runner, env.repoRoot, runEnv);
@@ -642,24 +654,45 @@ async function dryRunReport(env: Env, config: InstallConfig, detected: DetectedS
       log(env, "\n[dry-run] database DDL that WOULD run:");
       for (const s of mp.statements) log(env, `  ${s}`);
       for (const w of mp.warnings) log(env, `  WARN: ${w}`);
-    } catch (e) {
-      log(env, `  [dry-run] could not preview DDL (admin connection unavailable): ${(e as Error).message}`);
+    } catch {
+      log(env, "  [dry-run] could not preview DDL — the installer/admin connection is not available.");
     }
   }
-  // permission catalog diff (real, read-only)
-  try {
-    const db = await (env.installerDb ?? realInstallerDb)();
-    const productLists = [await loadProjectRegistry(config.registryPath ?? (await defaultRegistryPath(env.repoRoot)))];
-    const desired = composeRegistryEntries(productLists);
-    const existing = await db.readAllPermissionDefinitions();
-    const diff = diffCatalog(desired, existing);
-    log(env, "\n[dry-run] permission catalog diff (read-only):");
-    log(env, `  would add:        ${diff.add.join(", ") || "(none)"}`);
-    log(env, `  would reactivate: ${diff.reactivate.join(", ") || "(none)"}`);
-    log(env, `  would deactivate: ${diff.deactivate.join(", ") || "(none)"}`);
-    log(env, `  unchanged:        ${diff.unchanged.length}`);
-  } catch (e) {
-    log(env, `  [dry-run] permission diff unavailable (no DB client): ${(e as Error).message}`);
+
+  // Permission catalog diff (real, read-only where it is safe to attempt).
+  //
+  // `@proteus/database`'s Prisma client (`getBasePrismaClient`) reads
+  // `process.env.DATABASE_URL` once, at construction time, with no explicit
+  // datasource override and no dotenv loading of its own — dry-run must
+  // never write that to disk (that would defeat the point of a dry run), so
+  // when this check is possible at all, `DATABASE_URL` is set on the process
+  // env only for the duration of this read-only call and restored
+  // immediately after, success or failure.
+  log(env, "\n[dry-run] permission catalog diff (read-only):");
+  if (config.db.mode === "create") {
+    // The application database and login do not exist yet in "create" mode
+    // — they are created during a real run — so there is nothing yet to
+    // connect to, and no connection should be attempted.
+    log(env, "  not available yet — the application database and login do not exist until a real install runs.");
+  } else {
+    const previousDatabaseUrl = env.env.DATABASE_URL;
+    env.env.DATABASE_URL = config.db.databaseUrl;
+    try {
+      const db = await (env.installerDb ?? realInstallerDb)();
+      const productLists = [await loadProjectRegistry(config.registryPath ?? (await defaultRegistryPath(env.repoRoot)))];
+      const desired = composeRegistryEntries(productLists);
+      const existing = await db.readAllPermissionDefinitions();
+      const diff = diffCatalog(desired, existing);
+      log(env, `  would add:        ${diff.add.join(", ") || "(none)"}`);
+      log(env, `  would reactivate: ${diff.reactivate.join(", ") || "(none)"}`);
+      log(env, `  would deactivate: ${diff.deactivate.join(", ") || "(none)"}`);
+      log(env, `  unchanged:        ${diff.unchanged.length}`);
+    } catch {
+      log(env, "  not available — could not read the permission catalog (the database structure may not be set up yet).");
+    } finally {
+      if (previousDatabaseUrl === undefined) delete env.env.DATABASE_URL;
+      else env.env.DATABASE_URL = previousDatabaseUrl;
+    }
   }
   log(env, "\n[dry-run] SKIPPED (cannot be simulated): prisma migrate deploy, prisma generate, CREATE ROLE/DATABASE effects, first-tenant provisioning, provenance write.");
 }
