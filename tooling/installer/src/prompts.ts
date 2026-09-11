@@ -20,7 +20,9 @@ export interface PromptIO {
   question(prompt: string): Promise<string>;
   /** Read a secret with terminal echo disabled. */
   secret(prompt: string): Promise<string>;
-  confirm(prompt: string): Promise<boolean>;
+  /** `defaultYes` controls what a blank answer (Enter) resolves to; the
+   *  prompt's own `[y/N]`/`[Y/n]` suffix reflects it. Default: no. */
+  confirm(prompt: string, defaultYes?: boolean): Promise<boolean>;
   /** Optional: print a non-prompt line (section headers). No-op if absent. */
   print?(line: string): void;
   close(): void;
@@ -59,8 +61,9 @@ export async function realPromptIO(): Promise<PromptIO> {
         stdin.on("data", onData);
       });
     },
-    async confirm(p) {
-      const a = (await rl.question(`${p} [y/N] `)).trim().toLowerCase();
+    async confirm(p, defaultYes = false) {
+      const a = (await rl.question(`${p} ${defaultYes ? "[Y/n]" : "[y/N]"} `)).trim().toLowerCase();
+      if (a === "") return defaultYes;
       return a === "y" || a === "yes";
     },
     close: () => rl.close(),
@@ -70,6 +73,8 @@ export async function realPromptIO(): Promise<PromptIO> {
 export interface CollectOptions {
   advanced?: boolean;
   derived?: DerivedDefaults;
+  /** True when `/usr/local/CyberCP` was detected on this host (ADR-009 buyer UX). */
+  cyberPanelDetected?: boolean;
 }
 
 export async function collectInteractive(
@@ -176,6 +181,17 @@ export async function collectInteractive(
       r.bootstrapSlug = await ask(r.bootstrapSlug, "  Workspace short name (slug)", d?.workspaceSlug);
       r.bootstrapOwnerEmail = await ask(r.bootstrapOwnerEmail, "  Owner email");
     }
+  }
+
+  // ── Reverse proxy (only when CyberPanel is present) ────────────────
+  if (opts.cyberPanelDetected && !r.enableCyberPanelCompat) {
+    io.print?.("\n── Reverse proxy ───────────────────────────────────");
+    io.print?.("CyberPanel was detected on this server (/usr/local/CyberCP).");
+    r.enableCyberPanelCompat = await io.confirm(
+      "CyberPanel's OpenLiteSpeed integration is known to duplicate the browser's Origin header, " +
+        "which can break sign-in behind it. Enable Proteus's compatibility fix for this?",
+      true,
+    );
   }
 
   return r;

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { isSupportedLocale } from "@proteus/config";
+import { isSupportedLocale, type ProxyCompatMode } from "@proteus/config";
 
 /**
  * The single normalized `InstallConfig` (ADR-016 §5, §8). Interactive prompts
@@ -128,6 +128,10 @@ export interface InstallConfig {
   readonly inviteResendCooldownSeconds?: number;
   readonly bootstrapTenant?: BootstrapTenantConfig;
   readonly registryPath?: string;
+  /** ADR-009, opt-in only. Set only when the buyer explicitly confirmed it
+   *  (interactively, after CyberPanel was detected) or passed
+   *  `--enable-cyberpanel-compat`. Never inferred or auto-enabled. */
+  readonly proxyCompat?: ProxyCompatMode;
 }
 
 export interface RawInput {
@@ -171,6 +175,10 @@ export interface RawInput {
   registryPath?: string;
   /** `proteus create` — the Proteus source tree to copy from (default: cwd / this checkout). */
   source?: string;
+  /** Explicit buyer consent (interactive confirm, or `--enable-cyberpanel-compat`)
+   *  to enable ADR-009's `PROTEUS_PROXY_COMPAT=cyberpanel-ols`. `undefined`/`false`
+   *  -> not enabled (the opt-in default). */
+  enableCyberPanelCompat?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -487,6 +495,7 @@ export function assembleConfig(raw: RawInput, env: NodeJS.ProcessEnv, repoRoot: 
       inviteResendCooldownSeconds,
       bootstrapTenant,
       registryPath: raw.registryPath,
+      proxyCompat: raw.enableCyberPanelCompat ? "cyberpanel-ols" : undefined,
     },
   };
 }
@@ -573,6 +582,8 @@ const OPTIONS = {
   "owner-email": { type: "string" },
   registry: { type: "string" },
   source: { type: "string" },
+  // ADR-009 buyer UX — explicit opt-in for non-interactive installs.
+  "enable-cyberpanel-compat": { type: "boolean" },
 } as const;
 
 export function parseCli(argv: string[]): ParsedCli {
@@ -647,6 +658,7 @@ export function parseCli(argv: string[]): ParsedCli {
       bootstrapOwnerEmail: s("owner-email"),
       registryPath: s("registry"),
       source: s("source"),
+      enableCyberPanelCompat: b("enable-cyberpanel-compat"),
     },
   };
 }

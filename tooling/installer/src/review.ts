@@ -93,6 +93,12 @@ export function renderReview(input: ReviewInput): string[] {
   line(`  ${c.smtp.skip ? "not set up now — the app stores outgoing mail locally until you configure it" : `${c.smtp.host}:${c.smtp.port ?? 587}`}`);
   line("");
 
+  if (c.proxyCompat) {
+    line("Reverse proxy compatibility");
+    line(`  CyberPanel/OpenLiteSpeed duplicate-Origin fix   will be enabled (PROTEUS_PROXY_COMPAT=${c.proxyCompat})`);
+    line("");
+  }
+
   line("First workspace");
   if (c.bootstrapTenant) {
     line(`  Workspace     ${c.bootstrapTenant.name || c.bootstrapTenant.slug}  (${c.bootstrapTenant.slug})`);

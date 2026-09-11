@@ -1,13 +1,22 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import { parseProxyCompatMode } from "@proteus/config";
+
 import { MIN_SECRET_LENGTH, validateAppUrl, validateInviteCooldownSeconds, validateInviteTtlHours } from "./config.js";
 import type { InstallerDb } from "./db-installer.js";
 import { parseEnv } from "./env.js";
 import { type Check, type CheckLevel } from "./preflight.js";
 import { PROTEUS_CORE_PERMISSION_IDS } from "./permissions.js";
 import { inspectStorageRoot } from "./storage.js";
-import { ROOT_DOCTOR_STORAGE_NOTE, runningAsRoot, type GetUid } from "./platform.js";
+import {
+  CYBERPANEL_MARKER_PATH,
+  detectCyberPanel,
+  ROOT_DOCTOR_STORAGE_NOTE,
+  runningAsRoot,
+  type GetUid,
+  type PathExists,
+} from "./platform.js";
 import { migrateStatus, type SubprocessRunner } from "./prisma.js";
 import { readProvenance, readSourceProvenanceFile, SOURCE_PROVENANCE_FILE } from "./provenance.js";
 
@@ -27,6 +36,8 @@ export interface DoctorDeps {
   now?: () => Date;
   /** Injectable for tests; defaults to `process.getuid`. */
   getuid?: GetUid;
+  /** Injectable for tests; defaults to a real `fs.stat` check. */
+  pathExists?: PathExists;
 }
 
 export interface DoctorReport {
@@ -106,6 +117,28 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
     add("mail", appEnv.get("SMTP_FROM") ? "PASS" : "FAIL", appEnv.get("SMTP_FROM") ? "SMTP_HOST + SMTP_FROM set" : "SMTP_HOST set but SMTP_FROM missing");
   } else {
     add("mail", "WARN", "no SMTP configured (dev-capture in non-prod, fail-loud in production)");
+  }
+
+  // reverse-proxy compatibility (ADR-009) — CyberPanel-specific and silent
+  // otherwise: a buyer on any other proxy must see no check and no noise.
+  if (await detectCyberPanel(deps.pathExists)) {
+    let mode: ReturnType<typeof parseProxyCompatMode> = null;
+    try {
+      mode = parseProxyCompatMode(appEnv.get("PROTEUS_PROXY_COMPAT"));
+    } catch {
+      mode = null; // an unrecognized value fails loudly at app startup already; here it just isn't the expected mode
+    }
+    if (mode === "cyberpanel-ols") {
+      add("proxy-compat", "PASS", `CyberPanel detected (${CYBERPANEL_MARKER_PATH}) and PROTEUS_PROXY_COMPAT=cyberpanel-ols is set`);
+    } else {
+      add(
+        "proxy-compat",
+        "WARN",
+        `CyberPanel detected (${CYBERPANEL_MARKER_PATH}) but PROTEUS_PROXY_COMPAT is not set to "cyberpanel-ols". ` +
+          "CyberPanel's OpenLiteSpeed integration duplicates the browser's Origin header, which can break sign-in. " +
+          "Set PROTEUS_PROXY_COMPAT=cyberpanel-ols in apps/web/.env (see docs/PROXY_COMPATIBILITY.md).",
+      );
+    }
   }
 
   // invites config

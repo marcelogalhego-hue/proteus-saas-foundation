@@ -43,7 +43,7 @@ import {
   type SubprocessRunner,
 } from "./prisma.js";
 import { createStorageRoot, inspectStorageRoot } from "./storage.js";
-import { ROOT_STORAGE_WARNING, runningAsRoot, type GetUid } from "./platform.js";
+import { detectCyberPanel, ROOT_STORAGE_WARNING, runningAsRoot, type GetUid, type PathExists } from "./platform.js";
 import { bootstrapFirstTenant } from "./tenant.js";
 import { writeProvenance, markFirstTenantBootstrapped } from "./provenance.js";
 import { generateBetterAuthSecret, generateDbPassword, newCorrelationId } from "./secrets.js";
@@ -65,6 +65,8 @@ export interface Env {
   pnpmVersion?: () => Promise<string | null>;
   /** Injectable for tests; defaults to `process.getuid`. */
   getuid?: GetUid;
+  /** Injectable for tests; defaults to a real `fs.stat` check. */
+  pathExists?: PathExists;
 }
 
 const OK = 0;
@@ -96,6 +98,7 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
 
   // ---- defaults from `proteus create` --------------------------------
   const derived = await deriveDefaults(env.repoRoot, env.env);
+  const cyberPanelDetected = await detectCyberPanel(env.pathExists);
 
   // ---- collect --------------------------------------------------------
   let raw: RawInput = { ...cli.raw };
@@ -104,10 +107,18 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     const { collectInteractive, realPromptIO } = await import("./prompts.js");
     const io = await realPromptIO();
     try {
-      raw = await collectInteractive(io, raw, { advanced, derived });
+      raw = await collectInteractive(io, raw, { advanced, derived, cyberPanelDetected });
     } finally {
       io.close();
     }
+  } else if (cyberPanelDetected && !raw.enableCyberPanelCompat) {
+    // No prompt is possible here — ADR-009 stays opt-in (never silently
+    // enabled). `proteus doctor` also WARNs on this after install.
+    log(
+      env,
+      "note: CyberPanel detected (/usr/local/CyberCP). Pass --enable-cyberpanel-compat to enable Proteus's " +
+        "duplicate-Origin compatibility fix (PROTEUS_PROXY_COMPAT=cyberpanel-ols), or see `proteus doctor`.",
+    );
   }
   raw = applyDerived(raw, derived);
 
@@ -408,7 +419,7 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     completed.push("recorded installation details");
 
     // ---- health check ---------------------------
-    const report = await runDoctor({ repoRoot: env.repoRoot, runner, installerDb: db, pnpmVersion: pnpmV, getuid: env.getuid });
+    const report = await runDoctor({ repoRoot: env.repoRoot, runner, installerDb: db, pnpmVersion: pnpmV, getuid: env.getuid, pathExists: env.pathExists });
 
     // ---- summary (no secrets) --------------
     log(env, "\n✓ Installation complete.\n");
@@ -748,6 +759,7 @@ export async function cmdDoctor(env: Env, cli: ParsedCli): Promise<number> {
     installerDb: db,
     pnpmVersion: env.pnpmVersion ? await env.pnpmVersion() : "detected",
     getuid: env.getuid,
+    pathExists: env.pathExists,
   });
   if (cli.flags.json) {
     env.out(JSON.stringify({ ok: report.ok, checks: report.checks }, null, 2));

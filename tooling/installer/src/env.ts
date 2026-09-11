@@ -133,6 +133,11 @@ export function envTargets(
   if (config.inviteResendCooldownSeconds !== undefined) {
     app.PROTEUS_INVITE_RESEND_COOLDOWN_SECONDS = String(config.inviteResendCooldownSeconds);
   }
+  // ADR-009, opt-in only — set only on the buyer's explicit confirmation
+  // (see config.proxyCompat's doc comment). Never written otherwise, so an
+  // unset/blank PROTEUS_PROXY_COMPAT (e.g. from a copied .env.example) is
+  // left exactly as ADR-009 already defines it: disabled by default.
+  if (config.proxyCompat) app.PROTEUS_PROXY_COMPAT = config.proxyCompat;
   if (!config.smtp.skip) {
     if (config.smtp.host) app.SMTP_HOST = config.smtp.host;
     if (config.smtp.port !== undefined) app.SMTP_PORT = String(config.smtp.port);

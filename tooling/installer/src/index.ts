@@ -50,7 +50,15 @@ export {
 } from "./permissions.js";
 export { classifyMigrateStatus, migrateStatus, migrateDeploy, prismaGenerate, type SubprocessRunner } from "./prisma.js";
 export { inspectStorageRoot, createStorageRoot } from "./storage.js";
-export { runningAsRoot, ROOT_STORAGE_WARNING, ROOT_DOCTOR_STORAGE_NOTE, type GetUid } from "./platform.js";
+export {
+  runningAsRoot,
+  detectCyberPanel,
+  CYBERPANEL_MARKER_PATH,
+  ROOT_STORAGE_WARNING,
+  ROOT_DOCTOR_STORAGE_NOTE,
+  type GetUid,
+  type PathExists,
+} from "./platform.js";
 export { bootstrapFirstTenant, type BootstrapOutcome } from "./tenant.js";
 export { buildPlan, planAborts, type Step, type DetectedState } from "./plan.js";
 export { preflight, hasFail, type Check } from "./preflight.js";
