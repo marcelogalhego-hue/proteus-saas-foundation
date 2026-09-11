@@ -1,6 +1,6 @@
 import "server-only";
 
-export { getAuthEnv, type AuthEnv } from "./auth-env.js";
+export { getAuthEnv, resetAuthEnvForTest, type AuthEnv } from "./auth-env.js";
 export { getMailEnv, type MailEnv } from "./mail-env.js";
 export {
   getOAuthEnv,

@@ -28,12 +28,29 @@ import { twoFactorGate } from "./two-factor-gate.js";
  * left unset (defaults to false/undefined). There is no Tenant/Access yet
  * to hang a stricter policy off of; the caller (apps/web) surfaces the
  * unverified state in the UI instead of the server blocking sign-in.
+ *
+ * `trustedOrigins` (reverse-proxy origin hardening): Better Auth already
+ * derives one trusted origin from `baseURL` internally, but that derivation
+ * is implicit and lives entirely inside Better Auth's own code — Proteus's
+ * own config never asserted it, so nothing here validated `BETTER_AUTH_URL`'s
+ * shape or made the trust decision visible/testable. Declaring it explicitly,
+ * from the SAME validated `authEnv.origin` used for `baseURL`, makes the
+ * canonical public origin an explicit, tested Foundation invariant instead of
+ * a side effect of Better Auth's internals — closing exactly the gap that
+ * produced a silent `INVALID_ORIGIN` on first sign-up behind a reverse proxy
+ * despite `BETTER_AUTH_URL` being "correctly" configured. `authEnv.origin` is
+ * the normalized `scheme://host[:port]` form (no path/trailing slash) —
+ * the exact shape Better Auth's exact-match `trustedOrigins` comparison
+ * requires (see `getAuthEnv()`'s doc comment). One canonical entry — no
+ * wildcard, no second origin, no localhost.
  */
+const authEnv = getAuthEnv();
 const oauthEnv = getOAuthEnv();
 
 export const auth = betterAuth({
-  secret: getAuthEnv().secret,
-  baseURL: getAuthEnv().baseUrl,
+  secret: authEnv.secret,
+  baseURL: authEnv.baseUrl,
+  trustedOrigins: [authEnv.origin],
   database: prismaAdapter(getPrismaClientForAuth(), {
     provider: "postgresql",
   }),

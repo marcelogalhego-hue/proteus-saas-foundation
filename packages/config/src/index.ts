@@ -21,6 +21,12 @@ export {
   type ProxyCompatMode,
 } from "./proxy-compat.js";
 
+// Better Auth origin normalization (client-safe, no env read). The single
+// implementation `@proteus/config/server`'s `getAuthEnv()` uses to validate
+// `BETTER_AUTH_URL` and derive the exact origin form Better Auth's
+// `trustedOrigins` compares against.
+export { normalizeAuthOrigin } from "./auth-origin.js";
+
 // Product branding & theme configuration (client-safe). Product-owner config —
 // the fixed visual identity a derived product ships with — kept separate from
 // the end-user Light/Dark/System preference.

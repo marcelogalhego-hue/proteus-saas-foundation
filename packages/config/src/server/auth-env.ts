@@ -1,5 +1,7 @@
 import "server-only";
 
+import { normalizeAuthOrigin } from "../auth-origin.js";
+
 /**
  * The minimal environment Better Auth needs to construct its server config
  * (`packages/auth/src/server/auth.ts`). Validated once, on first read, so a
@@ -19,6 +21,11 @@ export interface AuthEnv {
   secret: string;
   /** The base URL Better Auth issues callback/redirect URLs against. */
   baseUrl: string;
+  /**
+   * The normalized origin of `baseUrl` (`normalizeAuthOrigin`) — the exact
+   * form to put in Better Auth's `trustedOrigins`, not the raw `baseUrl`.
+   */
+  origin: string;
 }
 
 let cached: AuthEnv | undefined;
@@ -40,6 +47,13 @@ export function getAuthEnv(): AuthEnv {
     );
   }
 
-  cached = { secret, baseUrl };
+  const origin = normalizeAuthOrigin(baseUrl);
+
+  cached = { secret, baseUrl, origin };
   return cached;
+}
+
+/** Test-only: clears the memoized value so a test can exercise a different env. */
+export function resetAuthEnvForTest(): void {
+  cached = undefined;
 }
