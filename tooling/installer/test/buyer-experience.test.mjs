@@ -62,6 +62,7 @@ function unreachablePg(message) {
 function fakeDb() {
   return {
     findUserByEmail: async () => null,
+    findTenantBootstrapState: async () => null,
     runProvisionTenantWithOwner: async (i) => ({ id: "t1", slug: i.slug, name: i.name, status: "ACTIVE" }),
     runBootstrapOwnerAccess: async () => ({ roleId: "r", assignmentId: "a" }),
     runPermissionRegistrySync: async () => ({ added: 1, reactivated: 0, deactivated: 0, unchanged: 5 }),
@@ -510,6 +511,71 @@ test("cmdInstall: real (non-dry-run) install sets env.env.DATABASE_URL before an
   // this is exactly what `@proteus/database`'s Prisma client needs present in
   // `process.env` (== `env.env` for the real CLI) before it is constructed.
   assert.deepEqual(seenAtSyncTime, [databaseUrl]);
+});
+
+test("cmdInstall: first-workspace bootstrap uses the REAL findTenantBootstrapState lookup, not the old test-only path (ADR-016 §26)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-bootstrap-"));
+  const { env, out } = installEnv(dir);
+  const lookupCalls = [];
+  const provisionCalls = [];
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+    findTenantBootstrapState: async (slug) => {
+      lookupCalls.push(slug);
+      return null; // absent — case A
+    },
+    runProvisionTenantWithOwner: async (i) => {
+      provisionCalls.push(i);
+      return { id: "t1", slug: i.slug, name: i.name, status: "ACTIVE" };
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--yes",
+      "--app-url", "https://app.example.com",
+      "--database-url", "postgresql://acme_app:pw@127.0.0.1:5432/acme?schema=public",
+      "--storage-root", join(sp, "storage"),
+      "--skip-generate",
+      "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com",
+    ]),
+  );
+  assert.equal(code, 0, out.join("\n"));
+  assert.deepEqual(lookupCalls, ["acme"], "cmdInstall's bootstrap step must consult the real lookup before deciding anything");
+  assert.equal(provisionCalls.length, 1, "absent slug (case A) still provisions exactly once");
+});
+
+test("cmdInstall: repeated identical --bootstrap-tenant run against an already-owned workspace is a clean no-op (never a raw uniqueness error)", async () => {
+  const dir = await fixtureRepo();
+  const sp = await mkdtemp(join(tmpdir(), "bx-bootstrap-noop-"));
+  const { env, out } = installEnv(dir);
+  let provisionCalled = false;
+  env.installerDb = async () => ({
+    ...fakeDb(),
+    findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["u1"] }), // already valid for u1
+    runProvisionTenantWithOwner: async () => {
+      provisionCalled = true;
+      throw Object.assign(new Error("Unique constraint failed on the fields: (`slug`)"), { code: "P2002" });
+    },
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--yes",
+      "--app-url", "https://app.example.com",
+      "--database-url", "postgresql://acme_app:pw@127.0.0.1:5432/acme?schema=public",
+      "--storage-root", join(sp, "storage"),
+      "--skip-generate",
+      "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com",
+    ]),
+  );
+  assert.equal(code, 0, out.join("\n"));
+  assert.equal(provisionCalled, false, "must never reach the create path for an already-owned workspace");
+  assert.ok(out.join("\n").includes("already set up"), "operator output says the workspace already has OWNER access");
+  assert.ok(!out.join("\n").match(/P2002|Unique constraint/), "no raw Prisma error surfaced");
 });
 
 test("cmdInstall: dry-run --advanced, Mode A — permission diff reported 'not available yet', no DB call ever attempted (defect 2 regression)", async () => {

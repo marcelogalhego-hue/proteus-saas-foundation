@@ -400,15 +400,23 @@ The normal flow to create the first workspace and its owner:
 4. The operator runs:
 
    ```
-   pnpm proteus tenant:bootstrap \
+   pnpm proteus workspace:create \
      --slug=<tenant-slug> \
      --name="<Tenant Name>" \
      --owner-email=<the verified email>
    ```
 
+   (`tenant:bootstrap` is the same command under its older name — either works.)
+
 5. The installer looks up that user, **requires that their email is verified**,
-   and creates (or, for an existing workspace, attaches) OWNER access through
-   the sanctioned, **audited** administrative operation.
+   then does exactly one of the following — never a raw database error:
+
+   | Situation | Result |
+   |---|---|
+   | The workspace doesn't exist yet | Creates it, with that person as OWNER. |
+   | It exists and that person is already OWNER | Nothing changes — a safe, repeatable no-op. Run this command again as many times as you like. |
+   | It exists but has no OWNER (e.g. an earlier attempt was interrupted) | Asks you to confirm (`--yes` skips the prompt), then restores OWNER access for that person. |
+   | It exists and someone **else** is already OWNER | Fails with a clear message — it will never silently reassign or add a second owner. |
 
 Notes:
 
@@ -418,6 +426,9 @@ Notes:
   OWNER role, by design.
 - If the user does not exist or is not verified, the command fails with a clear
   message; sign up / verify and re-run.
+- `.proteus/instance.json`'s `firstTenantBootstrapped` flag is just a
+  convenience record for humans / `doctor` — the installer always checks the
+  real database state, never that file, to decide what to do.
 
 This is separate from **customer onboarding**: the installer prepares one
 deployed instance; your product's normal signup flow creates customer users and
@@ -453,7 +464,8 @@ There is no automatic destructive rollback, and no "start over" command.
 | **root storage-ownership warning** | You ran the installer as `root` but the app runs as another user. Verify ownership/permissions of the storage root for the app's user before starting it. |
 | **"no SMTP configured"** | Mail was skipped. Fine for now in non-production; configure `SMTP_*` before relying on email in production. |
 | **"Proteus core permissions missing/inactive"** | Run `pnpm proteus permissions:sync`. |
-| **`tenant:bootstrap` — user missing / not verified** | The owner must sign up and verify their email in the running app first, then re-run. |
+| **`workspace:create` (`tenant:bootstrap`) — user missing / not verified** | The owner must sign up and verify their email in the running app first, then re-run. |
+| **`workspace:create` — "already has OWNER access for a different user"** | Someone else already owns that workspace. This is intentional — it never reassigns or adds a second owner automatically. Use a different `--slug`, or handle ownership change through normal product administration. |
 | **"`pg` package is not installed"** | The optional PostgreSQL driver is needed for database creation and connectivity probes. Install it in the installer workspace: `pnpm --filter @proteus/installer add pg`. |
 
 ---

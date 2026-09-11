@@ -1,4 +1,5 @@
 import {
+  OWNER_ROLE_KEY,
   type PermissionRegistryEntry,
   type RegistrySyncSummary,
 } from "./access-control-plane.js";
@@ -36,6 +37,53 @@ export async function findUserByEmail(email: string): Promise<BootstrapUser | nu
   return row ? { id: row.id, email: row.email, emailVerified: row.emailVerified } : null;
 }
 
+export interface TenantBootstrapState {
+  /** The tenant's id — needed by `runBootstrapOwnerAccess` for the recovery write. */
+  readonly tenantId: string;
+  /**
+   * Ids of the Better Auth users currently holding VALID OWNER access in this
+   * tenant — an ACTIVE `TenantMembership` AND an OWNER `RoleAssignment`,
+   * together (ADR-016 §26). Empty when the tenant has no valid owner
+   * ("ownerless" — the recovery branch). In the normal, non-corrupted case
+   * this has at most one entry; it is a list only so the installer can tell a
+   * conflicting different-user owner (§26 case D) from "no owner at all"
+   * (§26 case C) without guessing.
+   */
+  readonly validOwnerUserIds: readonly string[];
+}
+
+/**
+ * The narrow, read-only lookup `proteus workspace:create` / `tenant:bootstrap`
+ * needs to make ADR-016 §26's idempotent bootstrap real: whether a tenant with
+ * this slug exists, and — if it does — which user(s), if any, currently have
+ * VALID OWNER access (not merely a Role row: an ACTIVE `TenantMembership` AND
+ * an OWNER `RoleAssignment`, since that is what `resolveTenantContext`
+ * actually requires to make the tenant usable for that user).
+ *
+ * Returns `null` iff no tenant has this slug. Exposes nothing else — no raw
+ * Prisma, no general tenancy repository, no unrelated tenant fields.
+ */
+export async function findTenantBootstrapState(slug: string): Promise<TenantBootstrapState | null> {
+  const prisma = getBasePrismaClient();
+  const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+  if (!tenant) return null;
+
+  const ownerAssignments = await prisma.roleAssignment.findMany({
+    where: { tenantId: tenant.id, role: { key: OWNER_ROLE_KEY } },
+    select: { userId: true },
+  });
+  if (ownerAssignments.length === 0) {
+    return { tenantId: tenant.id, validOwnerUserIds: [] };
+  }
+
+  const ownerUserIds = ownerAssignments.map((a) => a.userId);
+  const activeMemberships = await prisma.tenantMembership.findMany({
+    where: { tenantId: tenant.id, userId: { in: ownerUserIds }, status: "ACTIVE" },
+    select: { userId: true },
+  });
+  return { tenantId: tenant.id, validOwnerUserIds: activeMemberships.map((m) => m.userId) };
+}
+
 /** Idempotent permission-catalog reconcile via `SystemDataAccess` (ADR-012 §13). */
 export async function runPermissionRegistrySync(
   entries: ReadonlyArray<PermissionRegistryEntry>,
@@ -52,7 +100,15 @@ export async function runProvisionTenantWithOwner(
   return createSystemDataAccess(ctx).provisionTenantWithOwnerAccess(input);
 }
 
-/** Bootstrap OWNER access for a tenant that already exists (+ has the owner membership). */
+/**
+ * Restore a COMPLETE, usable OWNER state (ACTIVE membership + OWNER role +
+ * assignment) for `ownerUserId` in a tenant that has no valid owner (ADR-016
+ * §26 recovery branch). Call only after `findTenantBootstrapState` shows
+ * `validOwnerUserIds` is empty for this tenant — this does not re-check that
+ * itself, but IS idempotent/additive and fails closed (throws
+ * `AmbiguousOwnerStateError` / `OwnerRecoveryConflictError`, changing nothing)
+ * if the tenant/role/membership state cannot be safely repaired.
+ */
 export async function runBootstrapOwnerAccess(
   input: { tenantId: string; ownerUserId: string },
   ctx: SystemOperationContext,

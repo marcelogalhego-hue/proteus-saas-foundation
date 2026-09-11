@@ -307,18 +307,61 @@ stop a dry run — it is shown as a note and the preview still renders.
 The installer **NEVER** creates a Better Auth user, **NEVER** issues an OWNER
 invite, and **NEVER** weakens Invites' OWNER restrictions. Flow: the operator
 deploys the app → a person signs up through normal Auth → verifies their email →
-the operator runs `proteus tenant:bootstrap --slug … --name … --owner-email …`.
-The installer resolves the `User` by email (`findUserByEmail`), **requires
-`emailVerified === true`**, then uses the sanctioned, audited control plane
-(`provisionTenantWithOwnerAccess` for a new tenant, `bootstrapTenantOwnerAccess`
-for an existing tenant without OWNER). Missing / unverified user → FAIL with an
-actionable message.
+the operator runs `proteus workspace:create --slug … --name … --owner-email …`
+(canonical command; `tenant:bootstrap` is the technical alias — this is
+installer/operator bootstrap for the **first** workspace only, not ongoing
+customer onboarding — §27). The installer resolves the `User` by email
+(`findUserByEmail`), **requires `emailVerified === true`**, then uses the
+sanctioned, audited control plane (`provisionTenantWithOwnerAccess` for a new
+tenant, `bootstrapTenantOwnerAccess` for an existing tenant without a valid
+OWNER). Missing / unverified user → FAIL with an actionable message.
 
-### 26. Existing tenant — idempotent
+### 26. Existing tenant — idempotent (real production behavior, not test-only)
 
-Slug absent → provision. Tenant exists + OWNER valid → no-op. Tenant exists
-without OWNER → explicit confirmation, then bootstrap OWNER. No destructive
-tenant changes.
+The installer decides which of four cases applies via
+`@proteus/database/installer`'s `findTenantBootstrapState(slug)` — a narrow,
+read-only lookup wired into **both** real callers (`cmdInstall`'s optional
+bootstrap step and `cmdTenantBootstrap` / `workspace:create`), not merely
+available to tests. It reports: the tenant is absent; or, if present, which
+user(s) — if any — currently hold **valid OWNER access**. **Valid OWNER access**
+is not "a Role row exists" — it is what `resolveTenantContext` actually
+requires to make the tenant usable for that user: an **ACTIVE**
+`TenantMembership` **AND** an OWNER `RoleAssignment`, together.
+
+- **A — slug absent.** Provision a complete new tenant (Tenant + ACTIVE owner
+  membership + OWNER role + assignment + `SystemAuditEvent`s), unchanged from
+  §25, now reached only after the real lookup confirms absence.
+- **B — the supplied (verified) user already has valid OWNER access.** Clean,
+  idempotent **no-op**: exits successfully, mutates nothing (no Tenant /
+  Membership / Role / RoleAssignment write, no additional durable
+  `SystemAuditEvent` — a repeated successful invocation leaves durable state
+  byte-for-byte unchanged), and tells the operator plainly that the workspace
+  already has the requested OWNER access.
+- **C — the tenant exists with no valid owner ("ownerless").** Requires
+  explicit confirmation unless `--yes` is supplied (`cmdTenantBootstrap`
+  prompts; `cmdInstall` treats its own single up-front Review-screen consent,
+  §31, as covering this — never a second prompt mid-run). On confirmation,
+  **restores a COMPLETE, usable OWNER state**: an ACTIVE `TenantMembership`
+  AND the OWNER role/assignment for the supplied user — additively (it reuses
+  whatever of these already exists rather than re-creating it, so a documented
+  retry never hits a raw uniqueness violation), atomically (one transaction;
+  the tenant ends up either fully repaired or in its original state — no
+  partial repair), with the existing `proteus.access.owner.bootstrapped`
+  `SystemAuditEvent` recorded. It **fails closed** with a clear diagnostic —
+  changing nothing — rather than guessing, when the target user already has a
+  non-ACTIVE (e.g. `REVOKED`) membership in this tenant, or when a role keyed
+  `"owner"` exists but is not the built-in OWNER shape.
+- **D — a DIFFERENT user already has valid OWNER access.** Explicit,
+  operator-facing **conflict** (`workspace "<slug>" already has OWNER access
+  for a different user`) — no database mutation, no raw uniqueness error, no
+  automatic owner change, no implicit second owner, no durable audit event for
+  the rejected attempt. A supported owner-transfer / multi-owner workflow is
+  normal product/platform administration, not first-workspace bootstrap.
+
+No destructive tenant changes in any case. `.proteus/instance.json`'s
+`firstTenantBootstrapped` (§28) is set `true` after A, B, or a confirmed C —
+**advisory only**, never consulted to decide any of the above; the real
+database state via `findTenantBootstrapState` is always authoritative.
 
 ### 27. Installer vs customer onboarding
 

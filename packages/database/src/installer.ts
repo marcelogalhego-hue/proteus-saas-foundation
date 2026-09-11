@@ -9,7 +9,8 @@
  * It exposes ONLY thin wrappers over sanctioned `SystemDataAccess` behavior
  * (`syncPermissionRegistry`, `provisionTenantWithOwnerAccess`,
  * `bootstrapTenantOwnerAccess`) plus read-only probes (`findUserByEmail`,
- * `readAllPermissionDefinitions`, `readAppliedMigrations`, `pingDatabase`).
+ * `findTenantBootstrapState`, `readAllPermissionDefinitions`,
+ * `readAppliedMigrations`, `pingDatabase`).
  *
  * It contains NO PostgreSQL admin DDL — `CREATE ROLE` / `CREATE DATABASE` are
  * `@proteus/installer`'s responsibility (via `pg`), never `packages/database`'s
@@ -21,6 +22,7 @@
 
 export {
   findUserByEmail,
+  findTenantBootstrapState,
   runPermissionRegistrySync,
   runProvisionTenantWithOwner,
   runBootstrapOwnerAccess,
@@ -29,7 +31,11 @@ export {
   pingDatabase,
   assertSystemOperationContext,
   type BootstrapUser,
+  type TenantBootstrapState,
   type SystemOperationContext,
   type PermissionRegistryEntry,
   type RegistrySyncSummary,
 } from "./installer-support.js";
+
+/** Thrown by `runBootstrapOwnerAccess` when owner recovery cannot proceed safely (ADR-016 §26). */
+export { AmbiguousOwnerStateError, OwnerRecoveryConflictError } from "./access-control-plane.js";

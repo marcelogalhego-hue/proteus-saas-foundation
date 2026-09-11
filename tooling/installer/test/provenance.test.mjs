@@ -10,6 +10,7 @@ import {
   readSourceProvenanceFile,
   resolveSourceProvenance,
   writeProvenance,
+  markFirstTenantBootstrapped,
   provenancePath,
   INSTANCE_SCHEMA_VERSION,
 } from "../dist/provenance.js";
@@ -275,4 +276,55 @@ test("re-run preserves installedAt, advances lastRunAt, keeps source", async (t)
   assert.equal(second.installedAt, first.installedAt);
   assert.notEqual(second.lastRunAt, first.lastRunAt);
   assert.equal(second.source.proteusCommit, "abc1234def5678abc1234def5678abc1234def56");
+});
+
+// --- markFirstTenantBootstrapped (ADR-016 §26, §28) -------------------------
+
+test("markFirstTenantBootstrapped: no instance.json yet -> no-op, nothing written", async (t) => {
+  const dir = tmp(t);
+  writePkg(dir, "my-product");
+  const result = await markFirstTenantBootstrapped(dir);
+  assert.equal(result.changed, false);
+  assert.equal(fs.existsSync(provenancePath(dir)), false);
+});
+
+test("markFirstTenantBootstrapped: flips false -> true, preserves every other field including source", async (t) => {
+  const dir = tmp(t);
+  writePkg(dir, "my-product");
+  writeSourceFile(dir, { kind: "proteus-source-provenance", proteusCommit: "abc1234def5678abc1234def5678abc1234def56" });
+  await writeProvenance(dir, { ...RUNTIME, firstTenantBootstrapped: false });
+  const before = readInstance(dir);
+
+  const result = await markFirstTenantBootstrapped(dir);
+  assert.equal(result.changed, true);
+  const after = readInstance(dir);
+  assert.equal(after.firstTenantBootstrapped, true);
+  // everything else, including source provenance, is untouched
+  assert.deepEqual({ ...after, firstTenantBootstrapped: undefined, lastRunAt: undefined }, { ...before, firstTenantBootstrapped: undefined, lastRunAt: undefined });
+  assert.equal(after.source.proteusCommit, before.source.proteusCommit, "source provenance is never rewritten by this call");
+});
+
+test("markFirstTenantBootstrapped: already true -> no-op, file untouched (avoid unnecessary rewrite)", async (t) => {
+  const dir = tmp(t);
+  writePkg(dir, "my-product");
+  await writeProvenance(dir, { ...RUNTIME, firstTenantBootstrapped: true });
+  const before = fs.readFileSync(provenancePath(dir), "utf8");
+
+  const result = await markFirstTenantBootstrapped(dir);
+  assert.equal(result.changed, false);
+  const after = fs.readFileSync(provenancePath(dir), "utf8");
+  assert.equal(after, before, "the file is byte-identical — no rewrite happened");
+});
+
+test("firstTenantBootstrapped is ADVISORY ONLY: it is never read to decide whether workspace:create mutates anything", async (t) => {
+  const dir = tmp(t);
+  writePkg(dir, "my-product");
+  // A misleading/stale advisory flag (true) must have ZERO bearing on the real
+  // decision — that always comes from `findTenantBootstrapState` against the
+  // live database, never from this file. `markFirstTenantBootstrapped` itself
+  // only ever WRITES this flag in response to an already-decided outcome; nothing
+  // in this module reads it back to gate a mutation.
+  await writeProvenance(dir, { ...RUNTIME, firstTenantBootstrapped: true });
+  const src = fs.readFileSync(new URL("../dist/tenant.js", import.meta.url), "utf8");
+  assert.ok(!/readProvenance|firstTenantBootstrapped/.test(src), "bootstrapFirstTenant must not reference provenance at all");
 });

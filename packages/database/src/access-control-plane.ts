@@ -22,9 +22,16 @@ export interface SystemAuditContext {
  *   UN-extended client — the catalog is product-wide, not tenant-partitioned.
  * - `syncPermissionRegistry` is the sanctioned, idempotent maintenance write;
  *   it is only ever reached through `SystemDataAccess`.
- * - `insertOwnerAccessTx` is the OWNER-bootstrap write, only ever reached
- *   through `SystemDataAccess` (`provisionTenantWithOwnerAccess` /
- *   `bootstrapTenantOwnerAccess`).
+ * - `insertOwnerAccessTx` is the OWNER-bootstrap write for a BRAND-NEW tenant
+ *   (the caller already knows nothing exists yet) — reached only through
+ *   `SystemDataAccess.provisionTenantWithOwnerAccess`.
+ * - `restoreOwnerAccessTx` is the OWNER-RECOVERY write for an EXISTING tenant
+ *   with no valid owner (ADR-016 §26) — idempotent/additive and fail-closed on
+ *   ambiguous state, reached only through
+ *   `SystemDataAccess.bootstrapTenantOwnerAccess`.
+ * - `findTenantBootstrapState` is the read-only lookup the installer uses to
+ *   tell these cases apart before deciding which write (if any) to make —
+ *   reached only through `@proteus/database/installer`.
  *
  * This module is INTERNAL to `packages/database`. It is re-exported (reads only)
  * through `@proteus/database/access`, which lint restricts to `@proteus/access`.
@@ -206,12 +213,144 @@ export async function insertOwnerAccessTx(
   return { roleId, assignmentId };
 }
 
-/** Open a transaction just for the OWNER bootstrap (tenant already exists). */
+/**
+ * Thrown by {@link restoreOwnerAccessTx} when a DIFFERENT user already holds
+ * valid OWNER access for this tenant (ADR-016 §26 case D). Recovery never
+ * changes owner automatically or assigns a second bootstrap owner implicitly.
+ */
+export class OwnerRecoveryConflictError extends Error {
+  constructor(readonly tenantId: string) {
+    super(
+      `tenant ${tenantId} already has valid OWNER access for a different user — ` +
+        `owner recovery refuses to change or add an owner implicitly (ADR-016 §26).`,
+    );
+    this.name = "OwnerRecoveryConflictError";
+  }
+}
+
+/**
+ * Thrown by {@link restoreOwnerAccessTx} when the tenant/role state cannot be
+ * safely repaired without guessing (ADR-016 §26 case C). Recovery never
+ * silently overwrites ambiguous or conflicting state — it fails closed with a
+ * diagnostic instead.
+ */
+export class AmbiguousOwnerStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AmbiguousOwnerStateError";
+  }
+}
+
+/**
+ * Restore a COMPLETE, usable OWNER state for `ownerUserId` in a tenant that
+ * currently has no valid owner (ADR-016 §26 recovery branch). "Usable" means
+ * what `resolveTenantContext` actually requires: an ACTIVE `TenantMembership`
+ * PLUS the built-in OWNER `Role` + `RoleAssignment` — not Role/RoleAssignment
+ * alone (the historical defect this corrects: a Role+RoleAssignment with no
+ * membership is invisible to `TenantContext` resolution).
+ *
+ * Idempotent / additive: reuses an existing OWNER role or an existing
+ * membership/assignment for this user rather than re-creating them (never a
+ * raw unique-constraint violation on a documented retry). Fails closed
+ * (throws, changes nothing) rather than guessing when:
+ *   - a DIFFERENT user already holds valid OWNER access ({@link OwnerRecoveryConflictError});
+ *   - this user has a non-ACTIVE (e.g. REVOKED) membership already — recovery
+ *     never silently reactivates a membership an operator deliberately revoked
+ *     ({@link AmbiguousOwnerStateError});
+ *   - a role keyed `"owner"` exists but is not the built-in OWNER shape
+ *     ({@link AmbiguousOwnerStateError}).
+ *
+ * All-or-nothing: the caller opens the transaction, so any thrown error rolls
+ * back every write attempted here, leaving the tenant in its original state.
+ */
+export async function restoreOwnerAccessTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    tenantId: string;
+    ownerUserId: string;
+    /** Durable SystemAuditEvent(s) to append on the SAME transaction. */
+    systemAuditEvents?: readonly SystemAuditWriteInput[];
+  },
+): Promise<OwnerBootstrapResult> {
+  const { tenantId, ownerUserId } = input;
+
+  const role = await tx.role.findUnique({ where: { tenantId_key: { tenantId, key: OWNER_ROLE_KEY } } });
+  if (role && !(role.isSystem && role.grantsAllInTenant)) {
+    throw new AmbiguousOwnerStateError(
+      `tenant ${tenantId} already has a role keyed "${OWNER_ROLE_KEY}" that is not the built-in OWNER role — ` +
+        `owner recovery will not reuse or replace it.`,
+    );
+  }
+
+  if (role) {
+    const assignments = await tx.roleAssignment.findMany({
+      where: { tenantId, roleId: role.id },
+      select: { userId: true },
+    });
+    const assignedUserIds = assignments.map((a) => a.userId);
+    if (assignedUserIds.length > 0) {
+      const activeElsewhere = await tx.tenantMembership.findMany({
+        where: { tenantId, userId: { in: assignedUserIds }, status: "ACTIVE" },
+        select: { userId: true },
+      });
+      if (activeElsewhere.some((m) => m.userId !== ownerUserId)) {
+        throw new OwnerRecoveryConflictError(tenantId);
+      }
+    }
+  }
+
+  const membership = await tx.tenantMembership.findUnique({
+    where: { tenantId_userId: { tenantId, userId: ownerUserId } },
+  });
+  if (membership && membership.status !== "ACTIVE") {
+    throw new AmbiguousOwnerStateError(
+      `user ${ownerUserId} has a ${membership.status} membership in tenant ${tenantId} — ` +
+        `owner recovery will not silently reactivate it. Resolve the membership state first.`,
+    );
+  }
+  if (!membership) {
+    await tx.tenantMembership.create({
+      data: { id: newId(), tenantId, userId: ownerUserId, status: "ACTIVE" },
+    });
+  }
+
+  const roleId = role?.id ?? newId();
+  if (!role) {
+    await tx.role.create({
+      data: {
+        id: roleId,
+        tenantId,
+        key: OWNER_ROLE_KEY,
+        name: "Owner",
+        description: "Full access within this tenant. Built-in, undeletable.",
+        isSystem: true,
+        grantsAllInTenant: true,
+      },
+    });
+  }
+
+  const existingAssignment = await tx.roleAssignment.findUnique({
+    where: { tenantId_userId_roleId: { tenantId, userId: ownerUserId, roleId } },
+  });
+  const assignmentId = existingAssignment?.id ?? newId();
+  if (!existingAssignment) {
+    await tx.roleAssignment.create({
+      data: { id: assignmentId, tenantId, roleId, userId: ownerUserId },
+    });
+  }
+
+  for (const e of input.systemAuditEvents ?? []) {
+    await recordSystemAuditEventTx(tx, e);
+  }
+  return { roleId, assignmentId };
+}
+
+/** Open a transaction just for the OWNER recovery (tenant already exists). */
 export async function bootstrapOwnerAccess(input: {
   tenantId: string;
   ownerUserId: string;
   systemAuditEvents?: readonly SystemAuditWriteInput[];
 }): Promise<OwnerBootstrapResult> {
   const prisma: PrismaClient = getBasePrismaClient();
-  return prisma.$transaction((tx) => insertOwnerAccessTx(tx, input));
+  return prisma.$transaction((tx) => restoreOwnerAccessTx(tx, input));
 }

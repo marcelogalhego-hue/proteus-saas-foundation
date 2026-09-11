@@ -3,6 +3,11 @@
  * real module pulls in the generated Prisma client, so it is loaded LAZILY and
  * tests inject a fake `InstallerDb` — no real database work happens in unit
  * tests (ADR-016 §22).
+ *
+ * `findTenantBootstrapState` (ADR-016 §26) is what makes the documented
+ * idempotent first-tenant-bootstrap behavior real in both production callers
+ * (`cmdInstall`'s optional bootstrap and `cmdTenantBootstrap` /
+ * `workspace:create`) — see `tenant.ts`.
  */
 
 export interface BootstrapUser {
@@ -18,6 +23,19 @@ export interface RegistrySyncSummary {
   unchanged: number;
 }
 
+/**
+ * ADR-016 §26 — the narrow, read-only state a caller needs to decide which of
+ * the four bootstrap cases applies for a slug: absent (`null`); present with
+ * a valid owner (`validOwnerUserIds` non-empty — check whether the supplied
+ * user is in it); present but ownerless (`validOwnerUserIds: []`). "Valid
+ * owner" means an ACTIVE `TenantMembership` AND an OWNER `RoleAssignment` —
+ * what `resolveTenantContext` actually requires, not merely a Role row.
+ */
+export interface TenantBootstrapState {
+  tenantId: string;
+  validOwnerUserIds: string[];
+}
+
 export interface SystemOperationContext {
   actor: { kind: "user" | "service"; id: string };
   reason: string;
@@ -26,6 +44,8 @@ export interface SystemOperationContext {
 
 export interface InstallerDb {
   findUserByEmail(email: string): Promise<BootstrapUser | null>;
+  /** ADR-016 §26 — the real, wired lookup (no longer test-only / optional). */
+  findTenantBootstrapState(slug: string): Promise<TenantBootstrapState | null>;
   runPermissionRegistrySync(
     entries: ReadonlyArray<{ id: string; namespace: string; description: string }>,
     ctx: SystemOperationContext,
@@ -48,6 +68,7 @@ export async function realInstallerDb(): Promise<InstallerDb> {
   const mod = (await import("@proteus/database/installer")) as unknown as InstallerDb;
   return {
     findUserByEmail: mod.findUserByEmail.bind(mod),
+    findTenantBootstrapState: mod.findTenantBootstrapState.bind(mod),
     runPermissionRegistrySync: mod.runPermissionRegistrySync.bind(mod),
     runProvisionTenantWithOwner: mod.runProvisionTenantWithOwner.bind(mod),
     runBootstrapOwnerAccess: mod.runBootstrapOwnerAccess.bind(mod),

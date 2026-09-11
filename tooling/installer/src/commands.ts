@@ -45,7 +45,7 @@ import {
 import { createStorageRoot, inspectStorageRoot } from "./storage.js";
 import { ROOT_STORAGE_WARNING, runningAsRoot, type GetUid } from "./platform.js";
 import { bootstrapFirstTenant } from "./tenant.js";
-import { writeProvenance } from "./provenance.js";
+import { writeProvenance, markFirstTenantBootstrapped } from "./provenance.js";
 import { generateBetterAuthSecret, generateDbPassword, newCorrelationId } from "./secrets.js";
 import { maskEmail, redact } from "./redact.js";
 import { runDoctor } from "./doctor.js";
@@ -364,19 +364,31 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     log(env, config.smtp.skip ? "  · email not configured (stored locally by the app until you set it up)" : "  ✓ email settings look consistent (not tested — send a message from the running app)");
 
     // ---- first workspace / owner --------------------------
+    // No `confirmOwnerBootstrap` here: ADR-016 §31 is ONE consent for the
+    // whole run (the Review screen's "Proceed?", or the non-interactive gate
+    // flags / `--yes`) — case C (an ownerless tenant) proceeds on that same
+    // consent, never a second mid-run prompt.
     let firstTenantBootstrapped = false;
     if (config.bootstrapTenant) {
       const outcome = await bootstrapFirstTenant(config.bootstrapTenant, {
         db,
         ctx: systemContext("install: first tenant / OWNER bootstrap", correlationId),
       });
-      if (outcome.kind === "failed") {
+      if (outcome.kind === "failed" || outcome.kind === "conflict") {
         log(env, `  · first workspace not created — ${outcome.reason}`);
-        log(env, "    (run `pnpm proteus workspace:create` once that person has signed up and verified their email)");
+        if (outcome.kind === "failed") {
+          log(env, "    (run `pnpm proteus workspace:create` once that person has signed up and verified their email)");
+        }
       } else {
-        firstTenantBootstrapped = outcome.kind !== "noop";
+        // provisioned / owner-bootstrapped / noop — a no-op still CONFIRMS the
+        // workspace already has valid OWNER access, so the advisory flag
+        // reflects reality either way (ADR-016 §26/§28).
+        firstTenantBootstrapped = true;
         completed.push(`first workspace: ${outcome.kind}`);
-        log(env, `  ✓ first workspace ${outcome.kind === "noop" ? "already set up" : "created"}`);
+        log(
+          env,
+          `  ✓ first workspace ${outcome.kind === "noop" ? "already set up (OWNER access confirmed, nothing changed)" : "created"}`,
+        );
       }
     }
 
@@ -800,7 +812,12 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
   }
 
   if (cli.flags.dryRun) {
-    log(env, `[dry-run] would resolve user ${maskEmail(bt.ownerEmail)}, require emailVerified, then provisionTenantWithOwnerAccess("${bt.slug}").`);
+    log(
+      env,
+      `[dry-run] would check workspace "${bt.slug}"'s bootstrap state for ${maskEmail(bt.ownerEmail)}, then ` +
+        "provision it if absent, restore OWNER access if it exists without one (with confirmation unless --yes), " +
+        "leave it unchanged if that OWNER access already exists, or fail with a conflict if a different user already owns it.",
+    );
     log(env, "DRY RUN — nothing was changed.");
     return OK;
   }
@@ -814,17 +831,26 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
       const { realPromptIO } = await import("./prompts.js");
       const io = await realPromptIO();
       try {
-        return io.confirm(`Tenant "${bt.slug}" exists without OWNER — bootstrap OWNER access?`);
+        return io.confirm(`Workspace "${bt.slug}" exists without OWNER — restore OWNER access?`);
       } finally {
         io.close();
       }
     },
   });
-  if (outcome.kind === "failed") {
-    log(env, `tenant:bootstrap failed — ${outcome.reason}`);
+
+  if (outcome.kind === "failed" || outcome.kind === "conflict") {
+    log(env, `tenant:bootstrap ${outcome.kind === "conflict" ? "conflict" : "failed"} — ${outcome.reason}`);
     return FAIL;
   }
+  if (outcome.kind === "provisioned" || outcome.kind === "owner-bootstrapped" || outcome.kind === "noop") {
+    // ADVISORY ONLY (ADR-016 §28) — never consulted to decide any mutation
+    // above; this just keeps the local record honest for humans / `doctor`.
+    await markFirstTenantBootstrapped(env.repoRoot);
+  }
   log(env, `tenant:bootstrap ${outcome.kind} for "${outcome.slug}".`);
+  if (outcome.kind === "noop" || outcome.kind === "declined") {
+    log(env, `  ${outcome.reason}`);
+  }
   return OK;
 }
 

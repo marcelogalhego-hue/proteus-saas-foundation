@@ -259,3 +259,35 @@ export async function writeProvenance(repoRoot: string, fields: RuntimeFields): 
   await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o644 });
   return { path, source: src };
 }
+
+export interface MarkFirstTenantBootstrappedResult {
+  path: string;
+  /** `false` when nothing was written — no instance record yet, or already `true`. */
+  changed: boolean;
+}
+
+/**
+ * ADVISORY ONLY (ADR-016 §28/§26) — after the standalone `workspace:create` /
+ * `tenant:bootstrap` command succeeds (new-tenant provisioning, owner
+ * recovery, or a confirmed no-op that already had valid OWNER access), flip
+ * `firstTenantBootstrapped` to `true` in `.proteus/instance.json` if it isn't
+ * already. This flag is NEVER read back to decide a database mutation — the
+ * real database state (via `findTenantBootstrapState`) is always authoritative
+ * for that; this only keeps the advisory record honest for humans/`doctor`.
+ *
+ * Never rewrites `proteus.source.json` (source provenance) and never
+ * recomputes it here — it preserves whatever `source` block the runtime file
+ * already recorded. No-ops (no file write) when there is no instance record
+ * yet (`install` has not run) or the flag is already `true`.
+ */
+export async function markFirstTenantBootstrapped(repoRoot: string): Promise<MarkFirstTenantBootstrappedResult> {
+  const path = provenancePath(repoRoot);
+  const prior = await readProvenance(repoRoot);
+  if (!prior || prior.firstTenantBootstrapped) {
+    return { path, changed: false };
+  }
+  const data: Provenance = { ...prior, lastRunAt: new Date().toISOString(), firstTenantBootstrapped: true };
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o644 });
+  return { path, changed: true };
+}

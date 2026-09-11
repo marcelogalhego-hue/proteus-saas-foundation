@@ -92,9 +92,15 @@ export interface SystemDataAccess {
     status?: TenantStatus;
   }): Promise<TenantRow>;
   /**
-   * Bootstrap OWNER Access (OWNER Role + assignment) for a tenant that already
-   * exists and already has the owner's membership. Transactional. Throws if the
-   * tenant already has an OWNER role.
+   * Restore a COMPLETE, usable OWNER state — ACTIVE `TenantMembership` AND the
+   * built-in OWNER `Role` + `RoleAssignment` — for `ownerUserId` in a tenant
+   * that currently has no valid owner (ADR-016 §26 recovery branch). Creates
+   * only whatever is missing (membership, and/or role, and/or assignment);
+   * never re-creates something that already exists. Transactional:
+   * all-or-nothing. Fails closed (throws, no mutation) rather than guessing
+   * when a DIFFERENT user already holds valid OWNER access, or when this
+   * user's existing membership is not ACTIVE (e.g. REVOKED) — see
+   * `OwnerRecoveryConflictError` / `AmbiguousOwnerStateError`.
    */
   bootstrapTenantOwnerAccess(input: {
     tenantId: string;

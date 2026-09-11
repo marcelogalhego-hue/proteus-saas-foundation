@@ -58,6 +58,7 @@ export { runDoctor, type DoctorReport } from "./doctor.js";
 export {
   readProvenance,
   writeProvenance,
+  markFirstTenantBootstrapped,
   provenancePath,
   sourceProvenancePath,
   readSourceProvenanceFile,
@@ -70,8 +71,9 @@ export {
   type ResolvedSource,
   type ReadSourceResult,
   type WriteProvenanceResult,
+  type MarkFirstTenantBootstrappedResult,
 } from "./provenance.js";
-export { systemContext, type InstallerDb } from "./db-installer.js";
+export { systemContext, realInstallerDb, type InstallerDb, type TenantBootstrapState } from "./db-installer.js";
 export { collectInteractive, type PromptIO, type CollectOptions } from "./prompts.js";
 export {
   cmdInstall,

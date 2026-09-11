@@ -7,7 +7,18 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { bootstrapFirstTenant, runDoctor, cmdInstall, cmdDoctor, commandHelp, parseCli } from "../dist/index.js";
+import {
+  bootstrapFirstTenant,
+  runDoctor,
+  cmdInstall,
+  cmdDoctor,
+  cmdTenantBootstrap,
+  commandHelp,
+  parseCli,
+  realInstallerDb,
+  readProvenance,
+  writeProvenance,
+} from "../dist/index.js";
 
 /** A fake InstallerDb — deliberately has ONLY the sanctioned methods. */
 function fakeDb(over = {}) {
@@ -19,6 +30,8 @@ function fakeDb(over = {}) {
   return {
     _calls: calls,
     findUserByEmail: over.findUserByEmail ?? (async () => null),
+    // ADR-016 §26 — real lookup, no longer test-only/optional. Default: absent.
+    findTenantBootstrapState: over.findTenantBootstrapState ?? (async () => null),
     runProvisionTenantWithOwner: over.runProvisionTenantWithOwner ?? (async (i) => ({ id: "t_1", slug: i.slug, name: i.name, status: "ACTIVE" })),
     runBootstrapOwnerAccess: over.runBootstrapOwnerAccess ?? (async () => ({ roleId: "r", assignmentId: "a" })),
     runPermissionRegistrySync: over.runPermissionRegistrySync ?? (async () => ({ added: 0, reactivated: 0, deactivated: 0, unchanged: 5 })),
@@ -31,6 +44,7 @@ function fakeDb(over = {}) {
 
 const CFG = { slug: "acme", name: "Acme", ownerEmail: "owner@example.com" };
 const CTX = { actor: { kind: "service", id: "proteus-installer" }, reason: "test", correlationId: "c1" };
+const OWNER = { id: "u1", email: CFG.ownerEmail, emailVerified: true };
 
 test("bootstrapFirstTenant: user missing -> failed, no provision call", async () => {
   const db = fakeDb({ findUserByEmail: async () => null });
@@ -46,10 +60,13 @@ test("bootstrapFirstTenant: unverified user -> failed", async () => {
   assert.match(out.reason, /not verified/i);
 });
 
-test("bootstrapFirstTenant: verified + no tenant -> provisioned via control plane (no user insert, no invite)", async () => {
+// --- case A -----------------------------------------------------------
+
+test("case A — absent slug -> provisioned via control plane (no user insert, no invite)", async () => {
   let provisioned = null;
   const db = fakeDb({
-    findUserByEmail: async () => ({ id: "u1", email: CFG.ownerEmail, emailVerified: true }),
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => null,
     runProvisionTenantWithOwner: async (i) => {
       provisioned = i;
       return { id: "t1", slug: i.slug, name: i.name, status: "ACTIVE" };
@@ -63,12 +80,116 @@ test("bootstrapFirstTenant: verified + no tenant -> provisioned via control plan
   assert.equal(db.createInvite, undefined);
 });
 
-test("bootstrapFirstTenant: existing tenant with OWNER -> noop; without OWNER -> owner-bootstrapped", async () => {
-  const db = fakeDb({ findUserByEmail: async () => ({ id: "u1", email: CFG.ownerEmail, emailVerified: true }) });
-  const withOwner = await bootstrapFirstTenant(CFG, { db, ctx: CTX, findTenant: async () => ({ id: "t1", hasOwner: true }) });
-  assert.equal(withOwner.kind, "noop");
-  const without = await bootstrapFirstTenant(CFG, { db, ctx: CTX, findTenant: async () => ({ id: "t1", hasOwner: false }) });
-  assert.equal(without.kind, "owner-bootstrapped");
+// --- case B -------------------------------------------------------------
+
+test("case B — repeated same slug + same verified owner -> clean no-op, no mutation call", async () => {
+  let provisionCalled = false;
+  let bootstrapCalled = false;
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["u1"] }),
+    runProvisionTenantWithOwner: async () => {
+      provisionCalled = true;
+      throw new Error("must not be called");
+    },
+    runBootstrapOwnerAccess: async () => {
+      bootstrapCalled = true;
+      throw new Error("must not be called");
+    },
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX });
+  assert.equal(out.kind, "noop");
+  assert.match(out.reason, /already has the requested OWNER access/i);
+  assert.equal(provisionCalled, false, "no-op must never provision");
+  assert.equal(bootstrapCalled, false, "no-op must never call owner recovery");
+});
+
+test("case B repeated: identical invocation twice makes the SAME zero mutation calls both times", async () => {
+  const calls = [];
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["u1"] }),
+    runProvisionTenantWithOwner: async () => calls.push("provision"),
+    runBootstrapOwnerAccess: async () => calls.push("bootstrap"),
+  });
+  await bootstrapFirstTenant(CFG, { db, ctx: CTX });
+  await bootstrapFirstTenant(CFG, { db, ctx: CTX });
+  assert.deepEqual(calls, [], "repeated successful invocation never mutates");
+});
+
+// --- case C ---------------------------------------------------------------
+
+test("case C — tenant ownerless + confirmed -> owner-bootstrapped via the real lookup's tenantId", async () => {
+  let recovered = null;
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: [] }),
+    runBootstrapOwnerAccess: async (i) => {
+      recovered = i;
+      return { roleId: "r", assignmentId: "a" };
+    },
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX, confirmOwnerBootstrap: async () => true });
+  assert.equal(out.kind, "owner-bootstrapped");
+  assert.deepEqual(recovered, { tenantId: "t1", ownerUserId: "u1" });
+});
+
+test("case C — ownerless WITHOUT confirmation -> declined, no mutation call at all", async () => {
+  let bootstrapCalled = false;
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: [] }),
+    runBootstrapOwnerAccess: async () => {
+      bootstrapCalled = true;
+    },
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX, confirmOwnerBootstrap: async () => false });
+  assert.equal(out.kind, "declined");
+  assert.equal(bootstrapCalled, false);
+});
+
+test("case C — no confirm gate supplied at all (cmdInstall's single up-front consent) -> proceeds without asking", async () => {
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: [] }),
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX }); // no confirmOwnerBootstrap
+  assert.equal(out.kind, "owner-bootstrapped");
+});
+
+test("case C — the recovery primitive's fail-closed diagnostic becomes a clean `failed` outcome, never an uncaught throw", async () => {
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: [] }),
+    runBootstrapOwnerAccess: async () => {
+      throw new Error('user u1 has a REVOKED membership in tenant t1 — owner recovery will not silently reactivate it.');
+    },
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX, confirmOwnerBootstrap: async () => true });
+  assert.equal(out.kind, "failed");
+  assert.match(out.reason, /REVOKED membership/);
+});
+
+// --- case D -----------------------------------------------------------------
+
+test("case D — valid OWNER belongs to a different user -> explicit conflict, no mutation call", async () => {
+  let provisionCalled = false;
+  let bootstrapCalled = false;
+  const db = fakeDb({
+    findUserByEmail: async () => OWNER,
+    findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["someone-else"] }),
+    runProvisionTenantWithOwner: async () => {
+      provisionCalled = true;
+    },
+    runBootstrapOwnerAccess: async () => {
+      bootstrapCalled = true;
+    },
+  });
+  const out = await bootstrapFirstTenant(CFG, { db, ctx: CTX });
+  assert.equal(out.kind, "conflict");
+  assert.match(out.reason, /already has OWNER access for a different user/i);
+  assert.equal(provisionCalled, false);
+  assert.equal(bootstrapCalled, false);
 });
 
 async function fixtureRepo() {
@@ -201,4 +322,124 @@ test("parseCli: non-interactive install missing required -> assembled errors sur
   );
   assert.equal(code, 1);
   assert.match(out.join("\n"), /missing or not valid/i);
+});
+
+// ---------------------------------------------------------------------------
+// ADR-016 §26 — real production wiring: `realInstallerDb()`, `workspace:create`
+// / `tenant:bootstrap`, and the advisory `firstTenantBootstrapped` flag.
+// ---------------------------------------------------------------------------
+
+test("realInstallerDb(): the REAL @proteus/database/installer binding exposes findTenantBootstrapState (no longer test-only)", async () => {
+  const db = await realInstallerDb();
+  assert.equal(typeof db.findTenantBootstrapState, "function");
+  assert.equal(typeof db.runBootstrapOwnerAccess, "function");
+  assert.equal(typeof db.findUserByEmail, "function");
+});
+
+function tenantBootstrapEnv(dir, over = {}) {
+  const out = [];
+  return {
+    out,
+    env: {
+      repoRoot: dir,
+      argv: [],
+      env: { DATABASE_URL: "postgresql://acme_app:pw@127.0.0.1:5432/acme?schema=public" },
+      out: (l) => out.push(l),
+      err: (l) => out.push(l),
+      installerDb: async () => fakeDb(over.db ?? {}),
+      ...over.env,
+    },
+  };
+}
+
+test("workspace:create / tenant:bootstrap: real wiring supplies the lookup (case A -> provisioned)", async () => {
+  const dir = await fixtureRepo();
+  const lookupCalls = [];
+  const { env, out } = tenantBootstrapEnv(dir, {
+    db: {
+      findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+      findTenantBootstrapState: async (slug) => {
+        lookupCalls.push(slug);
+        return null;
+      },
+    },
+  });
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 0, out.join("\n"));
+  assert.deepEqual(lookupCalls, ["acme"]);
+  assert.match(out.join("\n"), /provisioned/);
+});
+
+test("workspace:create: successful new-tenant provisioning (case A) also sets the advisory provenance flag", async () => {
+  const dir = await fixtureRepo();
+  await writeProvenance(dir, { environmentName: "production", appUrl: "https://a.example", databaseName: null, databaseHost: "h:5432", storageProvider: "local", storageRoot: "/x", migrationsAppliedThrough: null, firstTenantBootstrapped: false });
+  const { env, out } = tenantBootstrapEnv(dir, {
+    db: {
+      findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+      findTenantBootstrapState: async () => null,
+    },
+  });
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 0, out.join("\n"));
+  assert.equal((await readProvenance(dir)).firstTenantBootstrapped, true);
+});
+
+test("workspace:create: repeated identical invocation -> clean no-op, no raw P2002, provenance flag set", async () => {
+  const dir = await fixtureRepo();
+  await writeProvenance(dir, { environmentName: "production", appUrl: "https://a.example", databaseName: null, databaseHost: "h:5432", storageProvider: "local", storageRoot: "/x", migrationsAppliedThrough: null, firstTenantBootstrapped: false });
+  const { env, out } = tenantBootstrapEnv(dir, {
+    db: {
+      findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+      findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["u1"] }),
+      runProvisionTenantWithOwner: async () => {
+        throw Object.assign(new Error("Unique constraint failed on the fields: (`slug`)"), { code: "P2002" });
+      },
+    },
+  });
+  const code1 = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  const code2 = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code1, 0);
+  assert.equal(code2, 0, "a second identical run is still a clean success");
+  assert.ok(!out.join("\n").match(/P2002|Unique constraint/), "no raw Prisma error ever surfaced");
+  assert.equal((await readProvenance(dir)).firstTenantBootstrapped, true);
+});
+
+test("workspace:create: a DIFFERENT-owner conflict exits FAIL, makes no mutation call, and does NOT set the provenance flag", async () => {
+  const dir = await fixtureRepo();
+  await writeProvenance(dir, { environmentName: "production", appUrl: "https://a.example", databaseName: null, databaseHost: "h:5432", storageProvider: "local", storageRoot: "/x", migrationsAppliedThrough: null, firstTenantBootstrapped: false });
+  let mutated = false;
+  const { env, out } = tenantBootstrapEnv(dir, {
+    db: {
+      findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+      findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: ["someone-else"] }),
+      runProvisionTenantWithOwner: async () => { mutated = true; },
+      runBootstrapOwnerAccess: async () => { mutated = true; },
+    },
+  });
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 1);
+  assert.match(out.join("\n"), /conflict.*different user/i);
+  assert.equal(mutated, false);
+  assert.equal((await readProvenance(dir)).firstTenantBootstrapped, false, "a rejected conflict never marks the workspace bootstrapped");
+});
+
+test("workspace:create: an ownerless tenant with --yes (pre-authorized confirmation) restores OWNER access and sets the provenance flag", async () => {
+  const dir = await fixtureRepo();
+  await writeProvenance(dir, { environmentName: "production", appUrl: "https://a.example", databaseName: null, databaseHost: "h:5432", storageProvider: "local", storageRoot: "/x", migrationsAppliedThrough: null, firstTenantBootstrapped: false });
+  let recovered = null;
+  const { env, out } = tenantBootstrapEnv(dir, {
+    db: {
+      findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+      findTenantBootstrapState: async () => ({ tenantId: "t1", validOwnerUserIds: [] }),
+      runBootstrapOwnerAccess: async (i) => { recovered = i; return { roleId: "r", assignmentId: "a" }; },
+    },
+  });
+  // `--yes` satisfies the confirmation gate without a real prompt (the
+  // DECLINED path itself is unit-tested directly against `bootstrapFirstTenant`
+  // above, where injecting a `confirmOwnerBootstrap` that resolves `false` is
+  // straightforward; here we confirm the CLI wires case C end-to-end).
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 0, out.join("\n"));
+  assert.deepEqual(recovered, { tenantId: "t1", ownerUserId: "u1" });
+  assert.equal((await readProvenance(dir)).firstTenantBootstrapped, true);
 });

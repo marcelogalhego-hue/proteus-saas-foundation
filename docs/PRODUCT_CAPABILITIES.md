@@ -1207,8 +1207,11 @@ the server infrastructure around the application.
 - An **optional, audited first workspace/owner bootstrap**: the operator signs
   up and verifies their email through the normal authentication flow, then the
   installer attaches owner access to that verified account through the audited
-  administrative path. The installer never creates a login account itself and
-  never issues an owner invitation.
+  administrative path. Safe to repeat: running the same command again when
+  that workspace already has that owner changes nothing; if the workspace
+  already belongs to a different owner it fails with a clear message rather
+  than reassigning ownership. The installer never creates a login account
+  itself and never issues an owner invitation.
 - A read-only **`doctor`** health command (PASS / WARN / FAIL, JSON output) that
   never changes anything.
 - A **`--dry-run`** mode that writes nothing and shows a real, read-only
