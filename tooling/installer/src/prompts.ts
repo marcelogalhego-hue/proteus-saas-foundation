@@ -1,4 +1,4 @@
-import type { RawInput } from "./config.js";
+import { isLocalHost, type RawInput } from "./config.js";
 import type { DerivedDefaults } from "./derive.js";
 
 /**
@@ -134,6 +134,15 @@ export async function collectInteractive(
       r.createDatabase = true;
       r.dbHost = await ask(r.dbHost, "  PostgreSQL host", d?.dbHost ?? "localhost");
       r.dbPort = await ask(r.dbPort, "  PostgreSQL port", d?.dbPort ?? "5432");
+      if (isLocalHost(r.dbHost ?? "") && !r.adminUser) {
+        const suggested = d?.bootstrapDatabaseRole ?? "proteus_installer";
+        io.print?.(
+          "\n  Proteus needs a temporary PostgreSQL admin login that can create databases and logins.\n" +
+            "  If you haven't created one yet, run this once as a PostgreSQL superuser:\n" +
+            "    sudo -u postgres psql -c \\\n" +
+            `      "CREATE ROLE ${suggested} LOGIN PASSWORD '<choose a password>' CREATEDB CREATEROLE NOSUPERUSER;"`,
+        );
+      }
       r.adminUser = await ask(r.adminUser, "  Installer/admin login", d?.bootstrapDatabaseRole);
       r.adminPassword = r.adminPassword ?? (await io.secret("  Installer/admin password: "));
       r.dbName = await ask(r.dbName, "  Application database name", d?.appDatabaseName);

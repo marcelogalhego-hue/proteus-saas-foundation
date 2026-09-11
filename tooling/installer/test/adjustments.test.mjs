@@ -150,6 +150,7 @@ test("collectInteractive: create-database path — semantic admin fields, NEVER 
     "/srv/acme-storage", // storage folder
   ];
   const secrets = [];
+  const printed = [];
   let i = 0;
   const io = {
     question: async () => answers[i++] ?? "",
@@ -158,6 +159,7 @@ test("collectInteractive: create-database path — semantic admin fields, NEVER 
       return "adminpw";
     },
     confirm: async () => false,
+    print: (l) => printed.push(l),
     close: () => {},
   };
   const raw = await collectInteractive(io, {}, { advanced: false });
@@ -169,12 +171,92 @@ test("collectInteractive: create-database path — semantic admin fields, NEVER 
   assert.equal(raw.adminDatabaseUrl, undefined, "no URL is ever requested");
   assert.equal(raw.databaseUrl, undefined);
   assert.ok(secrets.some((s) => /admin password/i.test(s)));
+  // Local Postgres Admin UX: the create-role instruction is shown BEFORE the
+  // admin login/password prompt, not just after a failed connection.
+  assert.ok(printed.some((l) => l.includes("sudo -u postgres psql -c")));
+  assert.ok(printed.some((l) => l.includes("CREATE ROLE proteus_installer")));
 
   const assembled = assembleConfig(raw, {}, REPO);
   assert.equal(assembled.errors.length, 0, assembled.errors.join("; "));
   assert.equal(assembled.config.db.mode, "create");
   // admin URL built internally from the semantic parts
   assert.match(assembled.config.db.adminDatabaseUrl, /^postgresql:\/\/acme_installer:adminpw@localhost:5432\/postgres\?/);
+});
+
+test("collectInteractive: create-database path — the suggested role name in the create-role instruction follows the derived <slug>_installer default", async () => {
+  const answers = [
+    "https://app.example.com",
+    "Acme",
+    "",
+    "",
+    "",
+    "acme_installer",
+    "acme",
+    "acme_app",
+    "/srv/acme-storage",
+  ];
+  const printed = [];
+  let i = 0;
+  const io = {
+    question: async () => answers[i++] ?? "",
+    secret: async () => "adminpw",
+    confirm: async () => false,
+    print: (l) => printed.push(l),
+    close: () => {},
+  };
+  const derived = { environmentName: "production", defaultLocale: "en-US", dbHost: "localhost", dbPort: "5432", bootstrapDatabaseRole: "acme_installer" };
+  await collectInteractive(io, {}, { advanced: false, derived });
+  assert.ok(printed.some((l) => l.includes("CREATE ROLE acme_installer")));
+});
+
+test("collectInteractive: create-database path — a REMOTE host prints no local admin-role instruction", async () => {
+  const answers = [
+    "https://app.example.com",
+    "Acme",
+    "",
+    "db.internal.example", // host — not local
+    "",
+    "acme_installer",
+    "acme",
+    "acme_app",
+    "/srv/acme-storage",
+  ];
+  const printed = [];
+  let i = 0;
+  const io = {
+    question: async () => answers[i++] ?? "",
+    secret: async () => "adminpw",
+    confirm: async () => false,
+    print: (l) => printed.push(l),
+    close: () => {},
+  };
+  await collectInteractive(io, {}, { advanced: false });
+  assert.ok(!printed.some((l) => l.includes("sudo -u postgres")));
+});
+
+test("collectInteractive: create-database path — an already-supplied admin login skips the instruction", async () => {
+  const answers = [
+    "https://app.example.com",
+    "Acme",
+    "",
+    "",
+    "",
+    // adminUser already set below via base RawInput -> not asked, not re-instructed
+    "acme",
+    "acme_app",
+    "/srv/acme-storage",
+  ];
+  const printed = [];
+  let i = 0;
+  const io = {
+    question: async () => answers[i++] ?? "",
+    secret: async () => "adminpw",
+    confirm: async () => false,
+    print: (l) => printed.push(l),
+    close: () => {},
+  };
+  await collectInteractive(io, { adminUser: "acme_installer" }, { advanced: false });
+  assert.ok(!printed.some((l) => l.includes("sudo -u postgres")));
 });
 
 test("collectInteractive: --advanced exposes SSL + environment + admin-database prompts", async () => {

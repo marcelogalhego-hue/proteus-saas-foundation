@@ -63,7 +63,7 @@ function quoteIdent(id: string): string {
 export type DbClassification = "empty" | "proteus" | "foreign";
 
 /** Buyer-facing failure category for a failed connection attempt. */
-export type ConnErrorKind = "unreachable" | "auth" | "missing-db" | "unknown";
+export type ConnErrorKind = "unreachable" | "auth" | "role-missing" | "missing-db" | "unknown";
 
 export interface ConnectivityReport {
   reachable: boolean;
@@ -77,7 +77,11 @@ export interface ConnectivityReport {
 /** Classify a raw pg/libpq connection error into a buyer-facing category. */
 export function classifyConnError(message: string): ConnErrorKind {
   const m = message.toLowerCase();
-  if (/password authentication failed|no password supplied|role .* does not exist|authentication failed|pg_hba/.test(m)) {
+  // Checked BEFORE the generic auth bucket: "role ... does not exist" means the
+  // login was never created (e.g. the suggested Mode A bootstrap role) — a
+  // fundamentally different, more actionable case than a wrong password.
+  if (/role .* does not exist/.test(m)) return "role-missing";
+  if (/password authentication failed|no password supplied|authentication failed|pg_hba/.test(m)) {
     return "auth";
   }
   if (/database .* does not exist/.test(m)) return "missing-db";

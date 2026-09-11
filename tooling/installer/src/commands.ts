@@ -587,6 +587,17 @@ async function detectState(
       // pre-mutation: is the admin/bootstrap login usable, and can it create?
       const priv = await probeAdmin(pg, config.db.adminDatabaseUrl);
       if (!priv.reachable) {
+        if (priv.errorKind === "role-missing") {
+          const adminUser = adminUserOf(config.db.adminDatabaseUrl);
+          d.dbError =
+            `The installer/admin login "${adminUser}" does not exist yet in PostgreSQL.\n` +
+            `  What to do next: create it once, as a PostgreSQL superuser:\n` +
+            `      sudo -u postgres psql -c \\\n` +
+            `        "CREATE ROLE ${adminUser} LOGIN PASSWORD '<choose a password>' CREATEDB CREATEROLE NOSUPERUSER;"\n` +
+            `  Then re-run and give that login + password to Proteus.\n` +
+            `  Safe to re-run: yes — nothing was changed.`;
+          return d;
+        }
         d.dbError = connErrorMessageFor(priv.errorKind ?? "unknown", "the database", "installer/admin");
         return d;
       }
@@ -642,6 +653,12 @@ function connErrorMessageFor(kind: ConnErrorKind, who: string, credWord: string)
       return (
         `PostgreSQL refused the ${credWord} login (wrong username or password, or that login is not allowed from here).\n` +
         `  What to do next: check the ${credWord} username and password, then re-run.\n` +
+        `  Safe to re-run: yes — nothing was changed.`
+      );
+    case "role-missing":
+      return (
+        `The ${credWord} login does not exist yet in PostgreSQL.\n` +
+        `  What to do next: check the ${credWord} username, or create that login, then re-run.\n` +
         `  Safe to re-run: yes — nothing was changed.`
       );
     case "missing-db":

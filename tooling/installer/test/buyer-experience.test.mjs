@@ -142,11 +142,14 @@ test("applyDerived: fills only undefined fields, never overrides an explicit val
 // connection error classification + admin privilege probe
 // ---------------------------------------------------------------------------
 
-test("classifyConnError: unreachable vs auth vs missing-db", () => {
+test("classifyConnError: unreachable vs auth vs role-missing vs missing-db", () => {
   assert.equal(classifyConnError("connect ECONNREFUSED 127.0.0.1:5432"), "unreachable");
   assert.equal(classifyConnError("getaddrinfo ENOTFOUND db.internal"), "unreachable");
   assert.equal(classifyConnError('password authentication failed for user "acme_installer"'), "auth");
-  assert.equal(classifyConnError('role "nope" does not exist'), "auth");
+  // "role ... does not exist" is its own kind — a missing bootstrap role is a
+  // different, more actionable case than a wrong password (Local Postgres
+  // Admin UX improvement).
+  assert.equal(classifyConnError('role "nope" does not exist'), "role-missing");
   assert.equal(classifyConnError('database "acme" does not exist'), "missing-db");
 });
 
@@ -261,6 +264,30 @@ test("cmdInstall: Mode A — admin login without CREATEDB/CREATEROLE fails BEFOR
   assert.match(text, /ALTER ROLE .*CREATEDB CREATEROLE/);
   assert.match(text, /Safe to re-run:\s*yes/i);
   assert.equal(applied.length, 0, "no CREATE ROLE / CREATE DATABASE was issued");
+});
+
+test("cmdInstall: Mode A — admin login does not exist yet -> actionable CREATE ROLE guidance (Local Postgres Admin UX), not a generic 'wrong password' message", async () => {
+  const dir = await fixtureRepo();
+  const { env, out } = installEnv(dir, {
+    pg: unreachablePg('role "pilotapp_installer" does not exist'),
+  });
+  const code = await cmdInstall(
+    env,
+    parseCli([
+      "install", "--non-interactive", "--yes", "--create-database",
+      "--app-url", "https://app.example.com",
+      "--admin-user", "pilotapp_installer",
+      "--db-name", "pilotapp", "--db-role", "pilotapp_app",
+      "--storage-root", join(dirname(dir), "s"),
+    ]),
+  );
+  const text = out.join("\n");
+  assert.equal(code, 1);
+  assert.match(text, /installer\/admin login "pilotapp_installer" does not exist yet in PostgreSQL/);
+  assert.match(text, /sudo -u postgres psql -c/);
+  assert.match(text, /CREATE ROLE pilotapp_installer LOGIN PASSWORD .* CREATEDB CREATEROLE NOSUPERUSER/);
+  assert.match(text, /Safe to re-run:\s*yes/i);
+  assert.doesNotMatch(text, /wrong username or password/i);
 });
 
 test("cmdInstall: unreachable PostgreSQL fails before mutation with 'not reachable' + safe-to-re-run", async () => {
