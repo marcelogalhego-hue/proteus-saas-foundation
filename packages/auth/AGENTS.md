@@ -81,7 +81,7 @@ Adding the `twoFactor` plugin pushed `auth`'s inferred type over a threshold whe
 - This package owns identity, authentication, sessions, OAuth, Email OTP, TOTP 2FA, and — once that later task starts — organization lifecycle, memberships, and invitations. It never implements Tenant, permissions, policies, or entitlements — those belong to `packages/tenancy` and `packages/access`.
 - Never let `session`/cookie data (e.g. `session.user.role`) be used elsewhere as an authorization decision; that is `packages/access`'s job.
 - `AuthenticatedActor`/`AuthSession`/`AuthUser` carry authentication/identity fields only — never a current tenant, permission, application role, or entitlement. If a caller needs one of those, it belongs in `packages/tenancy`/`packages/access`, composed alongside the actor, not merged into it.
-- **`trustedOrigins` is declared explicitly** in `src/server/auth.ts`: `trustedOrigins: [authEnv.origin]`, from the same `getAuthEnv()` call as `secret`/`baseURL`. Better Auth 1.7.2 already derives one trusted origin from `baseURL` internally, but that derivation is implicit and lives entirely inside Better Auth — declaring it here from `@proteus/config`'s validated, normalized `AuthEnv.origin` (not the raw `baseUrl`, which may carry a path) makes it an explicit, tested Foundation invariant instead of a silent dependency on Better Auth's internals, and is what closes a reverse-proxy `INVALID_ORIGIN` failure on first sign-up even when `BETTER_AUTH_URL` is "correctly" configured. One canonical entry only — never a wildcard, never `localhost` in production, never `disableOriginCheck`/`disableCSRFCheck`. This is unrelated to the proxy-compat rule below (a different, opt-in, duplicate-`Origin`-header normalization — that layer must still never touch `trustedOrigins` itself).
+- **`trustedOrigins` is declared explicitly** in `src/server/auth.ts`: `trustedOrigins: [authEnv.origin]`, from the same `getAuthEnv()` call as `secret`/`baseURL`. Better Auth 1.7.2 already derives one trusted origin from `baseURL` internally, but that derivation is implicit and lives entirely inside Better Auth — declaring it here from `@proteus/config`'s validated, normalized `AuthEnv.origin` (not the raw `baseUrl`, which may carry a path) makes it an explicit, tested Foundation invariant instead of a silent dependency on Better Auth's internals, and turns a malformed `BETTER_AUTH_URL` into a loud startup failure instead of a silent one at first sign-up. One canonical entry only — never a wildcard, never `localhost` in production, never `disableOriginCheck`/`disableCSRFCheck`. **This is NOT a fix for a proxy that duplicates the `Origin` header** — that confirmed pilot-product incident (CyberPanel/OpenLiteSpeed) was already solved by the pre-existing ADR-009 `PROTEUS_PROXY_COMPAT=cyberpanel-ols` below, which that deployment simply hadn't enabled; this hardening is independent of and unrelated to that mechanism, and enabling it never touches `trustedOrigins`.
 
 ## Reverse-proxy Origin compatibility (ADR-009)
 
@@ -110,7 +110,10 @@ rule before Next.js's Server Action origin check (that check is outside
   `@proteus/config`. Keep `packages/config/src/proxy-compat.ts` free of
   side-effecting imports and `process.env` so it stays pure, client-safe, and
   unit-testable (`packages/config/test/proxy-compat.test.mjs`; the real Better
-  Auth trust-decision test is `packages/auth/test/proxy-compat.test.mjs`).
+  Auth trust-decision test is `packages/auth/test/proxy-compat.test.mjs`;
+  `packages/auth/test/reverse-proxy-duplicate-origin.test.mjs` additionally
+  proves it composes safely with the explicit `trustedOrigins` declaration —
+  enabling this mode never changes that list).
 - A different proxy defect gets a **new named `PROTEUS_PROXY_COMPAT` mode**
   with its own written analysis and tests — do not loosen the `cyberpanel-ols`
   rule or turn this into a generic header de-duplicator. Full rationale:

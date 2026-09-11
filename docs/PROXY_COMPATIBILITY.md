@@ -152,6 +152,14 @@ trust are **separate concerns**. Collapsing a duplicate never grants trust.
 - The setting is server-side and never reaches the client.
 - With the setting unset, both guards are identity functions and behavior is
   byte-for-byte identical to a build without them.
+- This layer is independent of, and composes safely with, Better Auth's
+  `trustedOrigins` — `packages/auth/src/server/auth.ts` declares
+  `trustedOrigins: [authEnv.origin]` explicitly (the canonical `BETTER_AUTH_URL`
+  origin, validated and normalized by `@proteus/config`'s `normalizeAuthOrigin`).
+  Enabling `PROTEUS_PROXY_COMPAT` never reads, adds to, or otherwise touches
+  that list; it only ever collapses a duplicated copy of whatever `Origin` the
+  browser actually sent, before Better Auth compares it against that list.
+  Confirmed by `packages/auth/test/reverse-proxy-duplicate-origin.test.mjs`.
 
 ### X-Forwarded-Proto
 
@@ -210,3 +218,7 @@ succeeds and persists, and a request with a bogus `Origin` is still rejected.
 - `apps/web/proxy.ts` — guard #2 (Next.js Server Action / app-route path).
 - `packages/config/test/proxy-compat.test.mjs`,
   `packages/auth/test/proxy-compat.test.mjs` — the tests.
+- `packages/auth/test/reverse-proxy-duplicate-origin.test.mjs` — end-to-end
+  proof against an `auth` instance shaped like the real Foundation config
+  (explicit `trustedOrigins`), confirming the compat layer and the
+  trusted-origin declaration compose safely.

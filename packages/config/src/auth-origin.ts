@@ -14,11 +14,12 @@
  *
  * Rejects a relative value, a non-URL string, and any non-http(s) scheme
  * (`ftp:`, `mailto:`, a bare host with no scheme, …) — Better Auth's origin
- * check is meaningless for anything else, and a misconfigured
- * `BETTER_AUTH_URL` must fail loudly at startup rather than silently produce
- * a `trustedOrigins` entry that can never match a real browser `Origin`
- * header (the buyer-facing symptom: a successful install, then `INVALID_ORIGIN`
- * on the very first live sign-up).
+ * check is meaningless for anything else, and a misconfigured `BETTER_AUTH_URL`
+ * should fail loudly at startup rather than silently produce a `trustedOrigins`
+ * entry that can never match a real browser `Origin` header. (A reverse proxy
+ * that *duplicates* an otherwise well-formed `Origin` header is a separate,
+ * already-solved failure mode — ADR-009's `PROTEUS_PROXY_COMPAT`, not this
+ * validation; see `docs/PROXY_COMPATIBILITY.md`.)
  */
 export function normalizeAuthOrigin(value: string, envVarName = "BETTER_AUTH_URL"): string {
   let parsed: URL;

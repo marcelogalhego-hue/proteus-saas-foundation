@@ -1,17 +1,26 @@
-// Better Auth `trustedOrigins` hardening (reverse-proxy origin fix).
+// Better Auth `trustedOrigins` hardening — independent correctness/clarity
+// improvement, NOT a fix for any specific reverse-proxy incident.
 //
-// Root cause this closes: Better Auth 1.7.2 already derives ONE trusted
-// origin from `baseURL` internally (see `packages/auth/test/proxy-compat.test.mjs`'s
-// own comment: "trustedOrigins defaults to [baseURL]"), but that derivation
-// was entirely IMPLICIT — nothing in Proteus's own config declared, validated,
-// or tested it. `packages/auth/src/server/auth.ts` now declares
+// Better Auth 1.7.2 already derives ONE trusted origin from `baseURL`
+// internally (see `packages/auth/test/proxy-compat.test.mjs`'s own comment:
+// "trustedOrigins defaults to [baseURL]"), but that derivation was entirely
+// IMPLICIT — nothing in Proteus's own config declared, validated, or tested
+// it. `packages/auth/src/server/auth.ts` now declares
 // `trustedOrigins: [authEnv.origin]` explicitly, built from the SAME
 // `getAuthEnv()` call as `baseURL`, using `@proteus/config`'s
 // `normalizeAuthOrigin` — the exact `scheme://host[:port]` form Better Auth's
 // exact-match origin comparison requires (a raw URL with a path or trailing
 // slash would still happen to work today only because Better Auth calls
 // `new URL(...).origin` on it internally; asserting the ALREADY-normalized
-// form here removes that reliance).
+// form here removes that reliance). This makes a malformed `BETTER_AUTH_URL`
+// fail loudly at startup instead of silently at first sign-up.
+//
+// This is UNRELATED to a reverse proxy duplicating the `Origin` header
+// (confirmed on a pilot product's CyberPanel/OpenLiteSpeed deployment) — that was
+// already solved by the pre-existing ADR-009 `PROTEUS_PROXY_COMPAT=cyberpanel-ols`
+// (`packages/auth/src/server/handlers.ts`), which the deployment simply had not
+// enabled. See `packages/auth/test/reverse-proxy-duplicate-origin.test.mjs` and
+// `docs/PROXY_COMPATIBILITY.md`.
 //
 // This file cannot import `packages/auth/src/server/auth.ts` itself (it pulls
 // in `@proteus/database/auth-adapter`, requiring a live Postgres) or
