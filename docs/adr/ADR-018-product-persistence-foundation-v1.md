@@ -108,10 +108,15 @@ public contract is deliberately **narrow**:
    ambient `TenantScope`, where `prisma` is the existing `TenantContext`-bound
    scoped client (`getScopedPrismaClient()` — `base.$extends(
    tenantScopeExtension)`). A tenant-owned operation that escapes the callback
-   fails closed with `TenantScopeRequiredError`. Also exported: the
-   `ProductTenantDb` / `TenantScope` types and those two error classes. Nothing
-   else — no base client, no `getScopedPrismaClient` / `runWithTenantScope` /
-   `mintTenantScope`, no extension internals.
+   fails closed with `TenantScopeRequiredError`. It also re-exports **`newId`**
+   — the canonical Foundation UUIDv7 generator (ADR-007) — so product code mints
+   tenant-owned entity ids the Foundation way (`data: { id: newId(), … }`) with
+   no separate generator, no Prisma `@default(uuid())`, and no database UUID
+   default; product models declare an explicit `id String @id @db.Uuid` with no
+   `@default`. Also exported: the `ProductTenantDb` / `TenantScope` types and
+   the two error classes. Nothing else — no base client, no
+   `getScopedPrismaClient` / `runWithTenantScope` / `mintTenantScope`, no
+   `isValidUuid` / `isValidUuidV7` / raw `uuid`, no extension internals.
 2. Products **build their own repositories** on top of this accessor.
 3. Product repository / domain logic remains **product-owned** and lives outside
    foundation packages.
@@ -234,6 +239,14 @@ is byte-identical before and after a product adds a model; the `_product_`
 migration contains the required tenant FK; and `proteus create` from the derived
 product yields a next product that still passes `prisma validate` / `prisma
 generate`.
+
+**Primary keys — ADR-007, unchanged.** Product-owned persistent entities use the
+Foundation ID policy defined by **ADR-007** (application-generated UUIDv7; one
+canonical generator; no database default for a persistent-entity primary key),
+reached through this same public boundary: `newId` is re-exported from
+`@proteus/database/product`. A product model declares `id String @id @db.Uuid`
+with **no** `@default(...)`, and writes `data: { id: newId(), … }`. ADR-007
+remains the source of truth for ID generation; this is only a cross-reference.
 
 ### 6. Shared migration history — a KNOWN, UNSOLVED v1 pressure point
 
@@ -422,9 +435,15 @@ Persistence v2" ADR:
   project, **one** foundation-owned generated client, and **one** append-only
   migration history.
 - The **only** public product persistence entrypoint is
-  `@proteus/database/product`. Product code never imports the base Prisma
-  client, `tenantScopeExtension`, the `AsyncLocalStorage` primitives, or any
-  other non-public `@proteus/database` machinery.
+  `@proteus/database/product` (`withProductTenantDb`, `newId`, the
+  `ProductTenantDb` / `TenantScope` types, the two isolation errors). Product
+  code never imports the base Prisma client, `tenantScopeExtension`, the
+  `AsyncLocalStorage` primitives, a private ID helper, an alternative UUID
+  algorithm, or any other non-public `@proteus/database` machinery.
+- Product-owned persistent entities follow ADR-007: an explicit
+  `id String @id @db.Uuid` with **no** `@default`, minted by `newId()` from
+  `@proteus/database/product`. No Prisma `@default(uuid())`, no database UUID
+  default, no second generator.
 - Product-authored files under `packages/database` are limited to
   `prisma/schema/product/**` and `<timestamp>_product_<name>/` migration
   directories. No product repository, query, or domain logic lives in
@@ -473,6 +492,11 @@ Persistence v2" ADR:
   product work. Author the `tenant_id → tenant(id)` foreign key (normally
   `ON DELETE CASCADE`) directly in the `_product_` migration SQL — `prisma
   migrate diff` will not generate it (§5A).
+- Product entity primary keys follow **ADR-007**: `id String @id @db.Uuid` with
+  **no** `@default`; mint the id with `newId()` from `@proteus/database/product`
+  (`data: { id: newId(), … }`). Do not use `@default(uuid())`, a PostgreSQL
+  UUID default, a second UUID generator, or a private `@proteus/database` ID
+  helper.
 - Do not enable Prisma `previewFeatures` (`multiSchema` or otherwise) for
   product persistence without a demonstrated requirement and its own decision.
 - The shared-migration-history interaction with later Proteus changes is

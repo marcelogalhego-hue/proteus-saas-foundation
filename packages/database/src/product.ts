@@ -16,12 +16,20 @@ import { assertTenantScope, runWithTenantScope, type TenantScope } from "./tenan
  * (its models, repository methods, business queries, and product-specific
  * authorization composition).
  *
+ * What this subpath DOES expose: `withProductTenantDb` (the tenant-scoped unit
+ * of work), `newId` (the canonical Foundation UUIDv7 generator — ADR-007, so a
+ * product never invents its own generator and never needs `@default(uuid())`
+ * / a DB UUID default), the `ProductTenantDb` / `TenantScope` types, and the
+ * two isolation error classes. Nothing else.
+ *
  * What this subpath does NOT expose, and product code must never reach for:
  *  - the base (un-scoped) Prisma client;
  *  - `getScopedPrismaClient` / `getBasePrismaClient` / client construction;
  *  - `runWithTenantScope` / `AsyncLocalStorage` / the ambient-scope machinery;
  *  - `mintTenantScope` or any `TenantScope` minting primitive;
  *  - the Prisma client extension (`tenantScopeExtension`) internals;
+ *  - `isValidUuid` / `isValidUuidV7` or any other `./id` helper, an alternative
+ *    UUID algorithm, or the raw `uuid` dependency;
  *  - any other `@proteus/database` internal module.
  *
  * The lint boundary (`no-restricted-imports`, `@proteus/eslint-config`) blocks
@@ -66,7 +74,7 @@ export interface ProductTenantDb {
  * package:
  *
  * ```ts
- * import { withProductTenantDb } from "@proteus/database/product";
+ * import { newId, withProductTenantDb } from "@proteus/database/product";
  *
  * export function missionRepository(ctx: TenantContext) {
  *   return {
@@ -75,10 +83,14 @@ export interface ProductTenantDb {
  *         prisma.mission.findMany({ where: { tenantId } })),
  *     create: (input) =>
  *       withProductTenantDb(ctx, ({ prisma, tenantId }) =>
- *         prisma.mission.create({ data: { ...input, tenantId } })),
+ *         prisma.mission.create({ data: { id: newId(), ...input, tenantId } })),
  *   };
  * }
  * ```
+ *
+ * The `Mission` model declares an explicit `id String @id @db.Uuid` primary key
+ * with **no** `@default(...)` — the id is minted in the application by `newId()`
+ * (ADR-007: one canonical UUIDv7 generator, no database default).
  *
  * The product never holds `prisma` outside a scoped callback, so "forgot the
  * tenant scope" is structurally impossible. Always returns a Promise; a bad
@@ -102,6 +114,19 @@ export async function withProductTenantDb<T>(
     await fn({ tenantId: tenantContext.tenantId, prisma }),
   );
 }
+
+/**
+ * The canonical Proteus identifier generator (ADR-007) — re-exported here so a
+ * consuming product mints its tenant-owned entity ids the same way the
+ * Foundation does, without importing a `@proteus/database` internal module.
+ *
+ * Returns a canonical lowercase **UUIDv7** string (application-generated,
+ * time-ordered, opaque). Product models therefore declare
+ * `id String @id @db.Uuid` with **no** `@default(...)`; the id is supplied in
+ * `data: { id: newId(), ... }`. Do NOT use Prisma `@default(uuid())`, a
+ * PostgreSQL UUID default, or a second generator.
+ */
+export { newId } from "./id.js";
 
 /**
  * `TenantContext` type re-export so product code can type its repository

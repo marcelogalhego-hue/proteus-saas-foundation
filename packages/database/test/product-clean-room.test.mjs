@@ -62,7 +62,11 @@ import {
   PRODUCT_MIGRATION_DIR_RE,
   productMigrationTenantFkFindings,
 } from "./fixtures/migration-rules.mjs";
-import { newId } from "../dist/id.js";
+// The clean-room product repository / test setup mint ids exactly the way a
+// real consumer must — through the PUBLIC Product Persistence seam, not the
+// internal `./id` module (ADR-007 canonical generator, ADR-018 §5A).
+import { newId } from "../dist/product.js";
+import { isValidUuidV7 } from "../dist/id.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DB_PKG = path.resolve(HERE, "..");
@@ -76,8 +80,10 @@ const FIXTURE = "_test_tenant_scoped_record";
 const CATALOG_ITEM_PRISMA = `/// Synthetic tenant-owned product model — Stage 8 clean-room simulation only.
 /// References tenancy structurally via tenant_id; the tenant_id -> tenant(id)
 /// foreign key is authored by this product's \`_product_\` migration (ADR-018 §5A).
+/// Explicit UUID primary key, NO database default — the id is minted in the
+/// application via \`newId()\` from \`@proteus/database/product\` (ADR-007).
 model CatalogItem {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   name      String
   createdAt DateTime @default(now()) @map("created_at")
@@ -192,10 +198,11 @@ function wireScratchSchema(vroot) {
   symlinkSync(path.join(DB_PKG, "node_modules"), path.join(vroot, "node_modules"));
 }
 
-// A product repository built ONLY on `@proteus/database/product`. It stands in
-// for the real `catalog_item` table using the raw-SQL fixture table (that table
-// is never in schema or a migration). Every method is a `withProductTenantDb`
-// unit of work — nothing else from `@proteus/database` is imported here.
+// A product repository built ONLY on `@proteus/database/product` — both the
+// `withProductTenantDb` unit of work AND the canonical `newId()` id generator
+// come from that one public seam; nothing else from `@proteus/database` is
+// imported here. It stands in for the real `catalog_item` table using the
+// raw-SQL fixture table (that table is never in schema or a migration).
 function catalogRepository(ctx) {
   return {
     create: ({ name }) =>
@@ -313,10 +320,15 @@ test("ADR-018 Stage 8 — clean-room consumer simulation (post-§5A correction)"
     listFilesRel(prodFoundation).map((rel) => [rel, sha(path.join(prodFoundation, rel))]),
   );
 
-  await t.test("3 — add a RELATION-LESS synthetic tenant-owned product model (ADR-018 §5A)", () => {
+  await t.test("3 — add a RELATION-LESS synthetic tenant-owned product model (ADR-018 §5A, ADR-007)", () => {
     w(productA, "packages/database/prisma/schema/product/catalog_item.prisma", CATALOG_ITEM_PRISMA);
     assert.ok(!/@relation\b/.test(CATALOG_ITEM_PRISMA), "the product model declares no Prisma relation");
     assert.ok(/tenantId\s+String\s+@map\("tenant_id"\)\s+@db\.Uuid/.test(CATALOG_ITEM_PRISMA));
+    // ADR-007: explicit UUID primary key, NO database default of any kind.
+    assert.ok(/\bid\s+String\s+@id\s+@db\.Uuid\s*$/m.test(CATALOG_ITEM_PRISMA), "id is `@id @db.Uuid` with no default");
+    assert.ok(!/@default\(uuid\(\)\)/.test(CATALOG_ITEM_PRISMA), "no Prisma @default(uuid())");
+    assert.ok(!/@default\([^)]*\)\s*@db\.Uuid|@db\.Uuid[^\n]*@default/.test(CATALOG_ITEM_PRISMA), "no default on the uuid id");
+    assert.ok(!/gen_random_uuid|uuidv7\(\)/.test(CATALOG_ITEM_PRISMA), "no PostgreSQL UUID default");
   });
 
   await t.test("4 — every foundation/** file is BYTE-IDENTICAL before/after (and equal to the live source)", () => {
@@ -390,13 +402,22 @@ test("ADR-018 Stage 8 — clean-room consumer simulation (post-§5A correction)"
     );
   });
 
-  await t.test("7 — a repository built ONLY on @proteus/database/product", async () => {
+  await t.test("7 — a repository built ONLY on @proteus/database/product (incl. the canonical id generator)", async () => {
     const seam = await import("../dist/product.js");
     assert.deepEqual(
       Object.keys(seam).sort(),
-      ["ForgedTenantScopeError", "TenantScopeRequiredError", "withProductTenantDb"].sort(),
-      "the seam surface is the narrow ADR-018 set",
+      ["ForgedTenantScopeError", "TenantScopeRequiredError", "newId", "withProductTenantDb"].sort(),
+      "the seam surface is the narrow ADR-018 set + the ADR-007 id generator, nothing else",
     );
+    // the public generator is the canonical UUIDv7 (ADR-007) — same as ./id
+    const id = seam.newId();
+    assert.equal(typeof id, "string");
+    assert.ok(isValidUuidV7(id), `newId() must be a UUIDv7: ${id}`);
+    assert.notEqual(seam.newId(), seam.newId());
+    // no unrelated id/uuid internals leaked
+    for (const k of ["isValidUuid", "isValidUuidV7", "v7", "uuid"]) {
+      assert.equal(seam[k], undefined, `seam must not expose ${k}`);
+    }
     const repo = catalogRepository(mintTenantScope({ tenantId: tenantA.id }));
     assert.equal(typeof repo.create, "function");
     assert.equal(typeof repo.list, "function");

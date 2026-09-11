@@ -325,8 +325,9 @@ expected behavior is:
   | Where product `.prisma` model sources live | `packages/database/prisma/schema/product/**` (empty in the Proteus source — you add files here **after `proteus create`**) |
   | How product migrations are named | `<timestamp>_product_<name>` |
   | Where product migrations live | `packages/database/prisma/schema/migrations/` (the one shared, append-only history) |
-  | How product repositories obtain DB access | the `@proteus/database/product` seam — `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)`; build your repository on top, no method takes a `tenantId` |
+  | How product repositories obtain DB access | the `@proteus/database/product` seam — `import { newId, withProductTenantDb } from "@proteus/database/product"`; `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)`; build your repository on top, no method takes a `tenantId` |
   | Tenant-owned model shape | non-null `tenantId String @db.Uuid @map("tenant_id")` + `@@index([tenantId, …])` + tenant-inclusive `@@unique([tenantId, …])`; **no** `tenant Tenant @relation(...)` field; **never** edit `packages/database/prisma/schema/foundation/**` |
+  | Primary key (ADR-007) | `id String @id @db.Uuid` with **no** `@default`; mint it with `newId()` from `@proteus/database/product` (`data: { id: newId(), … }`). No `@default(uuid())`, no DB UUID default, no second generator, no private ID import |
   | Referential integrity | hand-author `ALTER TABLE "<t>" ADD CONSTRAINT … FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE CASCADE;` into the `_product_` migration — `prisma migrate diff` does **not** emit it |
   | Tests | a negative cross-tenant test is **mandatory** for every product tenant-owned model (ADR-011 §14) |
 
@@ -366,10 +367,11 @@ prompt wording.
 >   `requirePermission("equipment.item.write")` before create/edit.
 > - Data model: a tenant-owned `EquipmentItem` — **`.prisma` source in
 >   `packages/database/prisma/schema/product/`** (structural `tenant_id`, no
->   Prisma `Tenant` relation), a `<timestamp>_product_equipment` migration in
->   the shared history with a hand-authored `tenant_id → tenant(id)
->   ON DELETE CASCADE` FK, and a repository on `@proteus/database/product`
->   (`withProductTenantDb`). Follows ADR-018 (Product Persistence v1).
+>   Prisma `Tenant` relation; `id String @id @db.Uuid` with no `@default`), a
+>   `<timestamp>_product_equipment` migration in the shared history with a
+>   hand-authored `tenant_id → tenant(id) ON DELETE CASCADE` FK, and a
+>   repository on `@proteus/database/product` (`newId`, `withProductTenantDb`).
+>   Follows ADR-018 (Product Persistence v1) / ADR-007 (ids).
 > - Audit: record `equipment.item.created` / `.retired` via the audit
 >   foundation.
 > - i18n: all labels through `next-intl`, en-US + pt-BR.

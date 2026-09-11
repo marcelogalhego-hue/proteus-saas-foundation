@@ -13,12 +13,15 @@ import "server-only";
  * `@proteus/database/tenancy` and `@proteus/database/system` internal subpaths,
  * each lint-allowlisted to exactly one consuming package.
  *
- * Tenant-owned repository FACTORIES will be added here when the first real
- * tenant-owned model exists (it will come from a consuming product, not the
- * foundation — ADR-011). Tenancy Foundation v1 ships no tenant-owned domain
- * model; the tenant-scoped repository pattern and the fail-closed backstop are
- * proven by `test/` fixtures instead. When that first factory lands, follow the
- * pattern this package's `AGENTS.md` describes — do NOT export the raw client.
+ * This root entrypoint is NOT broadened for consuming-product persistence.
+ * Under ADR-018 (Product Persistence Foundation v1) a product's tenant-owned
+ * models, migrations, and repositories are product-owned and live OUTSIDE the
+ * foundation packages; product code reaches the database only through the
+ * dedicated `@proteus/database/product` seam (`withProductTenantDb`, `newId`).
+ * The Foundation itself still ships no tenant-owned domain model; the
+ * tenant-scoped repository pattern and the fail-closed backstop are proven by
+ * `test/` fixtures. Do NOT add product repository factories or the raw client
+ * here.
  */
 
 export { GLOBAL_MODELS, type GlobalModelName } from "./global-models.js";

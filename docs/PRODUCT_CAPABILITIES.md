@@ -644,7 +644,10 @@ the Foundation stays product-agnostic and keeps owning the database mechanism.
   `product/**` + `migrations/`). Empty in the Proteus source.
 - A narrow public database seam, `@proteus/database/product`, exposing
   `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)` — a
-  tenant-scoped database handle bound to an already-validated tenant context.
+  tenant-scoped database handle bound to an already-validated tenant context —
+  plus `newId`, the canonical Foundation UUIDv7 generator (ADR-007) so a
+  product mints its own entity ids the Foundation way (explicit
+  `id String @id @db.Uuid`, no database default, no separate generator).
   A forged context is rejected; a tenant-owned operation outside the callback
   fails closed. The product builds its own repositories on top; it never
   reaches the base client or other database internals (lint-enforced).
