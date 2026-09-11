@@ -86,6 +86,10 @@ If something is missing:
 Proteus never installs PostgreSQL, Node, a web server, TLS certificates, or a
 process manager for you. It configures the **application** and nothing else.
 
+Not sure which reverse proxy to use, or already committed to one (e.g.
+CyberPanel)? See [`docs/HOSTING_COMPATIBILITY.md`](HOSTING_COMPATIBILITY.md)
+for hosting requirements and a compatibility matrix before you continue.
+
 ---
 
 ## 3. Database — the recommended path
@@ -468,8 +472,11 @@ app.yourdomain.com {
 ```
 
 nginx and a fuller walkthrough are in
-[`docs/deployment/README.md`](deployment/README.md). For CyberPanel /
-OpenLiteSpeed, also see [`docs/PROXY_COMPATIBILITY.md`](PROXY_COMPATIBILITY.md).
+[`docs/deployment/README.md`](deployment/README.md). Not sure your reverse
+proxy is compatible, or using CyberPanel / OpenLiteSpeed? See
+[`docs/HOSTING_COMPATIBILITY.md`](HOSTING_COMPATIBILITY.md) for the
+compatibility matrix, and [`docs/PROXY_COMPATIBILITY.md`](PROXY_COMPATIBILITY.md)
+for the technical detail.
 
 > The **Public URL** you gave the installer must match the real HTTPS address the
 > proxy serves (this is stored as `BETTER_AUTH_URL`). If they differ, login will

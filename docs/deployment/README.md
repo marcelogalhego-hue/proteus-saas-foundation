@@ -8,7 +8,10 @@ automation — Proteus ships no deployment tooling.
 Assumes you have already followed [`../INSTALL.md`](../INSTALL.md) through
 `pnpm proteus install` and `pnpm proteus doctor` shows no failures.
 [`../INSTALL.md`](../INSTALL.md) §10–§14 walk the same ground in plain language
-for a less technical buyer; this page is the terser operator recipe.
+for a less technical buyer; this page is the terser operator recipe. Not sure
+which reverse proxy to use? See
+[`../HOSTING_COMPATIBILITY.md`](../HOSTING_COMPATIBILITY.md) for the
+compatibility matrix.
 
 ---
 
@@ -129,10 +132,14 @@ sudo systemctl restart your-app
 
 ---
 
-## Other environments (not yet written up)
+## Other environments
 
-- **CyberPanel / OpenLiteSpeed** — same shape; see `docs/PROXY_COMPATIBILITY.md`
-  and ADR-009 for the `Origin`-header compatibility layer.
+- **CyberPanel / OpenLiteSpeed** — same shape as above (build the app, run it
+  under a process manager, put a reverse proxy in front). `proteus install`
+  detects CyberPanel automatically and offers to enable its one required
+  compatibility fix; `proteus doctor` also checks it. See
+  `../HOSTING_COMPATIBILITY.md` for its validated status and
+  `docs/PROXY_COMPATIBILITY.md` + ADR-009 for what the fix does.
 - **Docker Compose** — a Compose stack has not started (ARCHITECTURE.md §15).
 
 Each ends the same way: `pnpm proteus install`, then `pnpm proteus doctor`.

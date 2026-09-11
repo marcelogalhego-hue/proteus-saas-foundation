@@ -1070,7 +1070,10 @@ mode and keep strict origin validation intact on both paths.
 **When not to enable it:** any other proxy (or none); when the proxy can be
 configured to forward a single `Origin`; when the backend already receives
 one `Origin`. This is a compatibility shim for a known vendor defect, not
-general "OpenLiteSpeed support."
+general "OpenLiteSpeed support." See
+[`docs/HOSTING_COMPATIBILITY.md`](HOSTING_COMPATIBILITY.md) for the buyer-facing
+hosting compatibility matrix (CyberPanel/OpenLiteSpeed is the first validated
+environment).
 
 **Implementation evidence**
 [ADR-009](adr/ADR-009-reverse-proxy-origin-compat.md); `docs/PROXY_COMPATIBILITY.md`;

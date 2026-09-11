@@ -80,12 +80,15 @@ process manager and put a reverse proxy + DNS + TLS in front of it. `INSTALL.md`
 §10–§14 and `docs/deployment/` cover that.
 
 `docs/INSTALLATION.md` is a deeper reference for advanced operators and
-automation; `docs/adr/ADR-016` is the architecture record.
+automation; `docs/adr/ADR-016` is the architecture record. Choosing where to
+host? See [`docs/HOSTING_COMPATIBILITY.md`](docs/HOSTING_COMPATIBILITY.md) for
+hosting requirements and a reverse-proxy compatibility matrix.
 
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — consolidated architecture, kept in sync with accepted ADRs.
 - [`docs/INSTALL.md`](docs/INSTALL.md) — **the** buyer guide to installing a Proteus application (prerequisites → create → install → deploy → troubleshooting).
+- [`docs/HOSTING_COMPATIBILITY.md`](docs/HOSTING_COMPATIBILITY.md) — hosting requirements and a reverse-proxy compatibility matrix, for choosing where to host before you install.
 - [`docs/PROJECT_INITIALIZATION.md`](docs/PROJECT_INITIALIZATION.md) — details of creating a new Proteus-derived product source tree with `proteus create` (see also `docs/adr/ADR-017`).
 - [`docs/WORKING_WITH_AGENTS.md`](docs/WORKING_WITH_AGENTS.md) — how to build a product on Proteus with an AI coding agent: the two development modes (Architect + Coder, or Single Agent), **copy-paste starter prompts for each**, and product-vs-foundation decisions (agent-facing version: root `AGENTS.md` "For Coding Agents: Start Here").
 - [`docs/INSTALLATION.md`](docs/INSTALLATION.md) — deeper installer reference for advanced operators and automation (see also `docs/adr/ADR-016`).
