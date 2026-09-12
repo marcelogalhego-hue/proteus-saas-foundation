@@ -370,6 +370,94 @@ test("workspace:create / tenant:bootstrap: real wiring supplies the lookup (case
   assert.match(out.join("\n"), /provisioned/);
 });
 
+test("workspace:create: resolves DATABASE_URL from the installed packages/database/.env automatically — the buyer never needs to export it (UX defect fix)", async () => {
+  const dir = await fixtureRepo();
+  // Exactly what a successful `proteus install` leaves behind — no process
+  // env var set at all, mirroring the real post-install shell.
+  await writeFile(join(dir, "packages/database/.env"), "DATABASE_URL=postgresql://acme_app:pw@127.0.0.1:5432/acme?schema=public\n");
+  const out = [];
+  const lookupCalls = [];
+  const env = {
+    repoRoot: dir,
+    argv: [],
+    env: {}, // no DATABASE_URL in the process environment
+    out: (l) => out.push(l),
+    err: (l) => out.push(l),
+    installerDb: async () =>
+      fakeDb({
+        findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+        findTenantBootstrapState: async (slug) => {
+          lookupCalls.push(slug);
+          return null;
+        },
+      }),
+  };
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 0, out.join("\n"));
+  assert.deepEqual(lookupCalls, ["acme"]);
+  assert.match(out.join("\n"), /provisioned/);
+  assert.doesNotMatch(out.join("\n"), /missing required value/i);
+});
+
+test("workspace:create: an explicit --database-url flag still wins over the installed config", async () => {
+  const dir = await fixtureRepo();
+  await writeFile(join(dir, "packages/database/.env"), "DATABASE_URL=postgresql://installed:pw@127.0.0.1:5432/installed?schema=public\n");
+  const out = [];
+  const env = {
+    repoRoot: dir,
+    argv: [],
+    env: {},
+    out: (l) => out.push(l),
+    err: (l) => out.push(l),
+    installerDb: async () =>
+      fakeDb({
+        findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+        findTenantBootstrapState: async () => null,
+      }),
+  };
+  const code = await cmdTenantBootstrap(
+    env,
+    parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes", "--database-url", "postgresql://explicit:pw@127.0.0.1:5432/explicit?schema=public"]),
+  );
+  assert.equal(code, 0, out.join("\n"));
+});
+
+test("workspace:create: a process-env DATABASE_URL still wins over the installed config file", async () => {
+  const dir = await fixtureRepo();
+  await writeFile(join(dir, "packages/database/.env"), "DATABASE_URL=postgresql://installed:pw@127.0.0.1:5432/installed?schema=public\n");
+  const out = [];
+  const env = {
+    repoRoot: dir,
+    argv: [],
+    env: { DATABASE_URL: "postgresql://fromenv:pw@127.0.0.1:5432/fromenv?schema=public" },
+    out: (l) => out.push(l),
+    err: (l) => out.push(l),
+    installerDb: async () =>
+      fakeDb({
+        findUserByEmail: async () => ({ id: "u1", email: "owner@example.com", emailVerified: true }),
+        findTenantBootstrapState: async () => null,
+      }),
+  };
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 0, out.join("\n"));
+});
+
+test("workspace:create: still fails with the original, actionable message when NEITHER an env var NOR an installed packages/database/.env exists", async () => {
+  const dir = await fixtureRepo(); // no packages/database/.env written
+  const out = [];
+  const env = {
+    repoRoot: dir,
+    argv: [],
+    env: {},
+    out: (l) => out.push(l),
+    err: (l) => out.push(l),
+    installerDb: async () => fakeDb(),
+  };
+  const code = await cmdTenantBootstrap(env, parseCli(["workspace:create", "--slug", "acme", "--name", "Acme", "--owner-email", "owner@example.com", "--yes"]));
+  assert.equal(code, 1);
+  assert.match(out.join("\n"), /missing required value: an existing database/);
+});
+
 test("workspace:create: successful new-tenant provisioning (case A) also sets the advisory provenance flag", async () => {
   const dir = await fixtureRepo();
   await writeProvenance(dir, { environmentName: "production", appUrl: "https://a.example", databaseName: null, databaseHost: "h:5432", storageProvider: "local", storageRoot: "/x", migrationsAppliedThrough: null, firstTenantBootstrapped: false });

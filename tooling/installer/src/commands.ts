@@ -834,8 +834,18 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
     log(env, "usage: proteus tenant:bootstrap --slug <slug> --name <name> --owner-email <email>");
     return FAIL;
   }
+  // `workspace:create` needs no DATABASE_URL of its own — the real DB
+  // connection (`realInstallerDb()`, Prisma) already resolves it from
+  // `packages/database/.env` on its own. This is here only so
+  // `assembleConfig` (shared with `install`) can validate the `db` shape it
+  // always requires. Resolve it from the SAME canonical installed source
+  // `doctor`/`install`'s resume path use — an explicit flag or env var still
+  // wins, but the buyer must never need to `export DATABASE_URL` by hand
+  // after a successful install.
+  const databaseUrl =
+    cli.raw.databaseUrl ?? env.env.DATABASE_URL ?? (await readDatabaseUrlFromEnv(env.repoRoot));
   const assembled = assembleConfig(
-    { appUrl: "https://placeholder.invalid", storageRoot: "/nonexistent-placeholder", databaseUrl: env.env.DATABASE_URL, bootstrapSlug: slug, bootstrapName: name, bootstrapOwnerEmail: ownerEmail },
+    { appUrl: "https://placeholder.invalid", storageRoot: "/nonexistent-placeholder", databaseUrl, bootstrapSlug: slug, bootstrapName: name, bootstrapOwnerEmail: ownerEmail },
     env.env,
     env.repoRoot,
   );
