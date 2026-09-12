@@ -90,7 +90,13 @@ export function renderReview(input: ReviewInput): string[] {
   line("");
 
   line("Email");
-  line(`  ${c.smtp.skip ? "not set up now — the app stores outgoing mail locally until you configure it" : `${c.smtp.host}:${c.smtp.port ?? 587}`}`);
+  line(
+    `  ${
+      c.smtp.skip
+        ? "not set up now — outside production, mail is captured locally for testing; in production, anything that needs to send an email (e.g. verifying a new sign-up) will fail until you configure it"
+        : `${c.smtp.host}:${c.smtp.port ?? 587}`
+    }`,
+  );
   line("");
 
   if (c.proxyCompat) {

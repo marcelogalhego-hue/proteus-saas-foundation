@@ -250,8 +250,10 @@ re-run (it is).
   safe default is offered. This is where user uploads are stored.
 
 ### 4/5 · Email
-- **Set up outbound email now?** — optional. If you skip it, the app keeps
-  outgoing mail in a local folder until you configure real email (SMTP) later.
+- **Set up outbound email now?** — optional. If you skip it: outside
+  production, the app keeps outgoing mail in a local folder for testing; **in
+  production, anything that needs to send an email — including verifying a new
+  sign-up — will fail** until you configure real email (SMTP).
 
 ### 5/5 · First workspace & owner
 - **Create the first workspace and owner now?** — optional, and it needs a

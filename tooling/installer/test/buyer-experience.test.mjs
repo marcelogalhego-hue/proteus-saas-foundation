@@ -232,6 +232,21 @@ test("renderReview: dry-run banner differs and existing objects are shown as kep
   assert.match(text, /pilotapp.*exists — kept/);
 });
 
+test("renderReview: skipped email is NOT claimed to be stored/kept in production — dev-capture wording is scoped to outside production only", () => {
+  const text = reviewFor(); // smtp.skip: true
+  assert.match(text, /outside production, mail is captured locally for testing/);
+  assert.match(text, /in production, anything that needs to send an email .* will fail until you configure it/);
+  // the old, environment-blind claim must be gone
+  assert.doesNotMatch(text, /the app stores outgoing mail locally until you configure it/);
+  assert.doesNotMatch(text, /stored locally by the app/);
+});
+
+test("renderReview: configured email shows host:port, unaffected by the skipped-email wording change", () => {
+  const text = reviewFor({ config: { smtp: { skip: false, host: "smtp.example.com", port: 2525 } } });
+  assert.match(text, /smtp\.example\.com:2525/);
+  assert.doesNotMatch(text, /captured locally|mail is captured/);
+});
+
 // ---------------------------------------------------------------------------
 // cmdInstall: pre-mutation privilege failure (no mutation), one consent, resume
 // ---------------------------------------------------------------------------
@@ -331,6 +346,12 @@ test("cmdInstall: one consent — non-interactive --yes runs to completion with 
   assert.ok(existsSync(join(dir, "apps/web/.env")));
   // storage dir really created
   assert.ok(existsSync(join(sp, "storage")));
+  // skipped-email wording (Review screen + post-install summary) is scoped to
+  // outside production, never claims production mail is stored/kept locally
+  assert.match(text, /outside production, mail is captured locally for testing/);
+  assert.match(text, /captured locally outside production; in production, email-dependent actions will fail/);
+  assert.doesNotMatch(text, /stored locally by the app/);
+  assert.doesNotMatch(text, /stores outgoing mail locally until you configure it/);
 });
 
 test("cmdInstall: dry-run makes ZERO changes (no env files, no storage dir)", async () => {

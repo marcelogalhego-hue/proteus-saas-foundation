@@ -372,7 +372,12 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
     }
 
     // ---- mail ------------------------------------------------
-    log(env, config.smtp.skip ? "  · email not configured (stored locally by the app until you set it up)" : "  ✓ email settings look consistent (not tested — send a message from the running app)");
+    log(
+      env,
+      config.smtp.skip
+        ? "  · email not configured (captured locally outside production; in production, email-dependent actions will fail until you set it up)"
+        : "  ✓ email settings look consistent (not tested — send a message from the running app)",
+    );
 
     // ---- first workspace / owner --------------------------
     // No `confirmOwnerBootstrap` here: ADR-016 §31 is ONE consent for the
