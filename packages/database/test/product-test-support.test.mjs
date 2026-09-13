@@ -43,6 +43,7 @@ async function fixture() {
 test("createProductTestTenant: creates a disposable User + Tenant + ACTIVE membership, and a usable TenantScope", async () => {
   const f = await fixture();
   assert.equal(typeof f.tenantId, "string");
+  assert.equal(typeof f.tenantSlug, "string");
   assert.equal(typeof f.userId, "string");
   assert.equal(isTenantScope(f.scope), true);
   assert.equal(f.scope.tenantId, f.tenantId);
@@ -59,12 +60,14 @@ test("createProductTestTenant: creates a disposable User + Tenant + ACTIVE membe
   const tenant = await prisma.tenant.findUnique({ where: { id: f.tenantId } });
   assert.ok(tenant, "expected the disposable Tenant row to exist");
   assert.equal(tenant.status, "ACTIVE");
+  assert.equal(f.tenantSlug, tenant.slug, "tenantSlug must match the real Tenant row");
 });
 
 test("createProductTestTenant: two calls return two fully independent fixtures", async () => {
   const a = await fixture();
   const b = await fixture();
   assert.notEqual(a.tenantId, b.tenantId);
+  assert.notEqual(a.tenantSlug, b.tenantSlug);
   assert.notEqual(a.userId, b.userId);
 });
 

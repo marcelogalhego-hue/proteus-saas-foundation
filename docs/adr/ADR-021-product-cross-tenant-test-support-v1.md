@@ -12,6 +12,12 @@ database-import-boundary.test.mjs`; functional tests in `packages/database/
 test/product-test-support.test.mjs`.)
 Date: 2026-09-13
 Implemented: 2026-09-13
+Extended by: [ADR-022](ADR-022-product-test-actor-context-v1.md) — Product Test
+Actor Context v1. `ProductTestTenant` gains one plain field, `tenantSlug`; the
+separate `@proteus/audit/product-test-support` seam's
+`createProductTestAuditContext(fixture)` converts this fixture into a real
+`TenantContext` for exercising `withAuditTransaction`. This ADR's own fixture
+(`scope`) and guidance are otherwise unchanged by that extension.
 
 ## Context
 

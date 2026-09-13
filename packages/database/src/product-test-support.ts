@@ -13,7 +13,10 @@ import { newId } from "./id.js";
  * needs disposable Foundation identity/tenancy state to do that — a `User`, a
  * `Tenant`, and the ACTIVE membership connecting them — plus a `TenantScope`
  * it can hand straight to `@proteus/database/product`'s `withProductTenantDb`.
- * This subpath is the ONE narrow, sanctioned way to get that state.
+ * This subpath is the ONE narrow, sanctioned way to get that state, and it is
+ * responsible ONLY for that: provisioning the disposable fixture. It is
+ * deliberately NOT responsible for producing anything shaped like
+ * `@proteus/tenancy`'s `TenantContext` — see ADR-022 below.
  *
  * What this subpath DOES expose: `createProductTestTenant` (a disposable
  * User + Tenant + ACTIVE membership, atomically, returned as one fixture with
@@ -38,6 +41,22 @@ import { newId } from "./id.js";
  *    negative cross-tenant test only needs tenant identity; it is not the
  *    place for permission grants or product-specific setup — Foundation does
  *    not define a product's domain fixtures (ADR-020).
+ *  - `@proteus/tenancy`'s `TenantContext` (or anything shaped like it).
+ *    `packages/database` never depends on `@proteus/tenancy` (the dependency
+ *    direction is strictly `tenancy -> database`, acyclic per ADR-001), so
+ *    this module could not honestly reproduce that type even if it tried —
+ *    an earlier draft of ADR-022 attempted a structurally-equivalent local
+ *    copy here and was corrected specifically because it duplicated a
+ *    contract this package does not own and cannot verify against the real
+ *    type. A product test that needs a genuine `TenantContext` — to exercise
+ *    `@proteus/audit/server`'s `withAuditTransaction` end-to-end — uses the
+ *    separate, audit-owned adapter, `@proteus/audit/product-test-support`'s
+ *    `createProductTestAuditContext(fixture)`, which converts THIS fixture
+ *    into a real `TenantContext` from the package that actually owns that
+ *    type and can type-check against it directly. ADR-011 §14's mandatory
+ *    negative cross-tenant test does not need that at all — direct fixture
+ *    seeding through `withProductTenantDb` remains valid and sufficient for
+ *    it on its own.
  *
  * TEST-ONLY, twice over. First, the lint boundary
  * (`@proteus/eslint-config`'s `no-restricted-imports`) blocks this subpath
@@ -78,6 +97,14 @@ function assertTestOnlyEnv(fnName: string): void {
 export interface ProductTestTenant {
   /** The disposable `Tenant`'s id. */
   readonly tenantId: string;
+  /**
+   * The disposable `Tenant`'s slug — a plain fact, not part of any
+   * `TenantContext`-shaped construct. Exposed so a downstream, differently-
+   * owned test adapter (`@proteus/audit/product-test-support`, ADR-022) can
+   * build a real `TenantContext` without this package needing to know or
+   * reproduce that type.
+   */
+  readonly tenantSlug: string;
   /** The disposable `User`'s id — holds the sole ACTIVE membership in `tenantId`. */
   readonly userId: string;
   /**
@@ -114,7 +141,12 @@ export async function createProductTestTenant(): Promise<ProductTestTenant> {
     name: "Product Test Tenant",
     ownerUserId: user.id,
   });
-  return { tenantId: tenant.id, userId: user.id, scope: mintTenantScope({ tenantId: tenant.id }) };
+  return {
+    tenantId: tenant.id,
+    tenantSlug: tenant.slug,
+    userId: user.id,
+    scope: mintTenantScope({ tenantId: tenant.id }),
+  };
 }
 
 /**

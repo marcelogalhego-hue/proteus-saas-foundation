@@ -35,7 +35,16 @@ product-owned code root under **Product-Owned Code Root v1
   contract). See **[ADR-021](../docs/adr/ADR-021-product-cross-tenant-test-support-v1.md)
   — Product Cross-Tenant Test Support v1**. Allow it only for your test files
   in your own `eslint.config.js` (`PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`
-  from `@proteus/eslint-config`) — never package-wide.
+  from `@proteus/eslint-config`) — never package-wide. That mandatory test
+  does **not** require exercising `@proteus/audit/server`'s
+  `withAuditTransaction` — direct fixture seeding via `withProductTenantDb`
+  is valid on its own. If a SEPARATE test wants to exercise a real
+  audit-wrapped mutation path end-to-end, pass the same fixture to
+  `@proteus/audit/product-test-support`'s `createProductTestAuditContext(fixture)`
+  (**[ADR-022](../docs/adr/ADR-022-product-test-actor-context-v1.md)
+  — Product Test Actor Context v1**) to get a real `TenantContext` — its
+  actor is always the fixture's own disposable User. That seam needs the
+  same test-files-only `eslint.config.js` allowance as above.
 
 This is a **v1, deliberately minimal** contract: workspace recognition plus
 `proteus create` handling plus this ownership boundary. It does not itself

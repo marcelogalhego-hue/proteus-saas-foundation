@@ -61,6 +61,17 @@ import tseslint from "typescript-eslint";
  *                                        Its production files keep the same
  *                                        patterns `apps/web` uses (allow only
  *                                        `/product`).
+ *  - `@proteus/audit/product-test-support` — TEST-ONLY (ADR-022, extending
+ *                                        ADR-021). Same treatment as
+ *                                        `@proteus/database/product-test-support`
+ *                                        above: blocked everywhere by this
+ *                                        shared config and in `apps/web`;
+ *                                        a product-owned package allows it
+ *                                        only for its test files via
+ *                                        `PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`.
+ *                                        Converts an ADR-021 fixture into a
+ *                                        real `@proteus/tenancy` `TenantContext`
+ *                                        for exercising `withAuditTransaction`.
  *  - `pg`                              — only `tooling/installer` (PostgreSQL
  *                                        admin role/db creation + connectivity
  *                                        probes; operator tooling, never a
@@ -136,6 +147,11 @@ export const RESTRICTED_IMPORT_PATTERNS = [
               "@proteus/database/product-test-support is a TEST-ONLY entrypoint (ADR-021) — never import it from shipping/production code, including production code in a product-owned package. A product's own eslint config must allow it only for its test files (see PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS).",
           },
           {
+            group: ["@proteus/audit/product-test-support"],
+            message:
+              "@proteus/audit/product-test-support is a TEST-ONLY entrypoint (ADR-022) — never import it from shipping/production code, including production code in a product-owned package. A product's own eslint config must allow it only for its test files (see PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS).",
+          },
+          {
             group: ["pg", "pg/*"],
             message:
               "The `pg` PostgreSQL driver is only for tooling/installer (ADR-016) — operator-time database admin (CREATE ROLE / CREATE DATABASE) and connectivity probes. Application data access goes through @proteus/database. `pg` must never become a runtime dependency of apps/web or any feature package.",
@@ -148,23 +164,27 @@ export const RESTRICTED_IMPORT_PATTERNS = [
 ];
 
 /**
- * The pattern list for a product-owned package's TEST files ONLY (ADR-021) —
- * e.g. `product/<name>/eslint.config.js`'s `files: ["**\/*.test.*"]` override.
- * Identical to `RESTRICTED_IMPORT_PATTERNS` minus the two consuming-product
- * seams a product test legitimately uses: the ADR-018 persistence seam
- * (`@proteus/database/product`) and the ADR-021 test-support seam
- * (`@proteus/database/product-test-support`).
+ * The pattern list for a product-owned package's TEST files ONLY (ADR-021,
+ * extended by ADR-022) — e.g. `product/<name>/eslint.config.js`'s
+ * `files: ["**\/*.test.*"]` override. Identical to `RESTRICTED_IMPORT_PATTERNS`
+ * minus the three consuming-product seams a product test legitimately uses:
+ * the ADR-018 persistence seam (`@proteus/database/product`), the ADR-021
+ * cross-tenant test-support seam (`@proteus/database/product-test-support`),
+ * and the ADR-022 test-only audit-context adapter
+ * (`@proteus/audit/product-test-support`).
  *
  * A product's PRODUCTION files must NOT use this list — they get
  * `RESTRICTED_IMPORT_PATTERNS` minus only `@proteus/database/product`
- * (mirroring `apps/web`'s `APP_RESTRICTED_IMPORT_PATTERNS`), so
- * `product-test-support` stays blocked outside test files even though both
- * seams live in the same package.
+ * (mirroring `apps/web`'s `APP_RESTRICTED_IMPORT_PATTERNS`), so both
+ * test-support seams stay blocked outside test files even though
+ * `@proteus/database/product` lives alongside one of them in the same
+ * package.
  */
 export const PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS = RESTRICTED_IMPORT_PATTERNS.filter(
   (p) =>
     !p.group.includes("@proteus/database/product") &&
-    !p.group.includes("@proteus/database/product-test-support"),
+    !p.group.includes("@proteus/database/product-test-support") &&
+    !p.group.includes("@proteus/audit/product-test-support"),
 );
 
 const noRestrictedInternalImports = {

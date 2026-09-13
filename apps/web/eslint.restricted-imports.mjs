@@ -77,4 +77,9 @@ export const APP_RESTRICTED_IMPORT_PATTERNS = [
     message:
       "@proteus/database/product-test-support is a test-only entrypoint (ADR-021) — never import it from shipping code.",
   },
+  {
+    group: ["@proteus/audit/product-test-support"],
+    message:
+      "@proteus/audit/product-test-support is a test-only entrypoint (ADR-022) — never import it from shipping code.",
+  },
 ];

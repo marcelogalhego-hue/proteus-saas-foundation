@@ -496,6 +496,7 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 46. Product Persistence v1 (ADR-018) is a **logical** Product/Foundation boundary on **one** datasource / Prisma project / generated client / append-only migration history. A consuming product's tenant-owned models live only in `packages/database/prisma/schema/product/**`; its migrations are `<timestamp>_product_<name>` in the one shared history; its repositories use only the allowlisted `@proteus/database/product` seam (`withProductTenantDb`, and `newId` for ids). A product tenant-owned model carries a non-null `tenant_id uuid` (mapped, indexed, tenant-inclusive uniqueness) but **no** Prisma `Tenant` relation — product work never edits `prisma/schema/foundation/**`, its primary key is an explicit `@id @db.Uuid` with no `@default` (ADR-007), and the `tenant_id → tenant(id) ON DELETE CASCADE` FK is hand-authored in the `_product_` migration (§5A). `proteus create` from a derived product is fail-closed against inheriting product schema files or `_product_` migrations. This is transitional (ADR-018 §9); the shared migration timeline is a known pressure point and an input to §18.2.
 47. Product-Owned Code Root v1 (ADR-020) is a **physical** Product/Foundation boundary: `product/*` is a reserved, first-class pnpm/Turborepo workspace root (alongside `apps/*`, `packages/*`, `tooling/*`) for a consuming product's own domain/application/repository/UI code, distinct from the `apps/web` composition shell and from `packages/*` (Foundation). The Proteus source ships `product/` empty (`README.md` + `.gitkeep` only). `proteus create` from a derived product is fail-closed against inheriting anything under `product/**` beyond that canonical scaffolding (`tooling/installer/template-manifest.mjs` `productOwnedRoot` + `create-core.mjs`). Foundation does **not** define `product/<product-name>/`'s internal structure — that is the product's decision. `product/**` is product-owned; a future `proteus update` / sync operation (§18.2, not yet designed) must never overwrite it implicitly.
 48. Product Cross-Tenant Test Support v1 (ADR-021) gives a `product/**` test the disposable Foundation identity/tenancy state ADR-011 §14's mandatory negative cross-tenant test needs, via a new narrow, TEST-ONLY subpath `@proteus/database/product-test-support` (`createProductTestTenant()` / `cleanupProductTestTenant()`), built by reusing existing Foundation test-fixture internals (`createTestUser`, `SystemDataAccess.provisionTenant`) rather than exposing them. It deliberately does **not** expose `@proteus/database/test-support`'s full unrestricted contract (raw Prisma client, direct status mutation, RBAC/invite/audit/file fixtures), `SystemDataAccess` itself, or any RBAC/product-domain fixture. Enforced twice: the shared `no-restricted-imports` lint boundary blocks it everywhere by default (including `apps/web`), with a new `PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS` export (`tooling/eslint`) documenting the file-scoped (test-files-only, never package-wide) pattern a product's own `eslint.config.js` must use to opt in; and both functions throw unless `NODE_ENV === "test"` exactly (rejecting production, development, and undefined/other) as defense in depth.
+49. Product Test Actor Context v1 (ADR-022) lets a product test exercise `@proteus/audit/server`'s `withAuditTransaction` end-to-end — which ADR-011 §14's negative cross-tenant test itself does not require — via split ownership: ADR-021's `@proteus/database/product-test-support` stays responsible ONLY for the disposable User/Tenant/`TenantScope` fixture (gaining one plain `tenantSlug` field, not a `TenantContext`-shaped one), and a NEW, separate subpath, `@proteus/audit/product-test-support` (`createProductTestAuditContext(fixture)`), owns converting that fixture into a real `TenantContext` — imported BY NAME from `@proteus/tenancy` and checked with `satisfies`, never a locally-duplicated shape, since `packages/audit` (unlike `packages/database`) legitimately depends on both `@proteus/database` and `@proteus/tenancy` (ADR-001, acyclic). The adapter validates the fixture's branded `scope` (`assertTenantScope`), derives `tenantId` from that validated scope (rejecting an inconsistent fixture via `InconsistentProductTestFixtureError` if the plain `tenantId` disagrees), and derives the actor solely from the fixture's own disposable `userId`. The new subpath gets its own `NODE_ENV === "test"` guard and its own lint-boundary entry, mirroring ADR-021's exactly.
 
 ---
 
@@ -599,6 +600,26 @@ and this seam blocked. Both functions additionally throw unless
 undefined/other — as defense in depth on top of the lint boundary.
 During normal product work, **follow ADR-021** rather than reopening this
 decision or importing `@proteus/database/test-support` from product code.
+
+**Extended by [ADR-022](docs/adr/ADR-022-product-test-actor-context-v1.md) —
+Product Test Actor Context v1 (ACCEPTED; IMPLEMENTED 2026-09-13).** ADR-011
+§14's negative cross-tenant test does NOT require exercising
+`@proteus/audit/server`'s `withAuditTransaction` — direct fixture seeding via
+`withProductTenantDb` remains valid on its own. Separately, a product test
+that wants to exercise a real audit-wrapped mutation path end-to-end uses a
+NEW, separate subpath, `@proteus/audit/product-test-support`
+(`createProductTestAuditContext(fixture)`) — NOT a field on `ProductTestTenant`
+itself. `@proteus/database/product-test-support` stays responsible only for
+the disposable fixture (gaining one plain `tenantSlug` field); the adapter
+that produces a genuine `@proteus/tenancy` `TenantContext` lives in
+`packages/audit` instead, because that package (unlike `packages/database`)
+legitimately depends on `@proteus/tenancy` too (ADR-001) and can import and
+type-check against the real `TenantContext`, rather than duplicating its
+shape. The adapter validates the fixture's branded `scope`, derives the
+tenant id from it (rejecting a `tenantId`/`scope.tenantId` mismatch), and
+derives the actor from the fixture's own disposable `userId`. It has its own
+`NODE_ENV === "test"` guard and its own lint-boundary entry, both mirroring
+ADR-021's exactly.
 
 ### 18.2 Derived Product Foundation Updates
 

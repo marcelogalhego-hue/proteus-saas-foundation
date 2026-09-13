@@ -122,6 +122,7 @@ test("REGRESSION — the pre-existing internal-subpath bans still fire in Founda
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
     "@proteus/database/product-test-support",
+    "@proteus/audit/product-test-support",
     "@prisma/client",
     "pg",
     "better-auth",
@@ -184,6 +185,39 @@ test("REGRESSION — a product-owned package's TEST config still blocks every ot
   ]) {
     const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
     assert.ok(msgs.length >= 1, `${spec} must remain restricted even in a product's test files`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Product Test Actor Context v1 (ADR-022, extending ADR-021) — @proteus/audit/product-test-support
+// ---------------------------------------------------------------------------
+
+test("NEGATIVE — a Foundation location cannot import @proteus/audit/product-test-support", () => {
+  const msgs = restrictedImportMessages(
+    `import { createProductTestAuditContext } from "@proteus/audit/product-test-support";\n`,
+    foundationConfig,
+  );
+  assert.equal(msgs.length, 1, "the audit test-support seam must be restricted in Foundation code");
+  assert.match(msgs[0].message, /@proteus\/audit\/product-test-support/);
+  assert.match(msgs[0].message, /TEST-ONLY|ADR-022/);
+});
+
+test("NEGATIVE — a product-owned package's PRODUCTION files cannot import @proteus/audit/product-test-support", () => {
+  const msgs = restrictedImportMessages(
+    `import { createProductTestAuditContext } from "@proteus/audit/product-test-support";\n`,
+    productProductionConfig,
+  );
+  assert.equal(msgs.length, 1, "product production files must not be able to use the audit test-support seam");
+});
+
+test("POSITIVE — a product-owned package's TEST files can import @proteus/audit/product-test-support alongside the ADR-021 seam", () => {
+  for (const spec of [
+    "@proteus/database/product",
+    "@proteus/database/product-test-support",
+    "@proteus/audit/product-test-support",
+  ]) {
+    const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
+    assert.equal(msgs.length, 0, `${spec} must be allowed in a product's test files`);
   }
 });
 
