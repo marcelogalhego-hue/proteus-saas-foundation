@@ -14,7 +14,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Linter } from "eslint";
 
-import { RESTRICTED_IMPORT_PATTERNS } from "../index.js";
+import { RESTRICTED_IMPORT_PATTERNS, PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS } from "../index.js";
 
 const linter = new Linter({ configType: "flat" });
 
@@ -55,6 +55,36 @@ const productConfig = [
   },
 ];
 
+/**
+ * A product-owned package's PRODUCTION files (ADR-021) — allows the ADR-018
+ * persistence seam (`@proteus/database/product`) but must still block the
+ * ADR-021 test-only seam (`@proteus/database/product-test-support`), same
+ * shape as `apps/web`'s `APP_RESTRICTED_IMPORT_PATTERNS`.
+ */
+const productProductionConfig = [
+  {
+    languageOptions,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: RESTRICTED_IMPORT_PATTERNS.filter((p) => !p.group.includes("@proteus/database/product")) },
+      ],
+    },
+  },
+];
+
+/**
+ * A product-owned package's TEST files ONLY (ADR-021) — the one place BOTH
+ * `@proteus/database/product` and `@proteus/database/product-test-support`
+ * are allowed together.
+ */
+const productTestConfig = [
+  {
+    languageOptions,
+    rules: { "no-restricted-imports": ["error", { patterns: PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS }] },
+  },
+];
+
 /** `no-restricted-imports` messages ESLint reports for `code` under `config`. */
 function restrictedImportMessages(code, config) {
   return linter
@@ -91,12 +121,69 @@ test("REGRESSION — the pre-existing internal-subpath bans still fire in Founda
     "@proteus/database/installer",
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
+    "@proteus/database/product-test-support",
     "@prisma/client",
     "pg",
     "better-auth",
   ]) {
     const msgs = restrictedImportMessages(`import x from "${spec}";\n`, foundationConfig);
     assert.ok(msgs.length >= 1, `${spec} must remain restricted`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Product Cross-Tenant Test Support v1 (ADR-021) — @proteus/database/product-test-support
+// ---------------------------------------------------------------------------
+
+test("NEGATIVE — a Foundation location cannot import @proteus/database/product-test-support", () => {
+  const msgs = restrictedImportMessages(
+    `import { createProductTestTenant } from "@proteus/database/product-test-support";\n`,
+    foundationConfig,
+  );
+  assert.equal(msgs.length, 1, "the product test-support seam must be restricted in Foundation code");
+  assert.match(msgs[0].message, /@proteus\/database\/product-test-support/);
+  assert.match(msgs[0].message, /TEST-ONLY|ADR-021/);
+});
+
+test("NEGATIVE — a product-owned package's PRODUCTION files cannot import @proteus/database/product-test-support", () => {
+  const msgs = restrictedImportMessages(
+    `import { createProductTestTenant } from "@proteus/database/product-test-support";\n`,
+    productProductionConfig,
+  );
+  assert.equal(msgs.length, 1, "product production files must not be able to use the test-support seam");
+});
+
+test("POSITIVE — a product-owned package's PRODUCTION files can still import @proteus/database/product", () => {
+  const msgs = restrictedImportMessages(
+    `import { withProductTenantDb } from "@proteus/database/product";\n`,
+    productProductionConfig,
+  );
+  assert.equal(msgs.length, 0, "the ADR-018 persistence seam must remain usable in product production code");
+});
+
+test("POSITIVE — a product-owned package's TEST files can import BOTH @proteus/database/product and @proteus/database/product-test-support", () => {
+  for (const spec of ["@proteus/database/product", "@proteus/database/product-test-support"]) {
+    const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
+    assert.equal(msgs.length, 0, `${spec} must be allowed in a product's test files`);
+  }
+});
+
+test("REGRESSION — a product-owned package's TEST config still blocks every other Foundation internal", () => {
+  for (const spec of [
+    "@proteus/database/access",
+    "@proteus/database/audit",
+    "@proteus/database/files",
+    "@proteus/database/invites",
+    "@proteus/database/tenancy",
+    "@proteus/database/system",
+    "@proteus/database/installer",
+    "@proteus/database/auth-adapter",
+    "@proteus/database/test-support",
+    "@prisma/client",
+    "pg",
+  ]) {
+    const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
+    assert.ok(msgs.length >= 1, `${spec} must remain restricted even in a product's test files`);
   }
 });
 

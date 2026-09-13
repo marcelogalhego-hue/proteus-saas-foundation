@@ -495,6 +495,7 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 45. Source provenance, installer identity, and runtime provenance are three distinct records and are never conflated (ADR-016 §28, ADR-017 §11): (a) `proteus.source.json` — authoritative source provenance, committed with the product, derived by `proteus create` live from read-only Git (full HEAD SHA always; release tag only when HEAD is exactly that tag, else `null`); (b) `tooling/installer/src/version.ts` — `INSTALLER_VERSION` (what `proteus --version` prints) and `INSTALLER_BUILD_RELEASE` / `INSTALLER_BUILD_COMMIT` (the installer package build: `proteus-v0.1.0` / `3951a53`); (c) `.proteus/instance.json` (`schemaVersion 2`) — runtime provenance, embedding a `source` block that `proteus install` copies from `proteus.source.json` (or, only in a raw Proteus source tree, from live Git; else `origin: "unknown"`). The installer build constants are never written as a product's `proteusCommit` / `proteusRelease`; a malformed `proteus.source.json` yields `"unknown"`, never invented provenance (ADR-017).
 46. Product Persistence v1 (ADR-018) is a **logical** Product/Foundation boundary on **one** datasource / Prisma project / generated client / append-only migration history. A consuming product's tenant-owned models live only in `packages/database/prisma/schema/product/**`; its migrations are `<timestamp>_product_<name>` in the one shared history; its repositories use only the allowlisted `@proteus/database/product` seam (`withProductTenantDb`, and `newId` for ids). A product tenant-owned model carries a non-null `tenant_id uuid` (mapped, indexed, tenant-inclusive uniqueness) but **no** Prisma `Tenant` relation — product work never edits `prisma/schema/foundation/**`, its primary key is an explicit `@id @db.Uuid` with no `@default` (ADR-007), and the `tenant_id → tenant(id) ON DELETE CASCADE` FK is hand-authored in the `_product_` migration (§5A). `proteus create` from a derived product is fail-closed against inheriting product schema files or `_product_` migrations. This is transitional (ADR-018 §9); the shared migration timeline is a known pressure point and an input to §18.2.
 47. Product-Owned Code Root v1 (ADR-020) is a **physical** Product/Foundation boundary: `product/*` is a reserved, first-class pnpm/Turborepo workspace root (alongside `apps/*`, `packages/*`, `tooling/*`) for a consuming product's own domain/application/repository/UI code, distinct from the `apps/web` composition shell and from `packages/*` (Foundation). The Proteus source ships `product/` empty (`README.md` + `.gitkeep` only). `proteus create` from a derived product is fail-closed against inheriting anything under `product/**` beyond that canonical scaffolding (`tooling/installer/template-manifest.mjs` `productOwnedRoot` + `create-core.mjs`). Foundation does **not** define `product/<product-name>/`'s internal structure — that is the product's decision. `product/**` is product-owned; a future `proteus update` / sync operation (§18.2, not yet designed) must never overwrite it implicitly.
+48. Product Cross-Tenant Test Support v1 (ADR-021) gives a `product/**` test the disposable Foundation identity/tenancy state ADR-011 §14's mandatory negative cross-tenant test needs, via a new narrow, TEST-ONLY subpath `@proteus/database/product-test-support` (`createProductTestTenant()` / `cleanupProductTestTenant()`), built by reusing existing Foundation test-fixture internals (`createTestUser`, `SystemDataAccess.provisionTenant`) rather than exposing them. It deliberately does **not** expose `@proteus/database/test-support`'s full unrestricted contract (raw Prisma client, direct status mutation, RBAC/invite/audit/file fixtures), `SystemDataAccess` itself, or any RBAC/product-domain fixture. Enforced twice: the shared `no-restricted-imports` lint boundary blocks it everywhere by default (including `apps/web`), with a new `PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS` export (`tooling/eslint`) documenting the file-scoped (test-files-only, never package-wide) pattern a product's own `eslint.config.js` must use to opt in; and both functions throw unless `NODE_ENV === "test"` exactly (rejecting production, development, and undefined/other) as defense in depth.
 
 ---
 
@@ -502,9 +503,9 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 
 Foundation questions recorded here so architects and coding agents can find them
 and **not** improvise a solution. They are **separate** concerns — do not merge
-them, and do not resolve one as a side effect of unrelated work. §18.0 and
-§18.1 are **resolved by ADR-020 / ADR-018 respectively, and IMPLEMENTED**;
-§18.2 remains **open**.
+them, and do not resolve one as a side effect of unrelated work. §18.0,
+§18.1, and §18.1a are **resolved by ADR-020, ADR-018, and ADR-021
+respectively, and IMPLEMENTED**; §18.2 remains **open**.
 
 ### 18.0 Product-Owned Code Root — RESOLVED by ADR-020, IMPLEMENTED
 
@@ -568,6 +569,36 @@ transitional bridge** with objective v2 exit criteria (ADR-018 §9); it is
 **follow ADR-018** rather than reopening this decision. Note: ADR-018's single
 shared migration history is a known pressure point and an explicit **input to
 §18.2**, which it does **not** solve.
+
+### 18.1a Product Cross-Tenant Test Support — RESOLVED by ADR-021, IMPLEMENTED
+
+**Question:** ADR-011 §14 mandates that every consuming-product tenant-owned
+model ship its own negative cross-tenant test. A test under `product/**`
+(ADR-020) needs disposable Foundation identity/tenancy state — a `User`, a
+`Tenant`, and the ACTIVE membership between them — to write that test. Where
+does that state come from, without handing product test code Foundation's own
+unrestricted internal test-fixture contract (`@proteus/database/test-support`)
+or a production control-plane/admin API (`SystemDataAccess`)?
+
+**Status: RESOLVED by [ADR-021](docs/adr/ADR-021-product-cross-tenant-test-support-v1.md)
+— Product Cross-Tenant Test Support v1 (ACCEPTED; IMPLEMENTED 2026-09-13).** A
+new subpath, `@proteus/database/product-test-support`
+(`packages/database/src/product-test-support.ts`), exposes exactly
+`createProductTestTenant()` (atomically creates a disposable `User` + `Tenant`
++ ACTIVE membership, reusing `createTestUser` and `SystemDataAccess.
+provisionTenant` internally, and returns a genuine `TenantScope` ready for
+`@proteus/database/product`'s `withProductTenantDb`) and
+`cleanupProductTestTenant()` (deterministic teardown). It exposes neither
+`SystemDataAccess` itself nor any RBAC/product-domain fixture. The lint
+boundary blocks the subpath everywhere by default, including `apps/web`; a
+product-owned package opts in only for its test files via the new
+`PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS` export (`tooling/eslint`), never
+package-wide — its production files keep `@proteus/database/product` allowed
+and this seam blocked. Both functions additionally throw unless
+`NODE_ENV === "test"` exactly — rejecting production, development, and
+undefined/other — as defense in depth on top of the lint boundary.
+During normal product work, **follow ADR-021** rather than reopening this
+decision or importing `@proteus/database/test-support` from product code.
 
 ### 18.2 Derived Product Foundation Updates
 

@@ -48,6 +48,19 @@ import tseslint from "typescript-eslint";
  *                                        must use its own
  *                                        `@proteus/database/<subpath>` or
  *                                        `SystemDataAccess`, never this seam.
+ *  - `@proteus/database/product-test-support` — TEST-ONLY (ADR-021). Blocked
+ *                                        everywhere by this shared config,
+ *                                        including `apps/web` (its own
+ *                                        `eslint.restricted-imports.mjs` bans
+ *                                        it too, same as `/test-support`). A
+ *                                        product-owned package must allow it
+ *                                        ONLY for its own test files — use
+ *                                        `PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`
+ *                                        (below) for a `files: ["**\/*.test.*"]`
+ *                                        override, never a package-wide "off".
+ *                                        Its production files keep the same
+ *                                        patterns `apps/web` uses (allow only
+ *                                        `/product`).
  *  - `pg`                              — only `tooling/installer` (PostgreSQL
  *                                        admin role/db creation + connectivity
  *                                        probes; operator tooling, never a
@@ -118,6 +131,11 @@ export const RESTRICTED_IMPORT_PATTERNS = [
               "@proteus/database/product is the PUBLIC consuming-product persistence seam (ADR-018) — for apps/web and product-owned packages only. A Foundation package or tooling must use its own @proteus/database/<subpath> boundary, or SystemDataAccess for a sanctioned cross-tenant operation, not this seam.",
           },
           {
+            group: ["@proteus/database/product-test-support"],
+            message:
+              "@proteus/database/product-test-support is a TEST-ONLY entrypoint (ADR-021) — never import it from shipping/production code, including production code in a product-owned package. A product's own eslint config must allow it only for its test files (see PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS).",
+          },
+          {
             group: ["pg", "pg/*"],
             message:
               "The `pg` PostgreSQL driver is only for tooling/installer (ADR-016) — operator-time database admin (CREATE ROLE / CREATE DATABASE) and connectivity probes. Application data access goes through @proteus/database. `pg` must never become a runtime dependency of apps/web or any feature package.",
@@ -128,6 +146,26 @@ export const RESTRICTED_IMPORT_PATTERNS = [
               "@proteus/database/test-support is a test-only entrypoint. It must never be imported by shipping code — only by *.test.* files inside packages/database and packages/tenancy.",
           },
 ];
+
+/**
+ * The pattern list for a product-owned package's TEST files ONLY (ADR-021) —
+ * e.g. `product/<name>/eslint.config.js`'s `files: ["**\/*.test.*"]` override.
+ * Identical to `RESTRICTED_IMPORT_PATTERNS` minus the two consuming-product
+ * seams a product test legitimately uses: the ADR-018 persistence seam
+ * (`@proteus/database/product`) and the ADR-021 test-support seam
+ * (`@proteus/database/product-test-support`).
+ *
+ * A product's PRODUCTION files must NOT use this list — they get
+ * `RESTRICTED_IMPORT_PATTERNS` minus only `@proteus/database/product`
+ * (mirroring `apps/web`'s `APP_RESTRICTED_IMPORT_PATTERNS`), so
+ * `product-test-support` stays blocked outside test files even though both
+ * seams live in the same package.
+ */
+export const PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS = RESTRICTED_IMPORT_PATTERNS.filter(
+  (p) =>
+    !p.group.includes("@proteus/database/product") &&
+    !p.group.includes("@proteus/database/product-test-support"),
+);
 
 const noRestrictedInternalImports = {
   rules: {

@@ -26,6 +26,16 @@ product-owned code root under **Product-Owned Code Root v1
 - `product/**` is **product-owned**: a future `proteus update` / sync
   operation (not yet designed or implemented — see `ARCHITECTURE.md` §18.2)
   must never overwrite it implicitly.
+- A tenant-owned model (ADR-018) requires its own **mandatory negative
+  cross-tenant test** (ADR-011 §14). For the disposable Foundation identity/
+  tenancy state that test needs (a test `User`, `Tenant`, and the ACTIVE
+  membership between them), use the narrow, TEST-ONLY
+  `@proteus/database/product-test-support` seam — never
+  `@proteus/database/test-support` (Foundation's own, unrestricted internal
+  contract). See **[ADR-021](../docs/adr/ADR-021-product-cross-tenant-test-support-v1.md)
+  — Product Cross-Tenant Test Support v1**. Allow it only for your test files
+  in your own `eslint.config.js` (`PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`
+  from `@proteus/eslint-config`) — never package-wide.
 
 This is a **v1, deliberately minimal** contract: workspace recognition plus
 `proteus create` handling plus this ownership boundary. It does not itself

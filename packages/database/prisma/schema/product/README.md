@@ -19,7 +19,11 @@ persistence area under **Product Persistence Foundation v1
   - `@@index([tenantId, …])` — a tenant index;
   - `@@unique([tenantId, …])` for every tenant-scoped semantic key (no
     tenant-independent `@@unique` / field-level `@unique` on such a key);
-  - its own **mandatory negative cross-tenant test** (ADR-011 §14).
+  - its own **mandatory negative cross-tenant test** (ADR-011 §14) — build its
+    disposable fixture state (a test `User`, `Tenant`, and their ACTIVE
+    membership) via the narrow, TEST-ONLY `@proteus/database/product-test-support`
+    seam ([ADR-021](../../../../../docs/adr/ADR-021-product-cross-tenant-test-support-v1.md)),
+    never `@proteus/database/test-support` (Foundation's own internal contract).
 - **Do NOT declare a Prisma relation to the Foundation `Tenant` model.** A
   `tenant Tenant @relation(...)` field would force an opposite relation field on
   `Tenant`, i.e. an edit to `../foundation/tenancy.prisma` — which is

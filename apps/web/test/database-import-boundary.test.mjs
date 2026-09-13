@@ -59,6 +59,7 @@ test("REJECTED — apps/web cannot import any @proteus/database/* internal, @pri
     "@proteus/database/installer",
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
+    "@proteus/database/product-test-support",
     "@prisma/client",
     "pg",
     "better-auth",
@@ -79,6 +80,7 @@ test("parity — apps/web blocks every internal the shared Foundation config doe
     "@proteus/database/installer",
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
+    "@proteus/database/product-test-support",
   ]) {
     assert.ok(groups.includes(internal), `apps/web must ban ${internal}`);
   }
