@@ -288,6 +288,19 @@ export function buildCopyPlan({ source, git = null, fs = nodeFs }) {
           }
         }
       }
+      // gate 2e — product-owned code root (ADR-020, Product-Owned Code Root
+      // v1). When `proteus create` runs FROM a derived product, everything
+      // that product authored under `product/` (its own domain/application/
+      // repository/UI code) must NOT propagate into the next product. Only
+      // the canonical empty scaffolding survives. Fail-closed; a clean
+      // Proteus source ships none of these so it is unaffected. `product` as
+      // a path segment ELSEWHERE (e.g. `apps/web/app/product/`) is untouched
+      // — only a path actually rooted at `product/` matches.
+      const por = m.productOwnedRoot;
+      if (por && rel.startsWith(por.prefix) && !por.keepBasenames.includes(name)) {
+        note("consuming-product owned root (ADR-020 — not inherited)", rel);
+        continue;
+      }
       // gate 1 — manifest allowlist (depth-1 only; deeper paths already inside an allowed root)
       if (depth === 1 && !roots.has(name) && !rootFilesAllow.has(name)) {
         note("not in template manifest", rel);

@@ -41,7 +41,7 @@ This repository is **either the Proteus foundation itself, or a product created 
 - **`proteus.source.json` present** → a **derived product**. `projectName` / `projectSlug` name the product; `proteusCommit` / `proteusRelease` record the Proteus source it came from; root `package.json` `name` is the product's. After `proteus install`, `.proteus/instance.json` (gitignored) adds runtime provenance; `pnpm proteus doctor` cross-checks them.
 - **`proteus.source.json` absent** → the **Proteus foundation repo** itself.
 
-Either way: **Proteus provides reusable foundations** (auth, tenancy, access, invites, audit, storage, config, mail, i18n, UI, database). **Product / domain functionality is built on top of them, in the application layer — never inside the foundation packages.**
+Either way: **Proteus provides reusable foundations** (auth, tenancy, access, invites, audit, storage, config, mail, i18n, UI, database). **Product / domain functionality is built on top of them — in the application layer (`apps/web/`) and/or the reserved `product/<product-name>/` code root ([ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md) — Product-Owned Code Root v1) — never inside the foundation packages.**
 
 ### B. Stack (repository truth — verify before relying on a version)
 
@@ -58,7 +58,7 @@ Full list and the "no swaps without an ADR" rule: `## Stack` below. Current pins
 ### C. Architectural direction (ADR-001)
 
 - **apps consume reusable packages; reusable packages never depend on `apps/*`.** No deep imports into a package's internals — use its public entrypoint.
-- **Product / domain code lives in the application layer** (`apps/web/` — routes, server actions, components, product-permission wiring, product audit events). How-to: `apps/web/AGENTS.md`.
+- **Product / domain code lives in the application layer and/or `product/<product-name>/`** — routes, server actions, components, product-permission wiring, and product audit events stay in `apps/web/` (how-to: `apps/web/AGENTS.md`); a product's own domain/application/repository/UI code MAY instead live under the reserved `product/<product-name>/` workspace root (ADR-020) when a product wants it physically separate from the composition shell. Either way, never inside `packages/*` / `tooling/*`.
 - **A new `packages/*` is only for a capability genuinely reusable by future Proteus products** — an architectural decision, not the default home for one product's feature. Never scaffold an empty package "for later" (ADR-001).
 
 ### D. Foundation map — capability → use it via → authoritative detail
@@ -96,7 +96,7 @@ Follow the higher source and note the drift when a lower one contradicts it.
 
 **Do not modify Proteus foundation code (`packages/*`, `tooling/*`) merely because the product needs a feature.**
 
-- **Compose** existing foundation public APIs from the application layer.
+- **Compose** existing foundation public APIs from the application layer (`apps/web/`) or a `product/<product-name>/` package (ADR-020).
 - Implement product-specific behavior (a model's *meaning*, routes, product permissions, product audit event names, product UI) in `apps/web/`.
 - Change a `@proteus/*` package **only** when the requirement genuinely belongs to the reusable foundation (it would help any product, not just this one) and breaks no foundation invariant.
 - If a foundation change looks necessary: **stop and say so explicitly** — name the gap, the package, and the invariant in play, and whether it needs an ADR — before making a cross-cutting change (see "Safe foundation evolution").
@@ -123,6 +123,7 @@ Follow the higher source and note the drift when a lower one contradicts it.
 | The current tenant | `resolveTenantContext(headers)` — never build a `TenantContext` yourself |
 | An authorization check | `requirePermission(...)` / `authorize(...)` from `@proteus/access/server`, server-side |
 | A capability reusable by *future* Proteus products | a new `packages/*` — an architectural decision; raise it explicitly |
+| Product domain/application/repository/UI code the product wants physically separate from `apps/web/` | `product/<product-name>/` — **Decided by [ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md) — Product-Owned Code Root v1 (ACCEPTED; IMPLEMENTED).** A first-class pnpm/Turborepo workspace root (`product/*`); `proteus create` excludes its product-authored contents when run from a derived product; a future `proteus update` must never overwrite it implicitly. Foundation does **not** define `product/<product-name>/`'s internal structure — that is the product's decision. |
 | A **tenant-owned product data model** + repository + migration | **Decided and IMPLEMENTED by [ADR-018](docs/adr/ADR-018-product-persistence-foundation-v1.md) — Product Persistence Foundation v1 (ACCEPTED; IMPLEMENTED).** `.prisma` source under `packages/database/prisma/schema/product/**` (non-null `tenantId String @db.Uuid @map("tenant_id")` + tenant index + tenant-inclusive `@@unique`; **no** `tenant Tenant @relation(...)`; **never** edit `prisma/schema/foundation/**`; primary key `id String @id @db.Uuid` with **no** `@default` — ADR-007); a `<timestamp>_product_<name>` migration in the one shared history at `prisma/schema/migrations/`, with a hand-authored `FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE CASCADE`; repositories/queries **outside** foundation packages on the allowlisted `@proteus/database/product` seam — `import { newId, withProductTenantDb } from "@proteus/database/product"` (`data: { id: newId(), … }`); the model ships its own negative cross-tenant test (ADR-011 §14). **Follow ADR-018 — do not reopen the location/ownership decision.** Never add a product model, repository, or query to `packages/database` beyond the `prisma/schema/product/**` sources. |
 
 ### Foundation invariants to preserve
@@ -152,9 +153,10 @@ Product development is expected to surface real foundation gaps. When a product 
 6. Apply the **Public Landing Synchronization Rule** (below) — record LANDING UPDATE REQUIRED / NOT REQUIRED.
 7. Update `docs/PRODUCT_CAPABILITIES.md` if a capability's status changed.
 
-**`ARCHITECTURE.md` §18 tracks the two derived-product foundation questions — keep them separate:**
+**`ARCHITECTURE.md` §18 tracks the derived-product foundation questions — keep them separate:**
+- **§18.0 — Product-owned code root:** **RESOLVED and IMPLEMENTED by [ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md)** (ACCEPTED; IMPLEMENTED). `product/<product-name>/` is the reserved top-level workspace root for a product's own domain/application/repository/UI code; Foundation does not define its internal structure. See "Where should this code go?" above.
 - **§18.1 — Consuming-product domain persistence:** **RESOLVED and IMPLEMENTED by [ADR-018](docs/adr/ADR-018-product-persistence-foundation-v1.md)** (ACCEPTED; IMPLEMENTED). Follow ADR-018 for where product models/migrations/repositories live — do not reopen it. See "Where should this code go?" above.
-- **§18.2 — Derived product foundation updates:** still **OPEN**. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. ADR-018's single shared migration history is an explicit input to §18.2, not a resolution of it. If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
+- **§18.2 — Derived product foundation updates:** still **OPEN**. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. ADR-018's single shared migration history and ADR-020's `product/**` ownership boundary are explicit inputs to §18.2, not a resolution of it — **`product/**` is product-owned, and any future update/sync operation must never overwrite it implicitly.** If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
 
 **Agent-friendly is not agent-autonomous.** This map makes correct implementation easier and the architecture discoverable. It does not mean an agent may change architecture without review, that documentation replaces tests, or that a security boundary can be inferred from a prompt. Implementation boundaries + tests + explicit ADRs remain the enforcement layers.
 

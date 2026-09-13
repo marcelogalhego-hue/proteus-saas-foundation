@@ -48,7 +48,7 @@ function makeSource(t, { commit = true } = {}) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   w(root, "package.json", `${JSON.stringify({ name: "proteus-saas-foundation", private: true, scripts: {} }, null, 2)}\n`);
-  w(root, "pnpm-workspace.yaml", "packages:\n  - \"apps/*\"\n  - \"packages/*\"\n  - \"tooling/*\"\n");
+  w(root, "pnpm-workspace.yaml", "packages:\n  - \"apps/*\"\n  - \"packages/*\"\n  - \"tooling/*\"\n  - \"product/*\"\n");
   w(root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   w(root, "turbo.json", "{}\n");
   w(root, ".gitignore", "node_modules/\ndist/\n.next/\n.turbo/\n*.tsbuildinfo\n.env\n.env.*\n!.env.example\n.proteus/\n.claude/\nskills-lock.json\n");
@@ -73,6 +73,9 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "packages/database/prisma/schema/foundation/tenancy.prisma", "// foundation model\n");
   w(root, "packages/database/prisma/schema/product/README.md", "# product schema area\n");
   w(root, "packages/database/prisma/schema/product/.gitkeep", "");
+  // Product-Owned Code Root v1 (ADR-020) — the empty top-level scaffold.
+  w(root, "product/README.md", "# product-owned code root\n");
+  w(root, "product/.gitkeep", "");
   w(root, "packages/database/prisma/schema/migrations/20260101000000_x/migration.sql", "-- x\n");
   w(root, "packages/database/prisma/schema/migrations/migration_lock.toml", "provider = \"postgresql\"\n");
   w(root, "packages/database/.env.example", "DATABASE_URL=\"\"\n");
@@ -133,7 +136,7 @@ test("proteus.template.json is byte-identical to the code-owned manifest", () =>
 });
 
 test("manifest covers every workspace root and forbids sensitive paths", () => {
-  for (const r of ["apps", "packages", "tooling", "docs"]) assert.ok(TEMPLATE_MANIFEST.roots.includes(r));
+  for (const r of ["apps", "packages", "tooling", "docs", "product"]) assert.ok(TEMPLATE_MANIFEST.roots.includes(r));
   for (const seg of ["node_modules", ".git", "dist", ".next", ".claude", ".proteus"])
     assert.ok(TEMPLATE_MANIFEST.excludeSegments.includes(seg), `excludeSegments missing ${seg}`);
   assert.ok(TEMPLATE_MANIFEST.excludeExactBasenames.includes("skills-lock.json"));
@@ -194,6 +197,8 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "packages/database/prisma/schema/product/.gitkeep",
     "packages/database/prisma/schema/migrations/20260101000000_x/migration.sql",
     "packages/database/.env.example",
+    "product/README.md",
+    "product/.gitkeep",
     "docs/adr/ADR-001-monorepo-topology.md",
     "docs/INSTALLATION.md",
     "docs/WORKING_WITH_AGENTS.md",
@@ -294,6 +299,63 @@ test("buildCopyPlan: consuming-product persistence artifacts do NOT propagate (A
   const reasons = plan.excludedSummary.map((x) => x.reason).join(" | ");
   assert.match(reasons, /consuming-product schema model/);
   assert.match(reasons, /consuming-product migration/);
+  assert.equal(plan.errors.length, 0, plan.errors.join("; "));
+  assert.equal(plan.trackedMode, true);
+});
+
+test("buildCopyPlan: product-owned code root contents do NOT propagate (ADR-020)", (t) => {
+  // A source that is itself a DERIVED product: it has authored real
+  // domain/application/repository/UI code under the product-owned code root.
+  // `proteus create` FROM it must inherit only the canonical empty
+  // scaffolding, and NOTHING of the derived product's own code.
+  const src = makeSource(t, { commit: false });
+
+  // synthetic product code (no domain meaning) — must be EXCLUDED whole
+  w(src, "product/pilotapp/package.json", `${JSON.stringify({ name: "pilotapp" }, null, 2)}\n`);
+  w(src, "product/pilotapp/domain/mission.ts", "export class Mission {}\n");
+  w(src, "product/pilotapp/ui/mission-list.tsx", "export default function List() { return null; }\n");
+  w(src, "product/notes.md", "# scratch notes\n");
+  // an UNRELATED path that merely has `product` as a segment — must NOT be excluded
+  w(src, "apps/web/app/product/page.tsx", "export default function P() { return null; }\n");
+
+  sh(src, ["init", "-q", "-b", "main"]);
+  sh(src, ["config", "user.email", "t@e.test"]);
+  sh(src, ["config", "user.name", "T"]);
+  sh(src, ["add", "-A"]);
+  sh(src, ["commit", "-q", "-m", "derived product with its own product-owned code"]);
+
+  const git = (args) => {
+    try {
+      return sh(src, args);
+    } catch {
+      return null;
+    }
+  };
+  const plan = buildCopyPlan({ source: src, git });
+  const rels = new Set(plan.files.map((f) => f.rel));
+
+  // EXCLUDED — the derived product's own code root contents
+  for (const gone of [
+    "product/pilotapp/package.json",
+    "product/pilotapp/domain/mission.ts",
+    "product/pilotapp/ui/mission-list.tsx",
+    "product/notes.md",
+  ]) {
+    assert.ok(!rels.has(gone), `must NOT propagate ${gone}`);
+  }
+  assert.ok(
+    ![...rels].some((r) => r.startsWith("product/pilotapp/")),
+    "the whole product-owned subdirectory must be dropped",
+  );
+
+  // SURVIVES — the canonical empty scaffolding + an unrelated `product`-segment path
+  for (const keep of ["product/README.md", "product/.gitkeep", "apps/web/app/product/page.tsx"]) {
+    assert.ok(rels.has(keep), `expected to still copy ${keep}`);
+  }
+
+  // fail-closed: it was the ADR-020 gate that dropped them, and the run is clean
+  const reasons = plan.excludedSummary.map((x) => x.reason).join(" | ");
+  assert.match(reasons, /consuming-product owned root/);
   assert.equal(plan.errors.length, 0, plan.errors.join("; "));
   assert.equal(plan.trackedMode, true);
 });

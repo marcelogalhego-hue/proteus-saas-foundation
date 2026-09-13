@@ -494,6 +494,7 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 44. `proteus create` writes atomically (temp dir → rename; cleanup on any failure), never into a non-empty destination (no merge / overwrite / clean / `--force`), never `chown`s or changes effective user, never runs `git init` / `pnpm install` / the installer, and — as root — WARNs that ownership must be verified for the app's runtime user (ADR-017).
 45. Source provenance, installer identity, and runtime provenance are three distinct records and are never conflated (ADR-016 §28, ADR-017 §11): (a) `proteus.source.json` — authoritative source provenance, committed with the product, derived by `proteus create` live from read-only Git (full HEAD SHA always; release tag only when HEAD is exactly that tag, else `null`); (b) `tooling/installer/src/version.ts` — `INSTALLER_VERSION` (what `proteus --version` prints) and `INSTALLER_BUILD_RELEASE` / `INSTALLER_BUILD_COMMIT` (the installer package build: `proteus-v0.1.0` / `3951a53`); (c) `.proteus/instance.json` (`schemaVersion 2`) — runtime provenance, embedding a `source` block that `proteus install` copies from `proteus.source.json` (or, only in a raw Proteus source tree, from live Git; else `origin: "unknown"`). The installer build constants are never written as a product's `proteusCommit` / `proteusRelease`; a malformed `proteus.source.json` yields `"unknown"`, never invented provenance (ADR-017).
 46. Product Persistence v1 (ADR-018) is a **logical** Product/Foundation boundary on **one** datasource / Prisma project / generated client / append-only migration history. A consuming product's tenant-owned models live only in `packages/database/prisma/schema/product/**`; its migrations are `<timestamp>_product_<name>` in the one shared history; its repositories use only the allowlisted `@proteus/database/product` seam (`withProductTenantDb`, and `newId` for ids). A product tenant-owned model carries a non-null `tenant_id uuid` (mapped, indexed, tenant-inclusive uniqueness) but **no** Prisma `Tenant` relation — product work never edits `prisma/schema/foundation/**`, its primary key is an explicit `@id @db.Uuid` with no `@default` (ADR-007), and the `tenant_id → tenant(id) ON DELETE CASCADE` FK is hand-authored in the `_product_` migration (§5A). `proteus create` from a derived product is fail-closed against inheriting product schema files or `_product_` migrations. This is transitional (ADR-018 §9); the shared migration timeline is a known pressure point and an input to §18.2.
+47. Product-Owned Code Root v1 (ADR-020) is a **physical** Product/Foundation boundary: `product/*` is a reserved, first-class pnpm/Turborepo workspace root (alongside `apps/*`, `packages/*`, `tooling/*`) for a consuming product's own domain/application/repository/UI code, distinct from the `apps/web` composition shell and from `packages/*` (Foundation). The Proteus source ships `product/` empty (`README.md` + `.gitkeep` only). `proteus create` from a derived product is fail-closed against inheriting anything under `product/**` beyond that canonical scaffolding (`tooling/installer/template-manifest.mjs` `productOwnedRoot` + `create-core.mjs`). Foundation does **not** define `product/<product-name>/`'s internal structure — that is the product's decision. `product/**` is product-owned; a future `proteus update` / sync operation (§18.2, not yet designed) must never overwrite it implicitly.
 
 ---
 
@@ -501,8 +502,35 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 
 Foundation questions recorded here so architects and coding agents can find them
 and **not** improvise a solution. They are **separate** concerns — do not merge
-them, and do not resolve one as a side effect of unrelated work. §18.1 is
-**resolved by ADR-018 and IMPLEMENTED**; §18.2 remains **open**.
+them, and do not resolve one as a side effect of unrelated work. §18.0 and
+§18.1 are **resolved by ADR-020 / ADR-018 respectively, and IMPLEMENTED**;
+§18.2 remains **open**.
+
+### 18.0 Product-Owned Code Root — RESOLVED by ADR-020, IMPLEMENTED
+
+**Question:** where does a consuming product's own domain/application/
+repository/UI code (as distinct from the tenant-owned Prisma **persistence**
+question §18.1 already answers) physically live, given that `apps/web` is the
+Proteus-shipped composition/routing shell and `packages/*` is Foundation-owned?
+
+**Status: RESOLVED by [ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md)
+— Product-Owned Code Root v1 (ACCEPTED; IMPLEMENTED 2026-09-13).** `product/*`
+is a reserved top-level pnpm/Turborepo workspace root, alongside `apps/*` /
+`packages/*` / `tooling/*` (`pnpm-workspace.yaml`). The Proteus source ships
+`product/` empty — only `README.md` + `.gitkeep`. A product created from
+Proteus places its own code under `product/<product-name>/`; Foundation does
+**not** define that internal structure (one package or several, how
+domain/application/UI subdivide) — that is the product's decision, not
+Proteus's. `proteus create` run FROM a derived product is fail-closed against
+inheriting anything under `product/**` beyond the canonical empty scaffolding
+(`tooling/installer/template-manifest.mjs`'s `productOwnedRoot` +
+`create-core.mjs`, mirroring ADR-018's `productPersistence` gate). **`product/**`
+is product-owned**: a future `proteus update` / sync operation (§18.2, not yet
+designed or implemented) must never overwrite it implicitly — this is a
+constraint recorded now for that future design, not an update mechanism built
+today. During normal product work, **follow ADR-020** rather than reopening
+this decision; do not fold product-domain code into `apps/web` or a
+`packages/*` capability merely because `product/*` feels new.
 
 ### 18.1 Consuming-Product Domain Persistence — RESOLVED by ADR-018, IMPLEMENTED
 
@@ -592,7 +620,11 @@ onto an existing provenance field without an architectural decision.
 - **C. Product modifications.** A derived product may legitimately modify files
   originally copied from Proteus. How are *unchanged inherited content*,
   *product-specific modifications*, and *new upstream foundation changes*
-  distinguished?
+  distinguished? `product/**` (ADR-020, §18.0) is the one exception that does
+  **not** need this distinction solved: it is wholly product-owned from
+  inception (Proteus ships it empty), so any future update mechanism can skip
+  `product/**` entirely rather than diff it — it must never be overwritten
+  implicitly.
 - **D. Conflicts.** What happens when both Proteus and the product changed the
   same inherited content? The mechanism must not blindly overwrite product work.
 - **E. Safe automation.** Which changes (if any) may be applied automatically,

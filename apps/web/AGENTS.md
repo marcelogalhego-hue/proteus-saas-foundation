@@ -16,6 +16,8 @@ Read the root `AGENTS.md` → **"For Coding Agents: Start Here"** first. This fi
 
 `apps/web` is a Next.js 16 App Router application and the layer where product / domain features live: routes under `app/`, server actions under `app/actions/`, UI under `components/`, and the wiring that composes the Proteus foundations. It depends on `@proteus/*` packages; those never depend on it.
 
+A product MAY instead place its own domain/application/repository/UI code under the reserved `product/<product-name>/` workspace root — a first-class pnpm/Turborepo package, separate from this composition shell (**[ADR-020](../../docs/adr/ADR-020-product-owned-code-root-v1.md) — Product-Owned Code Root v1**). Either way, `apps/web` keeps composing the Proteus foundations (and any `product/<product-name>/` package) via their public entrypoints — never the other way around. Foundation does not define `product/<product-name>/`'s internal structure; this file's cookbook applies unchanged wherever the actual product code lives.
+
 ## Foundation cookbook
 
 All server-side (`app/**/page.tsx`, `route.ts`, `"use server"` actions). Import from a package's public entrypoint only — never a deep path.

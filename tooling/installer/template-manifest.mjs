@@ -25,7 +25,7 @@ export const TEMPLATE_MANIFEST = {
   version: "1",
 
   /** Directory roots copied recursively (still subject to every exclusion gate). */
-  roots: ["apps", "packages", "tooling", "docs"],
+  roots: ["apps", "packages", "tooling", "docs", "product"],
 
   /** Individual repo-root files copied verbatim (package.json is then re-identified). */
   files: [
@@ -97,6 +97,21 @@ export const TEMPLATE_MANIFEST = {
     schemaProductKeepBasenames: ["README.md", ".gitkeep"],
     migrationsPrefix: "packages/database/prisma/schema/migrations/",
     productMigrationDirPattern: "^[0-9]{14}_product_[a-z0-9]+(?:_[a-z0-9]+)*$",
+  },
+
+  /**
+   * Product-Owned Code Root v1 (ADR-020). `product/` is a reserved top-level
+   * workspace root for a consuming product's OWN domain/application/
+   * repository/UI code — separate from `packages/*` (Foundation) and the
+   * `apps/web` composition shell. The Proteus foundation source ships this
+   * root EMPTY (only the canonical scaffolding survives here); a product
+   * created from Proteus populates it with its own code, which must NEVER
+   * propagate into the NEXT product when `proteus create` runs FROM a
+   * derived product — same fail-closed shape as `productPersistence` above.
+   */
+  productOwnedRoot: {
+    prefix: "product/",
+    keepBasenames: ["README.md", ".gitkeep"],
   },
 
   /**
