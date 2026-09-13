@@ -17,6 +17,7 @@ import {
   listStoredFilesForTenant,
   deleteTestSystemAuditEventsByCorrelation,
   disconnectTestPrisma,
+  setTestUserAccessScope,
 } from "@proteus/database/test-support";
 
 import { createFilesService } from "../dist/server/service.js";
@@ -42,6 +43,9 @@ const scopeA = () => mintTenantScope({ tenantId: tenantA.id });
 
 before(async () => {
   user = await createTestUser();
+  // `user` owns BOTH tenants below — User Access Lifecycle v1 defaults every
+  // user to SINGLE_TENANT, which would reject the second provisioning call.
+  await setTestUserAccessScope(user.id, "MULTI_TENANT");
   const n = Date.now();
   tenantA = await sys.provisionTenantWithOwnerAccess({ slug: `fu-a-${n}`, name: "FU A", ownerUserId: user.id });
   tenantB = await sys.provisionTenantWithOwnerAccess({ slug: `fu-b-${n}`, name: "FU B", ownerUserId: user.id });

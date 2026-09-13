@@ -191,18 +191,20 @@ test("every real tenant-owned model today is Foundation-origin (so is held to th
   }
 });
 
-test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane + Access catalog + system audit", () => {
+test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane + Access catalog + system audit + User Access Lifecycle v1", () => {
   assert.deepEqual(
     [...GLOBAL_MODELS].sort(),
     [
       "Account",
       "PermissionDefinition",
+      "PlatformAdmin",
       "Session",
       "SystemAuditEvent",
       "Tenant",
       "TenantMembership",
       "TwoFactor",
       "User",
+      "UserAccessProfile",
       "Verification",
     ].sort(),
   );

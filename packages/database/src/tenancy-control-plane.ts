@@ -6,6 +6,7 @@ import {
   type SystemAuditWriteInput,
 } from "./audit-control-plane.js";
 import { getBasePrismaClient } from "./client.js";
+import { assertMembershipActivationAllowedTx } from "./user-access-control-plane.js";
 
 /**
  * Control-plane reads/writes for the tenancy index (`Tenant`, `TenantMembership`)
@@ -89,6 +90,7 @@ export async function insertTenantWithOwner(input: {
       },
       select: { id: true, slug: true, name: true, status: true },
     });
+    await assertMembershipActivationAllowedTx(tx, { tenantId: input.tenantId, userId: input.ownerUserId });
     await tx.tenantMembership.create({
       data: {
         id: input.ownerMembershipId,
@@ -132,6 +134,7 @@ export async function insertTenantWithOwnerAndAccess(input: {
       },
       select: { id: true, slug: true, name: true, status: true },
     });
+    await assertMembershipActivationAllowedTx(tx, { tenantId: input.tenantId, userId: input.ownerUserId });
     await tx.tenantMembership.create({
       data: {
         id: input.ownerMembershipId,

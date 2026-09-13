@@ -50,6 +50,13 @@ export const GLOBAL_MODELS = Object.freeze([
   // control-plane history. `AuditEvent` is NOT here: it is tenant-owned and
   // RLS-ready.
   "SystemAuditEvent",
+  // User Access Lifecycle v1 — installation-wide, not tenant-owned.
+  // `UserAccessProfile.accessScope` governs how many tenants a User may hold
+  // an ACTIVE TenantMembership in at once; `PlatformAdmin` is the
+  // installation's single, global Platform Admin. Neither is tenant RBAC
+  // (packages/access) or per-tenant TenantMembership — both stay separate.
+  "UserAccessProfile",
+  "PlatformAdmin",
 ] as const);
 
 export type GlobalModelName = (typeof GLOBAL_MODELS)[number];

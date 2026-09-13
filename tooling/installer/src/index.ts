@@ -81,13 +81,20 @@ export {
   type WriteProvenanceResult,
   type MarkFirstTenantBootstrappedResult,
 } from "./provenance.js";
-export { systemContext, realInstallerDb, type InstallerDb, type TenantBootstrapState } from "./db-installer.js";
+export {
+  systemContext,
+  realInstallerDb,
+  type InstallerDb,
+  type TenantBootstrapState,
+  type PlatformAdminInfo,
+} from "./db-installer.js";
 export { collectInteractive, type PromptIO, type CollectOptions } from "./prompts.js";
 export {
   cmdInstall,
   cmdDoctor,
   cmdPermissionsSync,
   cmdTenantBootstrap,
+  cmdPlatformAdminSet,
   applyDerived,
   commandHelp,
   type Env,

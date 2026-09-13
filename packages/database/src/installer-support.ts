@@ -26,15 +26,24 @@ export interface BootstrapUser {
   readonly id: string;
   readonly email: string;
   readonly emailVerified: boolean;
+  /** Platform Admin Semantics v1 — `platform-admin:set` requires this `true`. */
+  readonly twoFactorEnabled: boolean;
 }
 
 /** Resolve a Better Auth `User` by email (case-insensitive). Read-only. */
 export async function findUserByEmail(email: string): Promise<BootstrapUser | null> {
   const row = await getBasePrismaClient().user.findFirst({
     where: { email: { equals: email, mode: "insensitive" } },
-    select: { id: true, email: true, emailVerified: true },
+    select: { id: true, email: true, emailVerified: true, twoFactorEnabled: true },
   });
-  return row ? { id: row.id, email: row.email, emailVerified: row.emailVerified } : null;
+  return row
+    ? {
+        id: row.id,
+        email: row.email,
+        emailVerified: row.emailVerified,
+        twoFactorEnabled: row.twoFactorEnabled === true,
+      }
+    : null;
 }
 
 export interface TenantBootstrapState {
@@ -114,6 +123,26 @@ export async function runBootstrapOwnerAccess(
   ctx: SystemOperationContext,
 ): Promise<{ roleId: string; assignmentId: string }> {
   return createSystemDataAccess(ctx).bootstrapTenantOwnerAccess(input);
+}
+
+/** The installation's Platform Admin (User Access Lifecycle v1), or `null`. */
+export async function runGetPlatformAdmin(
+  ctx: SystemOperationContext,
+): Promise<{ userId: string; assignedAt: Date; assignedBy: string | null } | null> {
+  return createSystemDataAccess(ctx).getPlatformAdmin();
+}
+
+/**
+ * Assign (if none exists) or replace (if one does) the installation's SINGLE
+ * Platform Admin. The caller (the `platform-admin:set` CLI command) is
+ * responsible for confirming `input.userId` is a real, verified Better Auth
+ * user first — this never auto-selects one.
+ */
+export async function runAssignPlatformAdmin(
+  input: { userId: string; assignedBy: string | null },
+  ctx: SystemOperationContext,
+): Promise<{ userId: string; assignedAt: Date; assignedBy: string | null }> {
+  return createSystemDataAccess(ctx).assignPlatformAdmin(input);
 }
 
 /** Read-only: every `permission_definition` row's id + active flag (dry-run diff input). */

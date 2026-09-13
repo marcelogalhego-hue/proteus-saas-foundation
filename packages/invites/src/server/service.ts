@@ -7,6 +7,7 @@ import {
   InviteNotDeclinableError,
   InviteRoleNotAssignableError,
   resolveInviteByTokenHash,
+  SingleTenantScopeViolationError,
   type TenantInviteRow,
 } from "@proteus/database/invites";
 import type { TenantContext } from "@proteus/tenancy";
@@ -256,6 +257,9 @@ export function createInviteService(deps: InviteServiceDeps = {}): InviteService
         }
         if (err instanceof InviteNotAcceptableError) {
           throw new InviteError("INVITE_NOT_FOUND_OR_EXPIRED", { cause: err });
+        }
+        if (err instanceof SingleTenantScopeViolationError) {
+          throw new InviteError("SINGLE_TENANT_SCOPE_VIOLATION", { cause: err });
         }
         throw new InviteError("ACCEPTANCE_ERROR", { cause: err });
       }

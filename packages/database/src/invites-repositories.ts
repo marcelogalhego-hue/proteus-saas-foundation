@@ -4,6 +4,7 @@ import { assertMetadataWithinDbLimits } from "./audit-repositories.js";
 import { getBasePrismaClient, getScopedPrismaClient } from "./client.js";
 import { newId } from "./id.js";
 import { assertTenantScope, runWithTenantScope, type TenantScope } from "./tenant-scope.js";
+import { assertMembershipActivationAllowedTx } from "./user-access-control-plane.js";
 
 /**
  * `TenantInvite` persistence (ADR-015). The runtime side of
@@ -578,11 +579,13 @@ export async function acceptTenantInviteTx(
     let membershipReactivated = false;
     let membershipAlreadyActive = false;
     if (!existing) {
+      await assertMembershipActivationAllowedTx(tx, { tenantId, userId: input.acceptedByUserId });
       await tx.tenantMembership.create({
         data: { id: newId(), tenantId, userId: input.acceptedByUserId, status: "ACTIVE" },
       });
       membershipCreated = true;
     } else if (existing.status === "REVOKED") {
+      await assertMembershipActivationAllowedTx(tx, { tenantId, userId: input.acceptedByUserId });
       await tx.tenantMembership.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
       membershipReactivated = true;
     } else {

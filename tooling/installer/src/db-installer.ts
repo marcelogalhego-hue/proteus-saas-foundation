@@ -14,6 +14,8 @@ export interface BootstrapUser {
   id: string;
   email: string;
   emailVerified: boolean;
+  /** Platform Admin Semantics v1 — `platform-admin:set` requires this `true`. */
+  twoFactorEnabled: boolean;
 }
 
 export interface RegistrySyncSummary {
@@ -42,6 +44,12 @@ export interface SystemOperationContext {
   correlationId: string;
 }
 
+export interface PlatformAdminInfo {
+  userId: string;
+  assignedAt: Date;
+  assignedBy: string | null;
+}
+
 export interface InstallerDb {
   findUserByEmail(email: string): Promise<BootstrapUser | null>;
   /** ADR-016 §26 — the real, wired lookup (no longer test-only / optional). */
@@ -58,6 +66,13 @@ export interface InstallerDb {
     input: { tenantId: string; ownerUserId: string },
     ctx: SystemOperationContext,
   ): Promise<{ roleId: string; assignmentId: string }>;
+  /** User Access Lifecycle v1 — the installation's Platform Admin, or `null`. */
+  runGetPlatformAdmin(ctx: SystemOperationContext): Promise<PlatformAdminInfo | null>;
+  /** Assign (if none exists) or replace (if one does) the SINGLE Platform Admin. */
+  runAssignPlatformAdmin(
+    input: { userId: string; assignedBy: string | null },
+    ctx: SystemOperationContext,
+  ): Promise<PlatformAdminInfo>;
   readAllPermissionDefinitions(): Promise<Array<{ id: string; active: boolean }>>;
   readAppliedMigrations(): Promise<{ count: number; latest: string | null }>;
   pingDatabase(): Promise<boolean>;
@@ -72,6 +87,8 @@ export async function realInstallerDb(): Promise<InstallerDb> {
     runPermissionRegistrySync: mod.runPermissionRegistrySync.bind(mod),
     runProvisionTenantWithOwner: mod.runProvisionTenantWithOwner.bind(mod),
     runBootstrapOwnerAccess: mod.runBootstrapOwnerAccess.bind(mod),
+    runGetPlatformAdmin: mod.runGetPlatformAdmin.bind(mod),
+    runAssignPlatformAdmin: mod.runAssignPlatformAdmin.bind(mod),
     readAllPermissionDefinitions: mod.readAllPermissionDefinitions.bind(mod),
     readAppliedMigrations: mod.readAppliedMigrations.bind(mod),
     pingDatabase: mod.pingDatabase.bind(mod),

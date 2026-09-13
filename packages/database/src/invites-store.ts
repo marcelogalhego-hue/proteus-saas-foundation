@@ -44,6 +44,8 @@ export {
 
 export { newId } from "./id.js";
 
+export { SingleTenantScopeViolationError } from "./user-access-control-plane.js";
+
 export {
   type TenantScope,
   assertTenantScope,

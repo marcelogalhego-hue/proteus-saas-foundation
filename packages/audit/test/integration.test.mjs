@@ -13,6 +13,7 @@ import {
   listAuditEventsForTenant,
   deleteTestSystemAuditEventsByCorrelation,
   disconnectTestPrisma,
+  setTestUserAccessScope,
 } from "@proteus/database/test-support";
 
 import { recordAuditEvent, recordAuditEventTx } from "../dist/server/record.js";
@@ -42,6 +43,9 @@ function tctx(tenant, userId) {
 before(async () => {
   owner = await createTestUser();
   other = await createTestUser();
+  // `owner` owns BOTH tenants below — User Access Lifecycle v1 defaults every
+  // user to SINGLE_TENANT, which would reject the second provisioning call.
+  await setTestUserAccessScope(owner.id, "MULTI_TENANT");
   const n = Date.now();
   tenantA = await sys.provisionTenantWithOwnerAccess({ slug: `aint-a-${n}`, name: "AInt A", ownerUserId: owner.id });
   tenantB = await sys.provisionTenantWithOwnerAccess({ slug: `aint-b-${n}`, name: "AInt B", ownerUserId: owner.id });

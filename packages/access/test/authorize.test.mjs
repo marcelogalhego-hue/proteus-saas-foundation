@@ -71,7 +71,12 @@ before(async () => {
   stranger = await createTestUser();
   const n = Date.now();
   tenantA = await sys.provisionTenantWithOwnerAccess({ slug: `authz-a-${n}`, name: "Authz A", ownerUserId: owner.id });
-  tenantB = await sys.provisionTenantWithOwnerAccess({ slug: `authz-b-${n}`, name: "Authz B", ownerUserId: owner.id });
+  // A DIFFERENT owner than tenantA's — `owner` is SINGLE_TENANT by default
+  // (User Access Lifecycle v1) and already has an ACTIVE membership in
+  // tenantA, so a second `provisionTenantWithOwnerAccess` for `owner` would
+  // now be rejected. `tenantB` only needs to exist as a cross-tenant
+  // isolation target for `pilot` below; `stranger` never acts inside it.
+  tenantB = await sys.provisionTenantWithOwnerAccess({ slug: `authz-b-${n}`, name: "Authz B", ownerUserId: stranger.id });
 
   // owner (via OWNER role) creates a `pilot` role, grants it widget.read, assigns pilot
   const pilotRole = await createRole({

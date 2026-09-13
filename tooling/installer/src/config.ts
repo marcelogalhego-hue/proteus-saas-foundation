@@ -172,6 +172,9 @@ export interface RawInput {
   bootstrapSlug?: string;
   bootstrapName?: string;
   bootstrapOwnerEmail?: string;
+  /** `platform-admin:set` — the email of the (already verified) user to
+   *  assign/replace as the installation's SINGLE Platform Admin. */
+  platformAdminEmail?: string;
   registryPath?: string;
   /** `proteus create` — the Proteus source tree to copy from (default: cwd / this checkout). */
   source?: string;
@@ -580,6 +583,7 @@ const OPTIONS = {
   slug: { type: "string" },
   name: { type: "string" },
   "owner-email": { type: "string" },
+  email: { type: "string" },
   registry: { type: "string" },
   source: { type: "string" },
   // ADR-009 buyer UX — explicit opt-in for non-interactive installs.
@@ -656,6 +660,7 @@ export function parseCli(argv: string[]): ParsedCli {
       bootstrapSlug: s("slug"),
       bootstrapName: s("name"),
       bootstrapOwnerEmail: s("owner-email"),
+      platformAdminEmail: s("email"),
       registryPath: s("registry"),
       source: s("source"),
       enableCyberPanelCompat: b("enable-cyberpanel-compat"),

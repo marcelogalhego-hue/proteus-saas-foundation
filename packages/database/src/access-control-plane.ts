@@ -6,6 +6,7 @@ import {
 } from "./audit-control-plane.js";
 import { getBasePrismaClient } from "./client.js";
 import { newId } from "./id.js";
+import { assertMembershipActivationAllowedTx } from "./user-access-control-plane.js";
 
 /** The `SystemOperationContext`-derived fields a durable system audit needs. */
 export interface SystemAuditContext {
@@ -309,6 +310,7 @@ export async function restoreOwnerAccessTx(
     );
   }
   if (!membership) {
+    await assertMembershipActivationAllowedTx(tx, { tenantId, userId: ownerUserId });
     await tx.tenantMembership.create({
       data: { id: newId(), tenantId, userId: ownerUserId, status: "ACTIVE" },
     });

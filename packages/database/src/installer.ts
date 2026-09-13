@@ -8,9 +8,10 @@
  *
  * It exposes ONLY thin wrappers over sanctioned `SystemDataAccess` behavior
  * (`syncPermissionRegistry`, `provisionTenantWithOwnerAccess`,
- * `bootstrapTenantOwnerAccess`) plus read-only probes (`findUserByEmail`,
- * `findTenantBootstrapState`, `readAllPermissionDefinitions`,
- * `readAppliedMigrations`, `pingDatabase`).
+ * `bootstrapTenantOwnerAccess`, `runGetPlatformAdmin`/`runAssignPlatformAdmin`
+ * for the `platform-admin:set` operator command — User Access Lifecycle v1)
+ * plus read-only probes (`findUserByEmail`, `findTenantBootstrapState`,
+ * `readAllPermissionDefinitions`, `readAppliedMigrations`, `pingDatabase`).
  *
  * It contains NO PostgreSQL admin DDL — `CREATE ROLE` / `CREATE DATABASE` are
  * `@proteus/installer`'s responsibility (via `pg`), never `packages/database`'s
@@ -26,6 +27,8 @@ export {
   runPermissionRegistrySync,
   runProvisionTenantWithOwner,
   runBootstrapOwnerAccess,
+  runGetPlatformAdmin,
+  runAssignPlatformAdmin,
   readAllPermissionDefinitions,
   readAppliedMigrations,
   pingDatabase,

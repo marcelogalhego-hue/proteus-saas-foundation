@@ -15,6 +15,7 @@ import {
 } from "../dist/resolve.js";
 import { provisionTenant } from "../dist/provision.js";
 import { isTenantScope } from "@proteus/database/tenancy";
+import { createSystemDataAccess } from "@proteus/database/system";
 import {
   createTestUser,
   deleteTestUser,
@@ -23,6 +24,8 @@ import {
   addTestMembership,
   setTenantStatus,
   setMembershipStatus,
+  setTestUserAccessScope,
+  setTestUserTwoFactorEnabled,
   disconnectTestPrisma,
 } from "@proteus/database/test-support";
 
@@ -38,7 +41,7 @@ const SYS = { actor: { kind: "service", id: "resolve-test" }, reason: "resolve t
 //  uOther  -> zero memberships (non-member / spoof path).
 //  uInact  -> ACTIVE member of tPending / tSuspended / tArchived only, so the
 //             tenant status — not the membership — is the sole reason for denial.
-let uMain, uMulti, uNone, uOther, uConc, uInact;
+let uMain, uMulti, uNone, uOther, uConc, uInact, uAdmin;
 let tA, tC, tPending, tSuspended, tArchived;
 
 before(async () => {
@@ -47,6 +50,7 @@ before(async () => {
   uNone = await createTestUser();
   uOther = await createTestUser();
   uConc = await createTestUser();
+  uAdmin = await createTestUser({ twoFactorEnabled: true });
   uInact = await createTestUser();
   const n = Date.now();
 
@@ -55,18 +59,26 @@ before(async () => {
   await addTestMembership(tA.id, uMulti.id); // uMulti is in BOTH tA and tC
   await addTestMembership(tC.id, uConc.id); // uConc is in tC only
 
+  // `uInact` owns THREE tenants below — User Access Lifecycle v1 defaults
+  // every user to SINGLE_TENANT, which would reject the 2nd/3rd provisioning
+  // call.
+  await setTestUserAccessScope(uInact.id, "MULTI_TENANT");
   tPending = await provisionTenant({ slug: `res-p-${n}`, name: "Res P", ownerUserId: uInact.id, system: SYS });
   await setTenantStatus(tPending.id, "PENDING");
   tSuspended = await provisionTenant({ slug: `res-s-${n}`, name: "Res S", ownerUserId: uInact.id, system: SYS });
   await setTenantStatus(tSuspended.id, "SUSPENDED");
   tArchived = await provisionTenant({ slug: `res-r-${n}`, name: "Res R", ownerUserId: uInact.id, system: SYS });
   await setTenantStatus(tArchived.id, "ARCHIVED");
+
+  // Platform Admin Semantics v1 — uAdmin holds NO membership anywhere; the
+  // override below is the only thing that can ever resolve a tenant for them.
+  await createSystemDataAccess(SYS).assignPlatformAdmin({ userId: uAdmin.id, assignedBy: null });
 });
 
 after(async () => {
   await deleteTestTenants(tA?.id, tC?.id, tPending?.id, tSuspended?.id, tArchived?.id);
   await deleteTestSystemAuditEventsByCorrelation(SYS.correlationId);
-  for (const u of [uMain, uMulti, uNone, uOther, uConc, uInact]) await deleteTestUser(u?.id);
+  for (const u of [uMain, uMulti, uNone, uOther, uConc, uInact, uAdmin]) await deleteTestUser(u?.id);
   await disconnectTestPrisma();
 });
 
@@ -81,6 +93,7 @@ test("VALID: explicit selector + ACTIVE tenant + ACTIVE membership -> immutable 
   assert.equal(r.context.actor.userId, uMain.id);
   assert.equal(r.context.membership.status, "ACTIVE");
   assert.ok(r.context.membership.joinedAt instanceof Date);
+  assert.equal(r.context.accessBasis, "TENANT_MEMBERSHIP");
   assert.ok(r.context.resolvedAt instanceof Date);
   assert.ok(Object.isFrozen(r.context));
   assert.equal(isTenantScope(r.context), true);
@@ -212,6 +225,55 @@ test("validateTenantSelection: member -> ok; non-member -> NOT_A_TENANT_MEMBER; 
     await validateTenantSelection({ actor: { userId: uMain.id }, tenantId: "nope" }),
     { ok: false, reason: "INVALID_TENANT_SELECTOR" },
   );
+});
+
+// --------------------------------------------------------------------------
+// Platform Admin Semantics v1 — cross-tenant override
+// --------------------------------------------------------------------------
+
+test("PLATFORM ADMIN OVERRIDE: 2FA-verified Platform Admin resolves a tenant they hold NO membership in", async () => {
+  const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tA.id });
+  assert.equal(r.ok, true);
+  assert.equal(r.context.tenantId, tA.id);
+  assert.equal(r.context.membership, null);
+  assert.equal(r.context.accessBasis, "PLATFORM_ADMIN_OVERRIDE");
+  assert.equal(isTenantScope(r.context), true);
+});
+
+test("PLATFORM ADMIN OVERRIDE: still requires an explicit selector — no auto-resolve across every tenant", async () => {
+  const r = await resolveTenantContextForActor({ userId: uAdmin.id });
+  assert.deepEqual(r, { ok: false, reason: "NO_TENANT_MEMBERSHIP" });
+});
+
+test("PLATFORM ADMIN OVERRIDE: still fails closed on an INACTIVE tenant (v1 does not extend the override there)", async () => {
+  const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tSuspended.id });
+  assert.deepEqual(r, { ok: false, reason: "TENANT_INACTIVE" });
+});
+
+test("PLATFORM ADMIN OVERRIDE: does NOT apply once 2FA is disabled — fails closed like any other non-member", async () => {
+  await setTestUserTwoFactorEnabled(uAdmin.id, false);
+  try {
+    const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tA.id });
+    assert.deepEqual(r, { ok: false, reason: "NOT_A_TENANT_MEMBER" });
+  } finally {
+    await setTestUserTwoFactorEnabled(uAdmin.id, true);
+  }
+});
+
+test("validateTenantSelection: PLATFORM ADMIN OVERRIDE selects a tenant with no membership; denied once 2FA is off", async () => {
+  assert.deepEqual(await validateTenantSelection({ actor: { userId: uAdmin.id }, tenantId: tA.id }), {
+    ok: true,
+    tenantId: tA.id,
+  });
+  await setTestUserTwoFactorEnabled(uAdmin.id, false);
+  try {
+    assert.deepEqual(await validateTenantSelection({ actor: { userId: uAdmin.id }, tenantId: tA.id }), {
+      ok: false,
+      reason: "NOT_A_TENANT_MEMBER",
+    });
+  } finally {
+    await setTestUserTwoFactorEnabled(uAdmin.id, true);
+  }
 });
 
 test("readActiveTenantCandidate: parses the cookie, or returns undefined", () => {

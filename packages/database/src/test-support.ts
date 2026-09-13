@@ -1,4 +1,4 @@
-import type { PrismaClient, TenantStatus, TenantMembershipStatus } from "@prisma/client";
+import type { PrismaClient, TenantStatus, TenantMembershipStatus, UserAccessScope } from "@prisma/client";
 
 import { getBasePrismaClient } from "./client.js";
 import { newId } from "./id.js";
@@ -22,17 +22,31 @@ export async function createTestUser(overrides?: {
   id?: string;
   email?: string;
   name?: string;
+  /** Platform Admin Semantics v1 — set `true` to fabricate an already-2FA-enabled user. */
+  twoFactorEnabled?: boolean;
 }): Promise<{ id: string; email: string }> {
   const id = overrides?.id ?? `test_user_${newId()}`;
   const email = overrides?.email ?? `${id}@tenancy.test`;
   await getBasePrismaClient().user.create({
-    data: { id, email, name: overrides?.name ?? "Tenancy Test User", emailVerified: true },
+    data: {
+      id,
+      email,
+      name: overrides?.name ?? "Tenancy Test User",
+      emailVerified: true,
+      twoFactorEnabled: overrides?.twoFactorEnabled ?? false,
+    },
   });
   return { id, email };
 }
 
 export async function deleteTestUser(id: string): Promise<void> {
   await getBasePrismaClient().user.deleteMany({ where: { id } });
+}
+
+/** Directly flip a User's `twoFactorEnabled` (Platform Admin override tests —
+ *  e.g. simulating 2FA being disabled after Platform Admin was assigned). */
+export async function setTestUserTwoFactorEnabled(userId: string, enabled: boolean): Promise<void> {
+  await getBasePrismaClient().user.update({ where: { id: userId }, data: { twoFactorEnabled: enabled } });
 }
 
 export async function setTenantStatus(tenantId: string, status: TenantStatus): Promise<void> {
@@ -57,6 +71,20 @@ export async function addTestMembership(
 ): Promise<void> {
   await getBasePrismaClient().tenantMembership.create({
     data: { id: newId(), tenantId, userId, status },
+  });
+}
+
+/**
+ * Directly set a User's access scope (User Access Lifecycle v1), bypassing
+ * the real `setUserAccessScope` (and its fail-closed multi-membership guard)
+ * — for fixtures that need a MULTI_TENANT user set up before provisioning a
+ * second tenant for them, without exercising that guard itself.
+ */
+export async function setTestUserAccessScope(userId: string, accessScope: UserAccessScope): Promise<void> {
+  await getBasePrismaClient().userAccessProfile.upsert({
+    where: { userId },
+    create: { userId, accessScope },
+    update: { accessScope },
   });
 }
 

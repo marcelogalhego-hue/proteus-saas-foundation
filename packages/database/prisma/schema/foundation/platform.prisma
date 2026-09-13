@@ -1,0 +1,72 @@
+// =====================================================================
+// Platform Admin + User Access Scope — User Access Lifecycle v1
+//
+// GLOBAL, installation-wide concepts (src/global-models.ts) — orthogonal to
+// tenant-scoped RBAC (packages/access, ADR-012) and to Tenancy's per-tenant
+// `TenantMembership`. Neither model below carries a `tenantId`; both are
+// exempt from the tenant-isolation invariant for that reason (documented in
+// `global-models.ts`, enforced by `test/schema-invariant.test.mjs`).
+//
+// Both models reference `User` (Better-Auth-owned, `auth.prisma`) the same
+// way `TenantMembership` / `RoleAssignment` already do: a Proteus-owned table
+// with a foreign key to `user(id)`, never a column added to `user` itself.
+// The corresponding back-relation fields on `User` are Prisma-virtual only —
+// no column, no migration change to `user` (the same pattern as
+// `tenantMemberships` / `roleAssignments`).
+// =====================================================================
+
+/// A User's global tenant-access cardinality — how many tenants the User may
+/// hold an ACTIVE `TenantMembership` in AT ONCE. It does NOT itself grant
+/// access to any tenant; `TenantMembership` still decides which ones.
+///
+/// `SINGLE_TENANT` (the conservative default): at most one ACTIVE membership.
+/// `MULTI_TENANT`: no cardinality limit — still governed by TenantMembership.
+enum UserAccessScope {
+  SINGLE_TENANT
+  MULTI_TENANT
+
+  @@map("user_access_scope")
+}
+
+/// One row per User whose access scope has been explicitly read-through-created
+/// or changed. ABSENCE of a row means `SINGLE_TENANT` (the conservative
+/// default) — this keeps the migration purely additive: no backfill, no
+/// `ALTER` on `user`. Every pre-existing User (e.g. in an already-installed
+/// product) is `SINGLE_TENANT` by omission until a Platform Admin explicitly
+/// changes it.
+model UserAccessProfile {
+  userId      String          @id @map("user_id")
+  accessScope UserAccessScope @default(SINGLE_TENANT) @map("access_scope")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_access_profile")
+}
+
+/// The installation's Platform Admin. V1 supports exactly one: the fixed,
+/// hardcoded `id` value (always `"platform-admin"`, enforced in application
+/// code — see `PLATFORM_ADMIN_ID` in `src/user-access-control-plane.ts`) is
+/// what makes "at most one Platform Admin" a database-enforced fact, not an
+/// application-level convention — a second row can never be inserted because
+/// it would collide on the primary key. Replacing the Platform Admin is an
+/// UPDATE of this one row's `userId`, never a second INSERT.
+///
+/// Global to the installation, not a tenant role — separate from OWNER /
+/// tenant RBAC. Tenant RBAC (packages/access, `Role` / `RoleAssignment`) is
+/// deliberately NOT responsible for this invariant; it is enforced here, at
+/// the schema level, instead. The same User may independently also hold
+/// tenant memberships and/or OWNER in one or more tenants.
+model PlatformAdmin {
+  id         String   @id
+  userId     String   @unique @map("user_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  /// The Better Auth user id of whoever performed the assignment/replacement,
+  /// or null for the initial bootstrap assignment (no prior Platform Admin
+  /// existed to have performed it).
+  assignedBy String?  @map("assigned_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admin")
+}

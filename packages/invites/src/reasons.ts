@@ -14,6 +14,7 @@ export const INVITE_REASONS = Object.freeze([
   "INVITE_EMAIL_MISMATCH",
   "TENANT_NOT_AVAILABLE",
   "INVITE_ROLE_NOT_ASSIGNABLE",
+  "SINGLE_TENANT_SCOPE_VIOLATION",
   "ACCEPTANCE_ERROR",
   // admin path (caller is already authorized inside the tenant)
   "ALREADY_ACTIVE_MEMBER",

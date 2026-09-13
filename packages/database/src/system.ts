@@ -16,3 +16,10 @@ export {
   type SystemDataAccess,
   type SystemOperationContext,
 } from "./system-data-access.js";
+
+export {
+  MultipleActiveMembershipsError,
+  SingleTenantScopeViolationError,
+  PlatformAdminRequiresTwoFactorError,
+  type PlatformAdminRow,
+} from "./user-access-control-plane.js";

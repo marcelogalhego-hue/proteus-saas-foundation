@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { cmdDoctor, cmdInstall, cmdPermissionsSync, cmdTenantBootstrap, commandHelp, type Env } from "./commands.js";
+import {
+  cmdDoctor,
+  cmdInstall,
+  cmdPermissionsSync,
+  cmdPlatformAdminSet,
+  cmdTenantBootstrap,
+  commandHelp,
+  type Env,
+} from "./commands.js";
 import { cmdCreate } from "./create.js";
 import { parseCli } from "./config.js";
 import { INSTALLER_VERSION } from "./version.js";
@@ -56,6 +64,8 @@ async function main(): Promise<number> {
     case "workspace:create":
     case "tenant:bootstrap":
       return cmdTenantBootstrap(env, cli);
+    case "platform-admin:set":
+      return cmdPlatformAdminSet(env, cli);
     default:
       process.stderr.write(`unknown command "${cli.command}"\n\n${commandHelp()}\n`);
       return 2;

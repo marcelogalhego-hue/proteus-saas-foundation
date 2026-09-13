@@ -30,15 +30,22 @@ model User {
   accounts         Account[]
   twoFactors       TwoFactor[]
 
-  // Prisma requires the opposite side of the TenantMembership -> User and
-  // RoleAssignment -> User relations to be declared. These are VIRTUAL
-  // back-relation fields only: no column is added to the `user` table, Better
-  // Auth never sees them, and the semantic ownership of `User` is unchanged
-  // (ADR-004, ADR-011/ADR-012 §Better-Auth-owned models). The generated
-  // migration must show no change to `user`. Better Auth remains identity /
-  // session only — no Access role or permission fields are ever added here.
+  // Prisma requires the opposite side of the TenantMembership -> User,
+  // RoleAssignment -> User, UserAccessProfile -> User, and PlatformAdmin ->
+  // User relations to be declared. These are VIRTUAL back-relation fields
+  // only: no column is added to the `user` table, Better Auth never sees
+  // them, and the semantic ownership of `User` is unchanged (ADR-004,
+  // ADR-011/ADR-012 §Better-Auth-owned models). The generated migration must
+  // show no change to `user`. Better Auth remains identity / session only —
+  // no Access role or permission fields are ever added here. The User Access
+  // Lifecycle v1 concepts (`UserAccessProfile.accessScope`, `PlatformAdmin`)
+  // are the same kind of addition as `TenantMembership`/`RoleAssignment`: a
+  // separate Proteus-owned table referencing `user(id)`, not a field on
+  // `User` itself (see `platform.prisma`).
   tenantMemberships TenantMembership[]
   roleAssignments   RoleAssignment[]
+  userAccessProfile UserAccessProfile?
+  platformAdmin     PlatformAdmin?
 
   @@unique([email])
   @@map("user")

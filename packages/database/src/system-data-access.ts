@@ -1,4 +1,4 @@
-import type { TenantStatus } from "@prisma/client";
+import type { TenantStatus, UserAccessScope } from "@prisma/client";
 
 import {
   bootstrapOwnerAccess,
@@ -16,6 +16,13 @@ import {
   insertTenantWithOwnerAndAccess,
   type TenantRow,
 } from "./tenancy-control-plane.js";
+import {
+  assignPlatformAdmin as assignPlatformAdminCP,
+  getPlatformAdminRow,
+  getUserAccessScopeRow,
+  setUserAccessScope as setUserAccessScopeCP,
+  type PlatformAdminRow,
+} from "./user-access-control-plane.js";
 
 /**
  * `SystemDataAccess` (ADR-006, ADR-011 §21, ADR-012 §4/§5/§13) — the ONE
@@ -120,6 +127,30 @@ export interface SystemDataAccess {
   syncPermissionRegistry(
     entries: ReadonlyArray<PermissionRegistryEntry>,
   ): Promise<RegistrySyncSummary>;
+  /**
+   * The installation's Platform Admin (User Access Lifecycle v1), or `null`
+   * if none has been assigned yet. Global to the installation — separate
+   * from OWNER / tenant RBAC.
+   */
+  getPlatformAdmin(): Promise<PlatformAdminRow | null>;
+  /**
+   * Assign (if none exists) or replace (if one does) the installation's
+   * SINGLE Platform Admin. Never auto-selects a user — `input.userId` must
+   * already be a real, verified Better Auth user (the caller's
+   * responsibility to check, mirroring the first Tenant/OWNER bootstrap).
+   */
+  assignPlatformAdmin(input: {
+    userId: string;
+    assignedBy: string | null;
+  }): Promise<PlatformAdminRow>;
+  /** A User's access scope. Absence of a profile means SINGLE_TENANT. */
+  getUserAccessScope(userId: string): Promise<UserAccessScope>;
+  /**
+   * Set a User's access scope. Narrowing MULTI_TENANT -> SINGLE_TENANT fails
+   * closed (`MultipleActiveMembershipsError`) if more than one ACTIVE
+   * `TenantMembership` currently exists — it never revokes one to comply.
+   */
+  setUserAccessScope(input: { userId: string; accessScope: UserAccessScope }): Promise<void>;
 }
 
 export function createSystemDataAccess(ctx: SystemOperationContext): SystemDataAccess {
@@ -263,6 +294,45 @@ export function createSystemDataAccess(ctx: SystemOperationContext): SystemDataA
         unchanged: summary.unchanged,
       });
       return summary;
+    },
+
+    async getPlatformAdmin() {
+      return getPlatformAdminRow();
+    },
+
+    async assignPlatformAdmin({ userId, assignedBy }) {
+      const row = await assignPlatformAdminCP({
+        userId,
+        assignedBy,
+        systemAuditEvents: [
+          sysEvent("proteus.platform.admin.assigned", {
+            resourceType: "platform_admin",
+            resourceId: userId,
+            metadata: { userId, assignedBy },
+          }),
+        ],
+      });
+      audit("system.platform.admin.assigned", undefined, { userId, assignedBy: assignedBy ?? null });
+      return row;
+    },
+
+    async getUserAccessScope(userId) {
+      return getUserAccessScopeRow(userId);
+    },
+
+    async setUserAccessScope({ userId, accessScope }) {
+      await setUserAccessScopeCP({
+        userId,
+        accessScope,
+        systemAuditEvents: [
+          sysEvent("proteus.platform.user_access_scope.changed", {
+            resourceType: "user_access_profile",
+            resourceId: userId,
+            metadata: { userId, accessScope },
+          }),
+        ],
+      });
+      audit("system.platform.user_access_scope.changed", undefined, { userId, accessScope });
     },
   };
 }

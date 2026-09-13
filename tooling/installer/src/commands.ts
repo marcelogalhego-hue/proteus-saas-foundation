@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import {
   assembleConfig,
+  validateEmail,
   type InstallConfig,
   type ParsedCli,
   type RawInput,
@@ -898,6 +899,103 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
   return OK;
 }
 
+// ---------------------------------------------------------------------------
+// platform-admin:set
+// ---------------------------------------------------------------------------
+
+/**
+ * Narrow Foundation/operator mechanism to assign the installation's SINGLE
+ * Platform Admin (User Access Lifecycle v1 / Platform Admin Semantics v1).
+ * Like `tenant:bootstrap`, this NEVER creates a Better Auth user and never
+ * auto-selects one — `--email` must already belong to a real, `emailVerified`
+ * user with 2FA ALREADY enabled (mandatory, not optional — Platform Admin is
+ * a global superuser; this command refuses to create one without 2FA, and the
+ * underlying `assignPlatformAdmin` fails closed the same way even if this
+ * precheck were bypassed). Supports both a fresh bootstrap (no Platform Admin
+ * yet) and promoting an existing verified user on an already-installed
+ * product (e.g. a pilot product) without touching any existing User/Tenant/OWNER
+ * data — Platform Admin is purely an additional, separate global capability
+ * (contract rule 3).
+ */
+export async function cmdPlatformAdminSet(env: Env, cli: ParsedCli): Promise<number> {
+  const emailRaw = cli.raw.platformAdminEmail;
+  if (!emailRaw) {
+    log(env, "usage: proteus platform-admin:set --email <verified-user-email>");
+    return FAIL;
+  }
+  let email: string;
+  try {
+    email = validateEmail(emailRaw);
+  } catch (e) {
+    log(env, (e as Error).message);
+    return FAIL;
+  }
+
+  const db = await (env.installerDb ?? realInstallerDb)();
+  const user = await db.findUserByEmail(email);
+  if (!user) {
+    log(
+      env,
+      `no Better Auth user for ${maskEmail(email)} — they must sign up in the running application ` +
+        `and verify their email first, then re-run \`proteus platform-admin:set --email ${email}\`.`,
+    );
+    return FAIL;
+  }
+  if (!user.emailVerified) {
+    log(env, `user ${maskEmail(email)} exists but has not verified their email — verify it, then re-run.`);
+    return FAIL;
+  }
+  if (!user.twoFactorEnabled) {
+    log(
+      env,
+      `user ${maskEmail(email)} does not have 2FA enabled — mandatory for the Platform Admin ` +
+        `(Platform Admin Semantics v1). Enable 2FA for this account, then re-run \`proteus platform-admin:set --email ${email}\`.`,
+    );
+    return FAIL;
+  }
+
+  const ctx = systemContext("platform-admin:set", newCorrelationId());
+  const current = await db.runGetPlatformAdmin(ctx);
+
+  if (cli.flags.dryRun) {
+    if (!current) log(env, `[dry-run] would assign ${maskEmail(email)} as the Platform Admin (none exists yet).`);
+    else if (current.userId === user.id) log(env, `[dry-run] ${maskEmail(email)} is already the Platform Admin — no change.`);
+    else log(env, `[dry-run] would REPLACE the current Platform Admin with ${maskEmail(email)}.`);
+    log(env, "DRY RUN — nothing was changed.");
+    return OK;
+  }
+
+  if (current && current.userId === user.id) {
+    log(env, `${maskEmail(email)} is already the Platform Admin — nothing changed.`);
+    return OK;
+  }
+
+  if (current && current.userId !== user.id) {
+    let confirmed = cli.flags.yes;
+    if (!confirmed) {
+      const { realPromptIO } = await import("./prompts.js");
+      const io = await realPromptIO();
+      try {
+        confirmed = await io.confirm(
+          `A Platform Admin is already assigned to a different user. Replace it with ${maskEmail(email)}?`,
+        );
+      } finally {
+        io.close();
+      }
+    }
+    if (!confirmed) {
+      log(env, "Cancelled — nothing was changed.");
+      return OK;
+    }
+  }
+
+  // `assignedBy: null` — this is an operator/CLI action, not a Better Auth
+  // user acting through the running application.
+  await db.runAssignPlatformAdmin({ userId: user.id, assignedBy: null }, ctx);
+  log(env, `platform-admin:set — ${maskEmail(email)} is now the Platform Admin.`);
+  return OK;
+}
+
 export function commandHelp(): string {
   return [
     `proteus ${INSTALLER_VERSION} — set up and run a Proteus-derived application`,
@@ -908,6 +1006,7 @@ export function commandHelp(): string {
     "  create <folder>       create a new independent Proteus-derived project",
     "  install              set up this application (interactive; add --dry-run to preview)",
     "  workspace:create     create the first workspace + owner later",
+    "  platform-admin:set   assign/replace the installation's Platform Admin (--email)",
     "  doctor               check the health of this installation (--json for CI)",
     "  permissions:sync     reload the permission catalogue (--dry-run to preview)",
     "  prepare              compile the installer once, up front (optional)",

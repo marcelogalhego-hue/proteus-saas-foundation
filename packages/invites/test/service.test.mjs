@@ -22,6 +22,7 @@ import {
   listAuditEventsForTenant,
   deleteTenantInvitesForTenants,
   deleteTestSystemAuditEventsByCorrelation,
+  setTestUserAccessScope,
   disconnectTestPrisma,
 } from "@proteus/database/test-support";
 
@@ -209,6 +210,39 @@ test("acceptInvite: concurrent double-click -> exactly one winner", async () => 
   assert.equal(rs.filter((r) => r.status === "fulfilled").length, 1);
   const bad = rs.find((r) => r.status === "rejected");
   assert.ok(isReason("INVITE_NOT_FOUND_OR_EXPIRED")(bad.reason));
+  await deleteTestUser(u.id);
+});
+
+test("acceptInvite respects User Access Scope: a SINGLE_TENANT user already ACTIVE in tenant A is rejected accepting a tenant B invite", async () => {
+  const u = await createTestUser({ email: `scope-${Date.now()}@invite.test` });
+  const first = await svc.createInvite(ctxA(), { email: u.email });
+  const accepted = await svc.acceptInvite({ rawToken: first.rawToken, actor: actorFor(u) });
+  assert.equal(accepted.membershipCreated, true); // u is now ACTIVE in tenantA, SINGLE_TENANT by default
+
+  const second = await svc.createInvite(ctxB(), { email: u.email });
+  await assert.rejects(
+    () => svc.acceptInvite({ rawToken: second.rawToken, actor: actorFor(u) }),
+    isReason("SINGLE_TENANT_SCOPE_VIOLATION"),
+  );
+  // fail-closed: the tenant B invite is untouched (still PENDING, still acceptable later)
+  const rowB = (await listTenantInvitesForTenant(tenantB.id)).find((r) => r.id === second.invite.id);
+  assert.equal(rowB.status, "PENDING");
+  const mB = await getTestPrismaClient().tenantMembership.findFirst({ where: { tenantId: tenantB.id, userId: u.id } });
+  assert.equal(mB, null);
+
+  await deleteTestUser(u.id);
+});
+
+test("acceptInvite respects User Access Scope: a MULTI_TENANT user can accept invites to two tenants", async () => {
+  const u = await createTestUser({ email: `scope-mt-${Date.now()}@invite.test` });
+  await setTestUserAccessScope(u.id, "MULTI_TENANT");
+  const first = await svc.createInvite(ctxA(), { email: u.email });
+  await svc.acceptInvite({ rawToken: first.rawToken, actor: actorFor(u) });
+
+  const second = await svc.createInvite(ctxB(), { email: u.email });
+  const res = await svc.acceptInvite({ rawToken: second.rawToken, actor: actorFor(u) });
+  assert.equal(res.membershipCreated, true);
+
   await deleteTestUser(u.id);
 });
 

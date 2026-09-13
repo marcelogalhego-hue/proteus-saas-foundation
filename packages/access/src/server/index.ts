@@ -33,6 +33,17 @@ export {
 } from "./bootstrap.js";
 
 export {
+  getPlatformAdmin,
+  assignPlatformAdmin,
+  getUserAccessScope,
+  setUserAccessScope,
+  PlatformAdminRequiredError,
+  type PlatformAdminRow,
+} from "./platform-admin.js";
+
+export { MultipleActiveMembershipsError } from "@proteus/database/system";
+
+export {
   buildPermissionRegistry,
   setActivePermissionRegistry,
   getActivePermissionRegistry,
