@@ -14,6 +14,7 @@ export type AccessErrorCode =
   | "REGISTRY_DUPLICATE_ID"
   | "REGISTRY_NAMESPACE_MISMATCH"
   | "REGISTRY_MALFORMED_ID"
+  | "REGISTRY_CONFLICT"
   | "NO_ACTIVE_REGISTRY";
 
 export class AccessError extends Error {

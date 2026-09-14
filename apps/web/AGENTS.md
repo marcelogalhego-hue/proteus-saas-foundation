@@ -42,9 +42,9 @@ const tenantContext = t.context; // opaque; only @proteus/tenancy can mint one
 ```
 Reference for the tenant-selection write: `app/actions/select-tenant.ts`. Never construct a `TenantContext` or trust a client-supplied tenant id.
 
-### Permission check — `@proteus/access/server` (ADR-012)
+### Permission check — `lib/permissions.ts` (ADR-012, ADR-024)
 ```ts
-import { requirePermission } from "@proteus/access/server";
+import { requirePermission } from "@/lib/permissions"; // NOT "@proteus/access/server" directly
 
 await requirePermission({
   actor,                 // { userId } | AuthenticatedActor
@@ -52,7 +52,7 @@ await requirePermission({
   permission: "<yourproduct>.<resource>.<action>", // dotted; your namespace, never "proteus"
 }); // throws AccessDeniedError on deny
 ```
-Declare the permission in `proteus.registry.mjs` (`productPermissions`) at the repo root, then `pnpm proteus permissions:sync`. Default is deny; hiding a control in the UI is **not** a substitute for this call.
+Import `requirePermission` (and `authorize`) from `lib/permissions.ts` — the canonical Foundation + Product registry composition point `proteus create` scaffolds — never straight from `@proteus/access/server`. Importing it (even transitively) guarantees `ensureActivePermissionRegistry` has already run in that same server module graph; a single `instrumentation.ts` hook cannot guarantee that under Next.js's multi-module-graph execution (ADR-024). Declare the permission in `proteus.registry.mjs` (`productPermissions`) at the repo root, add it to the composed list in `lib/permissions.ts`, then `pnpm proteus permissions:sync`. Default is deny; hiding a control in the UI is **not** a substitute for this call.
 
 ### Audit event — `@proteus/audit/server` (ADR-013)
 ```ts

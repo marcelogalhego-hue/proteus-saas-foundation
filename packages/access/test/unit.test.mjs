@@ -14,6 +14,9 @@ import {
   BUILTIN_ROLE_OWNER,
   isReservedRoleKey,
   isValidRoleKey,
+  ensureActivePermissionRegistry,
+  getActivePermissionRegistry,
+  resetActivePermissionRegistry,
 } from "../dist/index.js";
 
 test("canonical permission id: format rules", () => {
@@ -62,6 +65,74 @@ test("buildPermissionRegistry composes lists and rejects bad input", () => {
     () => buildPermissionRegistry([[{ id: "bad id", namespace: "bad", description: "a" }]]),
     (e) => e instanceof AccessError && e.code === "REGISTRY_MALFORMED_ID",
   );
+});
+
+test("ensureActivePermissionRegistry: first ensure installs the registry", () => {
+  resetActivePermissionRegistry();
+  const reg = buildPermissionRegistry([
+    PROTEUS_ACCESS_PERMISSIONS,
+    [{ id: "example.thing.read", namespace: "example", description: "read a thing" }],
+  ]);
+  const installed = ensureActivePermissionRegistry(reg);
+  assert.equal(installed, reg);
+  assert.equal(getActivePermissionRegistry(), reg);
+  assert.equal(getActivePermissionRegistry().has("example.thing.read"), true);
+  resetActivePermissionRegistry();
+});
+
+test("ensureActivePermissionRegistry: an identical effective permission-id set is a no-op (order-insensitive, ignores description text)", () => {
+  resetActivePermissionRegistry();
+  const first = buildPermissionRegistry([
+    PROTEUS_ACCESS_PERMISSIONS,
+    [{ id: "example.thing.read", namespace: "example", description: "read a thing" }],
+  ]);
+  ensureActivePermissionRegistry(first);
+
+  // same id set, different list ORDER and different DESCRIPTION text — still a no-op.
+  const second = buildPermissionRegistry([
+    [{ id: "example.thing.read", namespace: "example", description: "a totally different description" }],
+    PROTEUS_ACCESS_PERMISSIONS,
+  ]);
+  const result = ensureActivePermissionRegistry(second);
+
+  assert.equal(result, first, "must return the ORIGINALLY installed registry, not the new candidate");
+  assert.equal(getActivePermissionRegistry(), first, "active registry must remain the original object");
+  resetActivePermissionRegistry();
+});
+
+test("ensureActivePermissionRegistry: a different permission-id set in the same graph throws REGISTRY_CONFLICT and does NOT replace the active registry", () => {
+  resetActivePermissionRegistry();
+  const first = buildPermissionRegistry([PROTEUS_ACCESS_PERMISSIONS]);
+  ensureActivePermissionRegistry(first);
+
+  const conflicting = buildPermissionRegistry([
+    PROTEUS_ACCESS_PERMISSIONS,
+    [{ id: "example.other.write", namespace: "example", description: "a different registry" }],
+  ]);
+  assert.throws(
+    () => ensureActivePermissionRegistry(conflicting),
+    (e) => e instanceof AccessError && e.code === "REGISTRY_CONFLICT",
+  );
+  assert.equal(getActivePermissionRegistry(), first, "the conflicting call must NOT silently replace the active registry");
+  resetActivePermissionRegistry();
+});
+
+test("resetActivePermissionRegistry: also clears ensureActivePermissionRegistry's own idempotency state", () => {
+  resetActivePermissionRegistry();
+  const first = buildPermissionRegistry([PROTEUS_ACCESS_PERMISSIONS]);
+  ensureActivePermissionRegistry(first);
+
+  resetActivePermissionRegistry();
+
+  // after a reset, a DIFFERENT registry must be accepted as a fresh "first ensure" — not rejected as a conflict.
+  const second = buildPermissionRegistry([
+    PROTEUS_ACCESS_PERMISSIONS,
+    [{ id: "example.another.read", namespace: "example", description: "x" }],
+  ]);
+  const installed = ensureActivePermissionRegistry(second);
+  assert.equal(installed, second);
+  assert.equal(getActivePermissionRegistry(), second);
+  resetActivePermissionRegistry();
 });
 
 test("deny-reason taxonomy is a stable closed set; no Auth/Tenancy codes leak in", () => {

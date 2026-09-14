@@ -29,12 +29,24 @@ importers:
 
   apps/web:
     dependencies:
+      '@proteus/access':
+        specifier: workspace:*
+        version: link:../../packages/access
+      '@proteus/audit':
+        specifier: workspace:*
+        version: link:../../packages/audit
       '@proteus/auth':
         specifier: workspace:*
         version: link:../../packages/auth
       '@proteus/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@proteus/directory':
+        specifier: workspace:*
+        version: link:../../packages/directory
+      '@proteus/invites':
+        specifier: workspace:*
+        version: link:../../packages/invites
       '@proteus/tenancy':
         specifier: workspace:*
         version: link:../../packages/tenancy

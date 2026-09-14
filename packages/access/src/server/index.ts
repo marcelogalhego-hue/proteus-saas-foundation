@@ -47,4 +47,5 @@ export {
   buildPermissionRegistry,
   setActivePermissionRegistry,
   getActivePermissionRegistry,
+  ensureActivePermissionRegistry,
 } from "../index.js";

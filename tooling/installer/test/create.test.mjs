@@ -65,6 +65,9 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "apps/web/AGENTS.md", "# web agents\n");
   w(root, "apps/web/.env.example", "BETTER_AUTH_URL=\"\"\n");
   w(root, "apps/web/app/page.tsx", "export default function Page() { return null; }\n");
+  // Canonical permission-registry composition point (ADR-024) — an ordinary
+  // apps/web source file, inherited like any other; no new exclusion gate.
+  w(root, "apps/web/lib/permissions.ts", "export const permissionRegistry = null;\n");
   w(root, "packages/database/package.json", `${JSON.stringify({ name: "@proteus/database" }, null, 2)}\n`);
   w(root, "packages/database/AGENTS.md", "# db agents\n");
   // Prisma schema FOLDER layout (multi-file — ADR-018). `foundation/` holds
@@ -190,6 +193,7 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "proteus.template.json",
     "apps/web/AGENTS.md",
     "apps/web/.env.example",
+    "apps/web/lib/permissions.ts",
     "packages/database/AGENTS.md",
     "packages/database/prisma/schema/datasource.prisma",
     "packages/database/prisma/schema/foundation/tenancy.prisma",

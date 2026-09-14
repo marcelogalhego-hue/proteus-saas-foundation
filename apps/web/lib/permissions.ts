@@ -1,0 +1,53 @@
+import "server-only";
+
+import {
+  authorize as baseAuthorize,
+  buildPermissionRegistry,
+  ensureActivePermissionRegistry,
+  requirePermission as baseRequirePermission,
+  type AuthorizeInput,
+} from "@proteus/access/server";
+import { PROTEUS_ACCESS_PERMISSIONS } from "@proteus/access";
+import { PROTEUS_AUDIT_PERMISSIONS } from "@proteus/audit";
+import { PROTEUS_INVITE_PERMISSIONS } from "@proteus/invites";
+import { PROTEUS_DIRECTORY_PERMISSIONS } from "@proteus/directory";
+// import productPermissions from "../../proteus.registry.mjs"; // add this product's own permissions here (ADR-024) — none yet.
+
+/**
+ * The canonical Foundation + Product permission-registry composition point
+ * (ADR-024 — Product Permission Registry Runtime Contract). `proteus create`
+ * scaffolds this file so every derived product has ONE explicit place to
+ * compose its permissions, valid with Foundation permissions alone from day
+ * one.
+ *
+ * Every server module that authorizes should import `requirePermission` (or
+ * `authorize`) FROM HERE — not directly from `@proteus/access/server` — so
+ * that simply importing the authorization entrypoint (even transitively)
+ * guarantees `ensureActivePermissionRegistry` has already run in the SAME
+ * server module graph. Correctness does not depend on any call site
+ * remembering a separate side-effect import, and does not depend on
+ * `instrumentation.ts` (Next.js does not run it in every server module graph
+ * — route handlers, server actions, and middleware can each get their own).
+ * `instrumentation.ts` MAY also call `ensureActivePermissionRegistry` for an
+ * early startup check; that is optional defense-in-depth, never the
+ * contractual guarantee.
+ *
+ * When this product adds its own permissions: declare them in
+ * `proteus.registry.mjs` at the repo root (the same file `proteus
+ * permissions:sync` already reads for the deploy-time catalog — ADR-016 §23),
+ * import its `productPermissions` export here, and add it to the array below.
+ * Do not invent a second, divergent way to declare product permissions.
+ */
+export const permissionRegistry = ensureActivePermissionRegistry(
+  buildPermissionRegistry([
+    PROTEUS_ACCESS_PERMISSIONS,
+    PROTEUS_AUDIT_PERMISSIONS,
+    PROTEUS_INVITE_PERMISSIONS,
+    PROTEUS_DIRECTORY_PERMISSIONS,
+    // productPermissions,
+  ]),
+);
+
+export const requirePermission = baseRequirePermission;
+export const authorize = baseAuthorize;
+export type { AuthorizeInput };

@@ -11,8 +11,12 @@
     "test": "node --test test/"
   },
   "dependencies": {
+    "@proteus/access": "workspace:*",
+    "@proteus/audit": "workspace:*",
     "@proteus/auth": "workspace:*",
     "@proteus/config": "workspace:*",
+    "@proteus/directory": "workspace:*",
+    "@proteus/invites": "workspace:*",
     "@proteus/tenancy": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.2.5",

@@ -81,8 +81,15 @@ which stay UUIDv7 (`Role`, `RolePermission`, `RoleAssignment` all use UUIDv7).
 - **Code registry = source of truth.** Proteus ships `PROTEUS_ACCESS_PERMISSIONS`;
   each consuming product ships its own `PermissionDescriptor[]`; the application
   composes them with `buildPermissionRegistry([...])` (rejects malformed ids,
-  duplicates, namespace mismatches) and installs it with
-  `setActivePermissionRegistry(...)` once at startup.
+  duplicates, namespace mismatches) and activates it with
+  `ensureActivePermissionRegistry(...)` — idempotent, module-graph-local
+  activation, called from the SAME server module graph that authorizes (see
+  [ADR-024](ADR-024-product-permission-registry-runtime-contract-v1.md) —
+  Product Permission Registry Runtime Contract v1; "once at startup" via a
+  single hook is not sufficient under a bundler/runtime that can create
+  several independent server module graphs). `setActivePermissionRegistry(...)`
+  remains the lower-level, unconditional primitive (tests use it to swap
+  registries freely between cases).
 - **`PermissionDefinition` (GLOBAL) = synchronized catalog.** A persisted mirror
   so `RolePermission.permissionId` is a real FK and audits/queries have a stable
   catalog. Reconciled by an **explicit, idempotent maintenance operation**
