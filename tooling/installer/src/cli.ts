@@ -5,6 +5,7 @@ import {
   cmdPermissionsSync,
   cmdPlatformAdminSet,
   cmdTenantBootstrap,
+  cmdTestDbInit,
   commandHelp,
   type Env,
 } from "./commands.js";
@@ -66,6 +67,8 @@ async function main(): Promise<number> {
       return cmdTenantBootstrap(env, cli);
     case "platform-admin:set":
       return cmdPlatformAdminSet(env, cli);
+    case "test-db:init":
+      return cmdTestDbInit(env, cli);
     default:
       process.stderr.write(`unknown command "${cli.command}"\n\n${commandHelp()}\n`);
       return 2;

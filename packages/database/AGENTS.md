@@ -10,7 +10,7 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 - **Migrations applied:** `20260905174043_init_auth` (first four Better-Auth tables + `_prisma_migrations`), `20260905211838_add_account_issuer` (`account.issuer`), `20260905230033_add_two_factor` (`user.twoFactorEnabled` + `twoFactor` table), `20260907195937_add_tenancy_foundation` (the two enums + `tenant` / `tenant_membership` tables), `20260907220801_add_access_foundation` (`permission_definition` + `role` / `role_permission` / `role_assignment` tables + tenant-inclusive composite FKs), `20260907225703_add_audit_foundation` (`audit_actor_type` / `audit_outcome` enums + `audit_event` (tenant-owned, FK → `tenant` `ON DELETE CASCADE`) + `system_audit_event` (GLOBAL) tables), `20260908001403_add_files_foundation` (`stored_file_status` / `stored_file_origin` enums + `stored_file` (tenant-owned, FK → `tenant` `ON DELETE CASCADE`) table + its indexes incl. `@@unique([storage_provider, storage_key])`), `20260908130000_add_invites_foundation` (`tenant_invite_status` enum + `tenant_invite` (tenant-owned) table + tenant FK `ON DELETE CASCADE` + tenant-inclusive composite role FK `ON DELETE RESTRICT` + a **hand-written partial unique index** `(tenant_id, email) WHERE status = 'PENDING'` — Prisma cannot express a partial index). Every migration is purely additive — **no `ALTER`** on any pre-existing table. All applied via `prisma migrate deploy` (see "Migrations" for why `deploy`, not `dev`).
 - **Development PostgreSQL:** give Proteus its own dedicated role and database. Real connection details live only in the gitignored `.env` files; `.env.example` carries a generic placeholder only.
 - `src/id.ts` is the **single** UUIDv7 generator for Proteus-owned entities (`newId()`, via the `uuid` package's `v7`; `isValidUuid` / `isValidUuidV7` helpers). No DB `DEFAULT`, one generation site (ADR-007). Better-Auth ids stay TEXT and are never coerced into Tenant ids. `newId` (and only `newId`) is re-exported from `@proteus/database/product` so a consuming product mints its own entity ids the same way — never a second generator, never `@default(uuid())`, never a private `./id` import.
-- `src/client.ts` owns the one connection: `getBasePrismaClient()` (plain — Better Auth adapter, tenancy control-plane reads, `SystemDataAccess`) and `getScopedPrismaClient()` (`base.$extends(tenantScopeExtension)`, same pool — the defense-in-depth client the first real tenant-bound repository will use). Neither is exported from the public entrypoint.
+- `src/client.ts` owns the one connection: `getBasePrismaClient()` (plain — Better Auth adapter, tenancy control-plane reads, `SystemDataAccess`) and `getScopedPrismaClient()` (`base.$extends(tenantScopeExtension)`, same pool — the defense-in-depth client the first real tenant-bound repository will use). Neither is exported from the public entrypoint. Under `NODE_ENV === "test"`, `getBasePrismaClient()` redirects to a verified `TEST_DATABASE_URL` instead — see "Test Database Safety" below (ADR-026); in every other `NODE_ENV` this is a no-op and behavior is unchanged.
 
 ## Entrypoints
 
@@ -25,6 +25,7 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 - `@proteus/database/installer` — narrow system/bootstrap support for the operator CLI (ADR-016): thin wrappers over `SystemDataAccess` (`runPermissionRegistrySync`, `runProvisionTenantWithOwner`, `runBootstrapOwnerAccess`) plus read-only probes (`findUserByEmail`, `findTenantBootstrapState`, `readAllPermissionDefinitions`, `readAppliedMigrations`, `pingDatabase`). `findTenantBootstrapState(slug)` (ADR-016 §26) is the real, wired lookup `proteus workspace:create` / `tenant:bootstrap` and `install`'s optional bootstrap step use to tell the four idempotency cases apart — tenant absent; a valid owner (an ACTIVE `TenantMembership` **and** an OWNER `RoleAssignment`, not a Role row alone) belonging to the supplied user; a valid owner belonging to someone else; or no valid owner at all — never a general tenancy repository. **NO PostgreSQL admin DDL here** — `CREATE ROLE` / `CREATE DATABASE` live in `@proteus/installer` (via `pg`), never in this package. Lint-allowlisted to `tooling/installer` only. `@proteus/database` never imports `@proteus/installer`.
 - `@proteus/database/product` (`src/product.ts`) — **PUBLIC consuming-product persistence seam (ADR-018)**. The ONLY sanctioned way for product / application code to reach the database for its own tenant-owned models. Narrow surface: `withProductTenantDb(tenantContext, fn)` — runs `fn({ tenantId, prisma })` with tenant-scoped access bound to an already-validated `TenantContext` (a forged / cast context throws `ForgedTenantScopeError`; a tenant-owned op outside the callback fails closed with `TenantScopeRequiredError`); `newId` — the canonical ADR-007 UUIDv7 generator (re-export, so product code writes `data: { id: newId(), … }` with no `@default`); plus the `ProductTenantDb` type, the `TenantScope` type re-export, and those two error classes. It does **NOT** expose the base client, `getScopedPrismaClient` / `runWithTenantScope` / `mintTenantScope`, the client extension, `isValidUuid` / `isValidUuidV7`, an alternative UUID algorithm, or any other internal. Products build their own repositories on top; the product owns repository semantics + business queries + product authorization composition (`@proteus/access`) + product audit events + the mandatory negative cross-tenant test (ADR-011 §14). Lint-allowlisted to `apps/web` + product-owned packages (the **inverse** of the internal subpaths above — product opts in per package via its own `eslint.config.js`, same mechanism). Product `.prisma` model sources live in `prisma/schema/product/**`; product migrations are `<timestamp>_product_<name>` in `prisma/schema/migrations/`.
 - `@proteus/database/test-support` — fixtures for the isolation / resolution / access / audit / files / invites test suites. Lint-forbidden from all shipping code.
+- `@proteus/database/test-database-safety` — Proteus Test Database Safety / Isolation v1 (ADR-026): `requireTestDatabaseUrl`, `assertTestDatabaseVerified`, `stampTestDatabaseMarker`, `readTestDatabaseMarker`, `readConnectedIdentity`, `parseDatabaseIdentity`, `databaseIdentitiesOverlap`, `TestDatabaseSafetyError`. PUBLIC and unrestricted (a safety utility, not a data-access boundary) — used internally by `client.ts`/`test-support.ts`/`product-test-support.ts`, by `@proteus/audit/product-test-support` (the ADR-022 fold-in), and by `tooling/installer` (`doctor`, `test-db:init`).
 
 ## Tenant isolation (ADR-011)
 
@@ -35,6 +36,76 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 - **Consuming-product tenant-owned models — decided by [ADR-018](../../docs/adr/ADR-018-product-persistence-foundation-v1.md) — Product Persistence Foundation v1 (Status: ACCEPTED; implementation IMPLEMENTED).** v1: **one** datasource, **one** Prisma project (this package's), **one** foundation-owned generated client, **one** shared append-only migration history. Product `.prisma` model sources live under `prisma/schema/product/**` (this schema converts to a schema **folder**); product-authored migrations are named `<timestamp>_product_<name>`; product **repositories, queries, and domain logic live outside foundation packages** and reach persistence **only** through the allowlisted subpath **`@proteus/database/product`** — `withProductTenantDb(tenantContext, ({ prisma, tenantId }) => …)`, which runs the callback with the `TenantContext`-bound scoped client inside the ambient `TenantScope` (forged context → `ForgedTenantScopeError`; tenant-owned op outside the callback → `TenantScopeRequiredError`). **Never** add a product model, repository, or query to this package beyond the `prisma/schema/product/**` sources. A product tenant-owned model references tenancy **structurally** — non-null `tenantId String @db.Uuid @map("tenant_id")` + `@@index([tenantId, …])` + tenant-inclusive `@@unique` — and declares **no** Prisma `tenant Tenant @relation(...)` field (that would force a back-relation on the Foundation `Tenant` model — a `prisma/schema/foundation/**` edit, forbidden; ADR-018 §4, §5A). The real `tenant_id → tenant(id)` foreign key (normally `ON DELETE CASCADE`) is **hand-authored into the `_product_` migration SQL** — `prisma migrate diff` will not emit it. Never edit `prisma/schema/foundation/**` for product work. Primary key follows ADR-007: `id String @id @db.Uuid` with **no** `@default`; mint it with `newId()` from `@proteus/database/product`. `proteus create` is fail-closed against inheriting product `.prisma` / `_product_` migrations (`tooling/installer/template-manifest.mjs` `productPersistence` + `create-core.mjs` + `create.test.mjs`). This is an **explicitly transitional bridge** with objective v2 exit criteria (ADR-018 §9); the single shared migration history is a known pressure point and an input to `ARCHITECTURE.md` §18.2 (Derived Product Foundation Updates — still open). **Delivered:** the schema folder, the `@proteus/database/product` seam (`withProductTenantDb`), the `<timestamp>_product_<name>` convention, the origin-aware `schema-invariant.test.mjs`, the `_product_`-migration tenant-FK check, and the create exclusions — gated by `packages/database/test/product-clean-room.test.mjs` (the release gate). Follow ADR-018; do not reopen the decision. The `TenantContext`-bound repository pattern in "Tenant isolation" below is the shape a product repository must follow, wherever it lives.
 - **Access cross-tenant safety** rests on the DB composite FK `(tenant_id, role_id) -> role(tenant_id, id)` on `role_permission` / `role_assignment` (a cross-tenant link is impossible even with a code bug) plus `createAccessRepository`'s `assertTenantScope` + scoped queries. Covered by `test/access-isolation.test.mjs`.
 - **FUTURE — PostgreSQL RLS: PLANNED, not active.** The schema is RLS-ready (every tenant-owned model carries an indexed non-null `tenant_id uuid`). Do **not** enable RLS, add `ENABLE`/`FORCE` policies, or a least-privilege bypass-exempt role before the dedicated future ADR (*"PostgreSQL RLS and Tenant Transaction Context"*: role model + policies + transaction-scoped `SET LOCAL` context). RLS will sit **beneath** the repository layer, not replace it. Never mark RLS IMPLEMENTED or CONFIGURABLE until that ADR ships.
+
+## Test Database Safety / Isolation v1 (ADR-026)
+
+A database-writing test — anything that reaches `getBasePrismaClient()` /
+`getScopedPrismaClient()`, directly or through `test-support.ts` /
+`product-test-support.ts` / `SystemDataAccess` — never runs against
+`DATABASE_URL`. It requires `NODE_ENV === "test"` **and** an explicit
+`TEST_DATABASE_URL`, distinct from `DATABASE_URL` by both parsed AND
+connected PostgreSQL identity, **and** an explicit Proteus test-database
+marker. There is **no** fallback to `DATABASE_URL`, ever, at any layer.
+
+- **Enforcement is central, in `getBasePrismaClient()` — never add a
+  per-file or per-model safety check of your own.** Under `NODE_ENV=test`
+  it builds the client against a verified `TEST_DATABASE_URL`
+  (`requireTestDatabaseUrl()`, sync — fails closed before any client
+  exists) and wraps it in a Prisma Client Extension
+  (`withTestDatabaseSafetyGuard`) whose top-level `$allOperations` hook
+  awaits a memoized async proof (`ensureTestDatabaseVerifiedOnce`) before
+  the FIRST real query — covering model methods, `$queryRaw`/`$executeRaw`,
+  and interactive `$transaction`s alike. This is `src/test-database-safety.ts`,
+  also exported as the public, unrestricted `@proteus/database/test-database-safety`
+  subpath (needed by `packages/audit/src/product-test-support.ts`, and by
+  `tooling/installer` for `doctor` / `test-db:init`).
+- **Provision the test database with `pnpm proteus test-db:init`** —
+  never a manual SQL procedure. It creates the database (when installer
+  PostgreSQL privileges permit; otherwise it tells you the exact `createdb`
+  command and to re-run itself), applies the same integrated Foundation +
+  Product migration history every derived product already shares (ADR-018),
+  and stamps the marker table `_proteus_test_database` (deliberately
+  outside `prisma/schema/**` — it is not a real model) only after its own
+  safety checks pass.
+- **The marker is never self-created.** `readTestDatabaseMarker` /
+  `assertTestDatabaseVerified` only read it; `stampTestDatabaseMarker` is
+  the one function that writes it, and only `test-db:init` calls it. Those
+  three functions (and `readConnectedIdentity`) always run on a fresh,
+  UNEXTENDED `PrismaClient` (`withProbeClient`) — never
+  `getBasePrismaClient()`'s guarded singleton — so this proof can never
+  recurse into the `$allOperations` guard it is part of implementing.
+- **`NODE_ENV` is the only signal — there is no detection, only the
+  contract.** `NODE_ENV !== "test"` (unset, `"development"`,
+  `"production"`, anything else) is always ordinary, unguarded
+  `DATABASE_URL` access — identical to before this ADR. Proteus cannot tell
+  a genuine test run apart from any other process except by that one
+  variable, so a `node --test` invocation that skips the sanctioned
+  `NODE_ENV=test`-prefixed script gets **no** protection and no warning —
+  it simply reaches the real `DATABASE_URL`, indistinguishable from normal
+  runtime usage of this package. This is why invariant 1 is enforced by
+  requiring every sanctioned test **command** to set it, not by trying to
+  infer intent.
+- **Every DB-writing package's `test` script runs `NODE_ENV=test`**
+  (`database`, `access`, `tenancy`, `audit`, `invites`, `directory`,
+  `files` — confirmed the complete set; no other DB-writing test command
+  exists in this repository) — set on the test process only, not the build
+  step. `apps/web` and `tooling/installer` are unaffected (confirmed
+  DB-free in tests). **A `product/<product-name>/` package's own `test`
+  script MUST follow the identical pattern** — `product/README.md`
+  documents the required `"test": "NODE_ENV=test node --test test/"` form;
+  there is no way for Foundation to enforce this on a product's own
+  package.json, so treat it as a required convention, not something this
+  package's code can verify for you.
+- **The confirmed motivating risk, closed by isolation, not by a special
+  case:** `user-access-lifecycle.test.mjs` assigns the SINGLETON
+  `PlatformAdmin` row — against a real installation's database this would
+  silently overwrite its actual Platform Admin. There is no
+  PlatformAdmin-specific (or any other model-specific) safety logic here;
+  database isolation is the fix for every global-state model alike.
+- **A real gap this ADR's own tests caught before shipping:** `localhost`
+  can resolve to the IPv6 loopback address (`::1`), not `127.0.0.1` —
+  `readConnectedIdentity` normalizes both to one sentinel before comparing,
+  so this alias can't defeat the connected-identity overlap check.
 
 ## SystemDataAccess
 

@@ -142,6 +142,7 @@ Pointer list — the linked section/ADR is authoritative, and code boundaries + 
 - **Audit** — write only via `@proteus/audit/server`; actor from context, not input; sanitizer throws; append-only **by API contract only, not tamper-proof** — never claim otherwise. (`## Auditability…`, ADR-013)
 - **Storage** — server-generated keys; pass the `TenantContext`; app-streamed private download after *your* permission check; no public/signed URLs; no `proteus.files.*` permission. (`packages/files/AGENTS.md`, ADR-014)
 - **Database** — no direct `PrismaClient`/generated-client import; Prisma migrations only; an applied migration is append-only (ship a corrective one); UUIDv7 from the one generator; tenant ownership explicit on every tenant-owned model. (`## Prisma…`, `## Migrations…`, ADR-006/007)
+- **Test database isolation** — a database-writing test requires `NODE_ENV=test` + an explicit, non-overlapping, marker-stamped `TEST_DATABASE_URL`; no fallback to `DATABASE_URL`; enforced centrally by `getBasePrismaClient()`, never by per-file checks. (`packages/database/AGENTS.md`, ADR-026)
 - **i18n** — user-facing text via `next-intl` keys, never hardcoded; en-US + pt-BR both stay populated. (`docs/I18N.md`)
 - **UI** — reuse `@proteus/ui`'s primitives/form-composition layer and the theme-preset system; no second UI framework; `@proteus/ui` has no runtime dependency on any other `@proteus/*` package, `apps/web`, or `product/**`. (`packages/ui/AGENTS.md`, `docs/design/PROTEUS_DESIGN_SYSTEM.md`, ADR-025)
 - **Security** — never commit secrets or expose server secrets to client components; never weaken auth / tenant isolation to make a test pass. (`## Security`)
@@ -369,6 +370,8 @@ Critical authentication, authorization, tenancy, and billing behavior requires t
 
 - every new tenant-owned repository/operation requires a **negative cross-tenant isolation test** (create two tenants, attempt a cross-tenant read/update/delete, and assert it fails);
 - every new protected Proteus Access action requires at least one enforcement test (unauthenticated actor, invalid membership, and a resource belonging to another tenant).
+
+**Test Database Safety / Isolation v1 ([ADR-026](docs/adr/ADR-026-test-database-safety-isolation-v1.md)):** a database-writing Foundation or Product test must run with `NODE_ENV=test` and an explicitly configured, dedicated `TEST_DATABASE_URL` — there is no fallback to `DATABASE_URL`, ever. `NODE_ENV` is the *only* signal this rests on — Proteus cannot otherwise tell "a test" from ordinary runtime, so `NODE_ENV !== "test"` (including an ad hoc `node --test` run that skips the sanctioned script) is always unguarded, ordinary `DATABASE_URL` access, exactly as before this ADR; do not describe or rely on any stronger detection. Every DB-writing package's own `test` script — Foundation's and any `product/<name>/`'s alike — MUST set `NODE_ENV=test` itself (`product/README.md` documents the required pattern). `getBasePrismaClient()` (`packages/database`) enforces the rest centrally; provision the test database with `pnpm proteus test-db:init` (never a manual SQL procedure), and check readiness with `proteus doctor`. Never add a per-file or per-model safety check of your own — the guard is structural, at `getBasePrismaClient()`, and covers every existing and future call site automatically.
 
 ## AI Development
 

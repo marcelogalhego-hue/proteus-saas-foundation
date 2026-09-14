@@ -244,6 +244,84 @@ export async function planModeA(conn: PgConnector, cfg: DbCreateConfig): Promise
   }
 }
 
+// ---------------------------------------------------------------------------
+// Test database (ADR-026) — create the DATABASE only, for a role that
+// already exists (the same app role `DATABASE_URL` already uses). Narrower
+// than Mode A: no role creation, no generated password — `TEST_DATABASE_URL`
+// already carries real credentials for an existing login.
+// ---------------------------------------------------------------------------
+
+export interface TestDbCreatePlan {
+  roleExists: boolean;
+  databaseExists: boolean;
+  willCreateDatabase: boolean;
+  statements: string[];
+  warnings: string[];
+}
+
+/** Read-only. Never emits DROP/ALTER/TRUNCATE. */
+export async function planTestDatabaseCreate(
+  conn: PgConnector,
+  adminDatabaseUrl: string,
+  dbName: string,
+  ownerRole: string,
+): Promise<TestDbCreatePlan> {
+  const role = quoteIdent(ownerRole);
+  const db = quoteIdent(dbName);
+  const session = await conn.connect(adminDatabaseUrl);
+  try {
+    const r = await session.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [ownerRole]);
+    const d = await session.query("SELECT 1 FROM pg_database WHERE datname = $1", [dbName]);
+    const roleExists = r.rows.length > 0;
+    const databaseExists = d.rows.length > 0;
+    const statements: string[] = [];
+    const warnings: string[] = [];
+    if (!roleExists) {
+      warnings.push(
+        `the role "${ownerRole}" (from TEST_DATABASE_URL) does not exist — create it first (it is normally the same role DATABASE_URL already uses), then re-run.`,
+      );
+    } else if (!databaseExists) {
+      statements.push(`GRANT ${role} TO CURRENT_USER;`);
+      statements.push(`CREATE DATABASE ${db} OWNER ${role} ENCODING 'UTF8' TEMPLATE template0;`);
+      statements.push(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC;`);
+      statements.push(`GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role};`);
+      statements.push(`REVOKE ${role} FROM CURRENT_USER;`);
+    } else {
+      warnings.push(`database "${dbName}" already exists — not recreated.`);
+    }
+    return { roleExists, databaseExists, willCreateDatabase: roleExists && !databaseExists, statements, warnings };
+  } finally {
+    await session.end().catch(() => {});
+  }
+}
+
+/** Apply the plan. Emits ONLY CREATE DATABASE / REVOKE / GRANT — no DROP/ALTER/TRUNCATE, no role creation. */
+export async function applyTestDatabaseCreate(
+  conn: PgConnector,
+  adminDatabaseUrl: string,
+  dbName: string,
+  ownerRole: string,
+): Promise<void> {
+  const role = quoteIdent(ownerRole);
+  const db = quoteIdent(dbName);
+  const session = await conn.connect(adminDatabaseUrl);
+  try {
+    // See the matching comment in `applyModeA`: PostgreSQL 16+ requires
+    // SET-ROLE privilege on the target owner for `CREATE DATABASE ... OWNER`
+    // to succeed. Self-grant only around this one statement, never standing.
+    await session.query(`GRANT ${role} TO CURRENT_USER`);
+    try {
+      await session.query(`CREATE DATABASE ${db} OWNER ${role} ENCODING 'UTF8' TEMPLATE template0`);
+      await session.query(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC`);
+      await session.query(`GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role}`);
+    } finally {
+      await session.query(`REVOKE ${role} FROM CURRENT_USER`).catch(() => {});
+    }
+  } finally {
+    await session.end().catch(() => {});
+  }
+}
+
 /**
  * Apply the Mode A plan. `password` is the freshly generated app-role password
  * (only used if the role is being created). NEVER logs the password. Emits ONLY

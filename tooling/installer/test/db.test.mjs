@@ -4,7 +4,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { probeConnectivity, planModeA, applyModeA, buildDatabaseUrl } from "../dist/index.js";
+import {
+  probeConnectivity,
+  planModeA,
+  applyModeA,
+  planTestDatabaseCreate,
+  applyTestDatabaseCreate,
+  buildDatabaseUrl,
+} from "../dist/index.js";
 
 /** A fake pg connector driven by a per-URL query script. */
 function fakeConnector(script) {
@@ -271,6 +278,47 @@ test("6. no buyer-facing instruction ever mentions SET ROLE or a manual role-mem
   const { readFile } = await import("node:fs/promises");
   const commandsSrc = await readFile(new URL("../src/commands.ts", import.meta.url), "utf8");
   assert.doesNotMatch(commandsSrc, /SET ROLE/i);
+});
+
+// --- Test database (ADR-026) — narrower than Mode A: no role creation -------
+
+test("planTestDatabaseCreate: role exists, database absent -> CREATE DATABASE plan (no role statements)", async () => {
+  const conn = fakeConnector({
+    "postgresql://admin:pw@127.0.0.1:5432/postgres": { pg_roles: [{ rolname: "proteus_dev" }], pg_database: [] },
+  });
+  const plan = await planTestDatabaseCreate(conn, "postgresql://admin:pw@127.0.0.1:5432/postgres", "proteus_test", "proteus_dev");
+  assert.equal(plan.roleExists, true);
+  assert.equal(plan.databaseExists, false);
+  assert.equal(plan.willCreateDatabase, true);
+  assert.deepEqual(plan.warnings, []);
+  assert.match(plan.statements.join("\n"), /CREATE DATABASE "proteus_test" OWNER "proteus_dev"/);
+  assert.doesNotMatch(plan.statements.join("\n"), /CREATE ROLE/);
+});
+
+test("planTestDatabaseCreate: role missing -> warns, never plans a CREATE DATABASE (this command never creates a role)", async () => {
+  const conn = fakeConnector({ "*": { pg_roles: [], pg_database: [] } });
+  const plan = await planTestDatabaseCreate(conn, "postgresql://admin:pw@h:5432/postgres", "proteus_test", "missing_role");
+  assert.equal(plan.willCreateDatabase, false);
+  assert.match(plan.warnings.join("\n"), /does not exist/);
+});
+
+test("planTestDatabaseCreate: database already exists -> warns, not recreated", async () => {
+  const conn = fakeConnector({ "*": { pg_roles: [{ rolname: "r" }], pg_database: [{ datname: "proteus_test" }] } });
+  const plan = await planTestDatabaseCreate(conn, "postgresql://admin:pw@h:5432/postgres", "proteus_test", "r");
+  assert.equal(plan.willCreateDatabase, false);
+  assert.match(plan.warnings.join("\n"), /already exists/);
+});
+
+test("applyTestDatabaseCreate: emits ONLY GRANT/CREATE DATABASE/REVOKE — no CREATE ROLE, no DROP/ALTER/TRUNCATE — and always revokes the self-grant even on failure", async () => {
+  const conn = fakeConnector({ "*": { pg_roles: [], pg_database: [] } });
+  let session;
+  const capturing = { connect: async (u) => (session = await conn.connect(u)) };
+  await applyTestDatabaseCreate(capturing, "postgresql://admin:pw@h:5432/postgres", "proteus_test", "proteus_dev");
+  const texts = session._applied.map((a) => a.text).join("\n");
+  assert.match(texts, /GRANT "proteus_dev" TO CURRENT_USER/);
+  assert.match(texts, /CREATE DATABASE "proteus_test" OWNER "proteus_dev"/);
+  assert.match(texts, /REVOKE "proteus_dev" FROM CURRENT_USER/);
+  assert.doesNotMatch(texts, /\b(CREATE ROLE|DROP|ALTER|TRUNCATE)\b/);
 });
 
 test("buildDatabaseUrl: encodes credentials, adds schema + sslmode; empty password omits ':'", () => {

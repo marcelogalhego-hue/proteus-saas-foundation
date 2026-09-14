@@ -52,6 +52,26 @@ product-owned code root under **Product-Owned Code Root v1
   — Product Test Actor Context v1**) to get a real `TenantContext` — its
   actor is always the fixture's own disposable User. That seam needs the
   same test-files-only `eslint.config.js` allowance as above.
+- **Every database-writing test command your `product/<name>/` package
+  defines MUST set `NODE_ENV=test`** — Proteus Test Database Safety /
+  Isolation v1 (**[ADR-026](../docs/adr/ADR-026-test-database-safety-isolation-v1.md)**)
+  has no way to detect "this is a test" other than that exact environment
+  variable; a `node --test` invocation that omits it runs as ordinary
+  runtime and reaches your real `DATABASE_URL`, unguarded, exactly like any
+  other use of `@proteus/database`. Your `package.json`'s `test` script
+  must follow the same pattern every Foundation package uses — the
+  `NODE_ENV=test` prefix goes on the actual test process, not a build step:
+  ```json
+  "test": "NODE_ENV=test node --test test/"
+  ```
+  (or `"<your build step> && NODE_ENV=test node --test test/"` if your
+  package compiles first). Provision the dedicated test database once with
+  `pnpm proteus test-db:init` — the same one Foundation's own suites use,
+  carrying the integrated Foundation + Product migration history — and set
+  `TEST_DATABASE_URL` (never reuse `DATABASE_URL`; there is no fallback).
+  Do **not** invent your own NODE_ENV check or test-database guard —
+  `@proteus/database`'s `getBasePrismaClient()` already enforces this
+  centrally for every call your test makes.
 
 This is a **v1, deliberately minimal** contract: workspace recognition plus
 `proteus create` handling plus this ownership boundary. It does not itself

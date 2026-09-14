@@ -243,7 +243,102 @@ test("runDoctor: PASS/WARN with fixture env + fake db, no FAIL", async () => {
   const rep = await runDoctor({ repoRoot: dir, runner, installerDb: db, pnpmVersion: "10.0.0" });
   assert.ok(rep.checks.some((c) => c.name === "permissions" && c.level === "PASS"));
   assert.ok(rep.checks.some((c) => c.name === "storage" && c.level === "WARN")); // root doesn't exist
-  assert.equal(rep.ok, true); // no FAIL
+  assert.ok(rep.checks.some((c) => c.name === "test-db" && c.level === "WARN")); // TEST_DATABASE_URL not configured above
+  assert.equal(rep.ok, true); // no FAIL — optional test infra being unconfigured never degrades an otherwise healthy runtime install
+});
+
+// ---------------------------------------------------------------------------
+// test-db (ADR-026) — doctor readiness semantics
+// ---------------------------------------------------------------------------
+
+function fakeTestDbSafety(over = {}) {
+  return {
+    databaseIdentitiesOverlap: over.databaseIdentitiesOverlap ?? (() => false),
+    readTestDatabaseMarker: over.readTestDatabaseMarker ?? (async () => ({ present: true, label: "proteus-test-database", stampedAt: "2026-01-01T00:00:00.000Z" })),
+    readConnectedIdentity: over.readConnectedIdentity ?? (async (url) => ({ server: "loopback", port: 5432, database: url.includes("proteus_test") ? "proteus_test" : "app" })),
+  };
+}
+
+async function fixtureRepoWithTestDb(testDatabaseUrlLine) {
+  const dir = await fixtureRepo();
+  await writeFile(
+    join(dir, "apps/web/.env"),
+    [
+      "BETTER_AUTH_SECRET=0123456789012345678901234567890123456789",
+      "BETTER_AUTH_URL=https://app.example.com",
+      "DATABASE_URL=postgresql://u:p@127.0.0.1:5432/app",
+      "PROTEUS_STORAGE_LOCAL_ROOT=/nonexistent-abs-root-xyz",
+    ].join("\n") + "\n",
+  );
+  await writeFile(
+    join(dir, "packages/database/.env"),
+    `DATABASE_URL=postgresql://u:p@127.0.0.1:5432/app\n${testDatabaseUrlLine ? `TEST_DATABASE_URL=${testDatabaseUrlLine}\n` : ""}`,
+  );
+  return dir;
+}
+
+test("runDoctor test-db: absent TEST_DATABASE_URL -> WARN, never FAILs an otherwise healthy install", async () => {
+  const dir = await fixtureRepoWithTestDb(null);
+  const runner = async () => ({ code: 0, stdout: "Database schema is up to date!", stderr: "" });
+  const rep = await runDoctor({ repoRoot: dir, runner, testDbSafety: fakeTestDbSafety(), pnpmVersion: "10.0.0" });
+  const check = rep.checks.find((c) => c.name === "test-db");
+  assert.equal(check.level, "WARN");
+  assert.match(check.message, /not configured/);
+  assert.equal(rep.ok, true);
+});
+
+test("runDoctor test-db: configured but overlapping DATABASE_URL -> hard FAIL", async () => {
+  const dir = await fixtureRepoWithTestDb("postgresql://u:p@127.0.0.1:5432/app");
+  const runner = async () => ({ code: 0, stdout: "Database schema is up to date!", stderr: "" });
+  const rep = await runDoctor({
+    repoRoot: dir,
+    runner,
+    testDbSafety: fakeTestDbSafety({ databaseIdentitiesOverlap: () => true }),
+    pnpmVersion: "10.0.0",
+  });
+  const check = rep.checks.find((c) => c.name === "test-db");
+  assert.equal(check.level, "FAIL");
+  assert.match(check.message, /same database as DATABASE_URL/);
+  assert.equal(rep.ok, false);
+});
+
+test("runDoctor test-db: configured, no overlap, but marker missing/invalid -> FAIL", async () => {
+  const dir = await fixtureRepoWithTestDb("postgresql://u:p@127.0.0.1:5432/proteus_test");
+  const runner = async () => ({ code: 0, stdout: "Database schema is up to date!", stderr: "" });
+  const rep = await runDoctor({
+    repoRoot: dir,
+    runner,
+    testDbSafety: fakeTestDbSafety({ readTestDatabaseMarker: async () => ({ present: false }) }),
+    pnpmVersion: "10.0.0",
+  });
+  const check = rep.checks.find((c) => c.name === "test-db");
+  assert.equal(check.level, "FAIL");
+  assert.match(check.message, /not stamped/);
+  assert.equal(rep.ok, false);
+});
+
+test("runDoctor test-db: configured, marker present, but CONNECTED identity overlaps DATABASE_URL (parsed URLs differ) -> FAIL", async () => {
+  const dir = await fixtureRepoWithTestDb("postgresql://u:p@localhost:5432/proteus_test");
+  const runner = async () => ({ code: 0, stdout: "Database schema is up to date!", stderr: "" });
+  const rep = await runDoctor({
+    repoRoot: dir,
+    runner,
+    testDbSafety: fakeTestDbSafety({ readConnectedIdentity: async () => ({ server: "loopback", port: 5432, database: "app" }) }),
+    pnpmVersion: "10.0.0",
+  });
+  const check = rep.checks.find((c) => c.name === "test-db");
+  assert.equal(check.level, "FAIL");
+  assert.match(check.message, /connection level/);
+  assert.equal(rep.ok, false);
+});
+
+test("runDoctor test-db: isolated, marked, no overlap -> PASS", async () => {
+  const dir = await fixtureRepoWithTestDb("postgresql://u:p@127.0.0.1:5432/proteus_test");
+  const runner = async () => ({ code: 0, stdout: "Database schema is up to date!", stderr: "" });
+  const rep = await runDoctor({ repoRoot: dir, runner, testDbSafety: fakeTestDbSafety(), pnpmVersion: "10.0.0" });
+  const check = rep.checks.find((c) => c.name === "test-db");
+  assert.equal(check.level, "PASS");
+  assert.match(check.message, /isolated and marked/);
 });
 
 test("cmdDoctor --json: shape, no mutation", async () => {

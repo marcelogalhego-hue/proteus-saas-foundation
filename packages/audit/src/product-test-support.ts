@@ -1,6 +1,7 @@
 import type { TenantContext } from "@proteus/tenancy";
 import { assertTenantScope, mintTenantScope } from "@proteus/database/tenancy";
 import type { ProductTestTenant } from "@proteus/database/product-test-support";
+import { requireTestDatabaseUrl } from "@proteus/database/test-database-safety";
 
 /**
  * PUBLIC, TEST-ONLY subpath `@proteus/audit/product-test-support` —
@@ -66,9 +67,16 @@ import type { ProductTestTenant } from "@proteus/database/product-test-support";
  * everywhere by default, including `apps/web`; a product's own
  * `eslint.config.js` must allow it ONLY for its test files
  * (`PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`, `tooling/eslint`) — never for
- * its production files. Second, as defense in depth, this function refuses to
- * run unless `NODE_ENV === "test"` EXACTLY — production, development, and any
- * undefined/other value are all rejected.
+ * its production files. Second, as defense in depth, this function goes
+ * through the shared Proteus Test Database Safety / Isolation v1 contract
+ * (ADR-026) — `requireTestDatabaseUrl()`, from `@proteus/database/
+ * test-database-safety` — instead of a locally-duplicated NODE_ENV-only
+ * check: `NODE_ENV === "test"` EXACTLY plus an explicitly configured,
+ * non-overlapping `TEST_DATABASE_URL` are both required before this returns.
+ * This function itself performs no database access, but every realistic
+ * caller immediately hands the result to `withAuditTransaction`, which does
+ * — failing here fails fast, at the same point `getBasePrismaClient()`'s own
+ * guard would fail a moment later anyway.
  *
  * No `import "server-only"` here — same as every other test-only subpath
  * barrel; the boundary is enforced by lint, and this seam is only ever
@@ -89,17 +97,6 @@ export class InconsistentProductTestFixtureError extends Error {
   }
 }
 
-function assertTestOnlyEnv(fnName: string): void {
-  if (process.env.NODE_ENV !== "test") {
-    const current = process.env.NODE_ENV === undefined ? "undefined" : JSON.stringify(process.env.NODE_ENV);
-    throw new Error(
-      `${fnName}: @proteus/audit/product-test-support is strictly test-only — it requires ` +
-        `NODE_ENV="test" (current: ${current}). It refuses to run in production, development, or any ` +
-        `other/undefined environment.`,
-    );
-  }
-}
-
 /**
  * Convert a `ProductTestTenant` fixture (`@proteus/database/product-test-support`,
  * ADR-021) into a genuine `TenantContext` — pass directly to
@@ -112,7 +109,7 @@ function assertTestOnlyEnv(fnName: string): void {
  * match `fixture.scope.tenantId` (`InconsistentProductTestFixtureError`).
  */
 export function createProductTestAuditContext(fixture: ProductTestTenant): TenantContext {
-  assertTestOnlyEnv("createProductTestAuditContext");
+  requireTestDatabaseUrl();
   assertTenantScope(fixture.scope);
   if (fixture.tenantId !== fixture.scope.tenantId) {
     throw new InconsistentProductTestFixtureError(fixture.tenantId, fixture.scope.tenantId);

@@ -22,6 +22,7 @@ pnpm proteus install --dry-run  # preview only — changes nothing
 pnpm proteus doctor             # read-only health check
 pnpm proteus permissions:sync   # reconcile the permission catalog
 pnpm proteus workspace:create   # create the first workspace + owner (alias of tenant:bootstrap)
+pnpm proteus test-db:init       # provision the dedicated test database (ADR-026; required for DB-writing tests)
 pnpm proteus prepare            # compile the installer once, up front
 ```
 

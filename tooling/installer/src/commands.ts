@@ -10,8 +10,10 @@ import {
 } from "./config.js";
 import {
   applyModeA,
+  applyTestDatabaseCreate,
   buildDatabaseUrl,
   planModeA,
+  planTestDatabaseCreate,
   probeAdmin,
   probeConnectivity,
   realPgConnector,
@@ -52,6 +54,21 @@ import { maskEmail, redact } from "./redact.js";
 import { runDoctor } from "./doctor.js";
 import { INSTALLER_VERSION } from "./version.js";
 
+/** Proteus Test Database Safety / Isolation v1 (ADR-026) — injectable seam over `@proteus/database/test-database-safety`, mirroring `InstallerDb`'s shape so `test-db:init` never runs real DB work in unit tests. */
+export interface TestDbSafety {
+  parseDatabaseIdentity(url: string, label: string): { host: string; port: string; database: string };
+  databaseIdentitiesOverlap(a: string, b: string): boolean;
+  readTestDatabaseMarker(url: string): Promise<{ present: boolean; label?: string; stampedAt?: string }>;
+  readConnectedIdentity(url: string): Promise<{ server: string | null; port: number | null; database: string }>;
+  assertTestDatabaseVerified(testUrl: string, runtimeUrl?: string): Promise<void>;
+  stampTestDatabaseMarker(url: string): Promise<void>;
+}
+
+/** Lazily bind to the real `@proteus/database/test-database-safety` (same lazy-import discipline as `realInstallerDb`). */
+export async function realTestDbSafety(): Promise<TestDbSafety> {
+  return (await import("@proteus/database/test-database-safety")) as unknown as TestDbSafety;
+}
+
 export interface Env {
   repoRoot: string;
   argv: string[];
@@ -62,6 +79,7 @@ export interface Env {
   pg?: PgConnector;
   runner?: SubprocessRunner;
   installerDb?: () => Promise<InstallerDb>;
+  testDbSafety?: () => Promise<TestDbSafety>;
   now?: () => Date;
   pnpmVersion?: () => Promise<string | null>;
   /** Injectable for tests; defaults to `process.getuid`. */
@@ -522,6 +540,15 @@ async function readDatabaseUrlFromEnv(repoRoot: string): Promise<string | undefi
   }
 }
 
+async function readTestDatabaseUrlFromEnv(repoRoot: string): Promise<string | undefined> {
+  try {
+    const text = await readFile(join(repoRoot, "packages/database/.env"), "utf8");
+    return parseEnv(text).get("TEST_DATABASE_URL") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Write the canonical env files (merge-missing-only, atomic, 0600, backup first).
  * Idempotent: keys already present are left as-is. Never overwrites an existing
@@ -776,10 +803,17 @@ export async function cmdDoctor(env: Env, cli: ParsedCli): Promise<number> {
   } catch {
     db = undefined;
   }
+  let testDbSafety: TestDbSafety | undefined;
+  try {
+    testDbSafety = await (env.testDbSafety ?? realTestDbSafety)();
+  } catch {
+    testDbSafety = undefined;
+  }
   const report = await runDoctor({
     repoRoot: env.repoRoot,
     runner,
     installerDb: db,
+    testDbSafety,
     pnpmVersion: env.pnpmVersion ? await env.pnpmVersion() : "detected",
     getuid: env.getuid,
     pathExists: env.pathExists,
@@ -996,6 +1030,132 @@ export async function cmdPlatformAdminSet(env: Env, cli: ParsedCli): Promise<num
   return OK;
 }
 
+// ---------------------------------------------------------------------------
+// test-db:init
+// ---------------------------------------------------------------------------
+
+/** Build an admin connection URL for creating the test database, from `--admin-database-url` / `PROTEUS_INSTALL_ADMIN_*` (the SAME Mode A env vars `install` already documents) — never from a fallback to `DATABASE_URL`'s own credentials. */
+function resolveTestDbAdminUrl(env: Env, cli: ParsedCli, testDatabaseUrl: string): string | undefined {
+  if (cli.raw.adminDatabaseUrl) return cli.raw.adminDatabaseUrl;
+  if (env.env.PROTEUS_INSTALL_ADMIN_DATABASE_URL) return env.env.PROTEUS_INSTALL_ADMIN_DATABASE_URL;
+  const user = cli.raw.adminUser ?? env.env.PROTEUS_INSTALL_ADMIN_USER;
+  const password = env.env.PROTEUS_INSTALL_ADMIN_PASSWORD;
+  if (!user || !password) return undefined;
+  let host = env.env.PROTEUS_INSTALL_ADMIN_HOST;
+  let port = env.env.PROTEUS_INSTALL_ADMIN_PORT ? Number(env.env.PROTEUS_INSTALL_ADMIN_PORT) : undefined;
+  try {
+    const u = new URL(testDatabaseUrl);
+    host ??= u.hostname;
+    port ??= u.port ? Number(u.port) : 5432;
+  } catch {
+    // testDatabaseUrl is validated separately before this is called; fall through with whatever we have.
+  }
+  return buildDatabaseUrl({
+    user,
+    password,
+    host: host ?? "localhost",
+    port: port ?? 5432,
+    name: cli.raw.adminDbName ?? env.env.PROTEUS_INSTALL_ADMIN_DB ?? "postgres",
+    sslmode: "disable",
+  });
+}
+
+/**
+ * Proteus Test Database Safety / Isolation v1 (ADR-026). Provisions the ONE
+ * dedicated test database a derived installation's Foundation + Product
+ * database-writing test suites share:
+ *
+ *   1. require an explicit `TEST_DATABASE_URL` (no fallback to `DATABASE_URL`);
+ *   2. refuse a parsed-identity overlap with `DATABASE_URL` immediately;
+ *   3. create the database when it does not exist and installer PostgreSQL
+ *      privileges permit (owned by the role `TEST_DATABASE_URL` already
+ *      names — the same role `DATABASE_URL` normally uses; this command
+ *      never creates a new role), else instruct the operator to create an
+ *      empty database by hand and re-run this SAME command — never a
+ *      standalone manual stamping procedure;
+ *   4. apply the integrated Foundation + Product migration history (the one
+ *      shared history ADR-018 already establishes) to it;
+ *   5. stamp the Proteus test-database marker — ONLY after every safety
+ *      check above (including the CONNECTED identity comparison) passed.
+ */
+export async function cmdTestDbInit(env: Env, cli: ParsedCli): Promise<number> {
+  const pg = env.pg ?? realPgConnector();
+  const runner = env.runner ?? defaultRunner;
+  const safety = await (env.testDbSafety ?? realTestDbSafety)();
+
+  const testDatabaseUrl =
+    cli.raw.testDatabaseUrl ?? env.env.TEST_DATABASE_URL ?? (await readTestDatabaseUrlFromEnv(env.repoRoot));
+  if (!testDatabaseUrl) {
+    log(env, "TEST_DATABASE_URL is not set. Proteus Test Database Safety (ADR-026) requires an explicitly");
+    log(env, "configured, dedicated test database — there is no fallback to DATABASE_URL.");
+    log(env, "Set TEST_DATABASE_URL (e.g. in packages/database/.env) to a database used for nothing else,");
+    log(env, "then re-run `pnpm proteus test-db:init`.");
+    return FAIL;
+  }
+
+  const databaseUrl = cli.raw.databaseUrl ?? env.env.DATABASE_URL ?? (await readDatabaseUrlFromEnv(env.repoRoot));
+
+  // ---- layer 1: parsed configuration identity — fail fast, before any I/O ----
+  if (databaseUrl && safety.databaseIdentitiesOverlap(testDatabaseUrl, databaseUrl)) {
+    log(env, "TEST_DATABASE_URL resolves to the same database as DATABASE_URL (host/port/database match).");
+    log(env, "Proteus refuses to turn the runtime database into a test database.");
+    return FAIL;
+  }
+
+  // ---- does the target database already exist / is it reachable? ----------
+  const conn = await probeConnectivity(pg, testDatabaseUrl);
+  if (!conn.reachable && conn.errorKind === "missing-db") {
+    const adminUrl = resolveTestDbAdminUrl(env, cli, testDatabaseUrl);
+    const testUrlParts = new URL(testDatabaseUrl);
+    const dbName = decodeURIComponent(testUrlParts.pathname.replace(/^\//, ""));
+    const ownerRole = decodeURIComponent(testUrlParts.username);
+    let created = false;
+    if (adminUrl) {
+      const plan = await planTestDatabaseCreate(pg, adminUrl, dbName, ownerRole);
+      for (const w of plan.warnings) log(env, `  note: ${w}`);
+      if (plan.willCreateDatabase) {
+        log(env, `Creating test database "${dbName}"...`);
+        await applyTestDatabaseCreate(pg, adminUrl, dbName, ownerRole);
+        created = true;
+      }
+    }
+    if (!created) {
+      log(env, `The test database "${dbName}" does not exist and Proteus could not create it automatically`);
+      log(env, "(no PostgreSQL admin credentials — PROTEUS_INSTALL_ADMIN_* — were available, or the owner");
+      log(env, "role does not exist yet).");
+      log(env, "Create it manually — an EMPTY database, owned by the role TEST_DATABASE_URL already names —");
+      log(env, `e.g.:\n    sudo -u postgres createdb "${dbName}" -O "${ownerRole}"`);
+      log(env, "then re-run `pnpm proteus test-db:init`. Do not stamp it by any other means.");
+      return FAIL;
+    }
+  } else if (!conn.reachable) {
+    log(env, `TEST_DATABASE_URL is not reachable: ${conn.error ?? "unknown error"}`);
+    return FAIL;
+  }
+
+  // ---- apply the integrated Foundation + Product migration history --------
+  log(env, "Applying the Foundation + Product migration history to the test database...");
+  const dep = await migrateDeploy(runner, env.repoRoot, { ...env.env, DATABASE_URL: testDatabaseUrl });
+  if (!dep.ok) {
+    log(env, "Migration failed:");
+    log(env, dep.raw);
+    return FAIL;
+  }
+
+  // ---- stamp — ONLY after every safety check (incl. connected identity) ---
+  try {
+    await safety.stampTestDatabaseMarker(testDatabaseUrl);
+    await safety.assertTestDatabaseVerified(testDatabaseUrl, databaseUrl);
+  } catch (e) {
+    log(env, (e as Error).message);
+    return FAIL;
+  }
+
+  log(env, "✓ Test database ready: migrated and stamped as a Proteus test database.");
+  log(env, "  Set TEST_DATABASE_URL in packages/database/.env, then run tests with NODE_ENV=test.");
+  return OK;
+}
+
 export function commandHelp(): string {
   return [
     `proteus ${INSTALLER_VERSION} — set up and run a Proteus-derived application`,
@@ -1009,6 +1169,7 @@ export function commandHelp(): string {
     "  platform-admin:set   assign/replace the installation's Platform Admin (--email)",
     "  doctor               check the health of this installation (--json for CI)",
     "  permissions:sync     reload the permission catalogue (--dry-run to preview)",
+    "  test-db:init         provision the dedicated test database (ADR-026; required for DB-writing tests)",
     "  prepare              compile the installer once, up front (optional)",
     "",
     "Common flags:  --dry-run   preview without changing anything",

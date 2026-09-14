@@ -27,10 +27,19 @@ import { readProvenance, readSourceProvenanceFile, SOURCE_PROVENANCE_FILE } from
  * Exit non-zero only when a FAIL exists. `--json` supported by the caller.
  */
 
+/** Proteus Test Database Safety / Isolation v1 (ADR-026) — the read-only subset `doctor` needs. Structurally identical to `commands.ts`'s `TestDbSafety` (not imported, to avoid a cycle with `cmdDoctor`). */
+export interface TestDbSafety {
+  databaseIdentitiesOverlap(a: string, b: string): boolean;
+  readTestDatabaseMarker(url: string): Promise<{ present: boolean; label?: string; stampedAt?: string }>;
+  readConnectedIdentity(url: string): Promise<{ server: string | null; port: number | null; database: string }>;
+}
+
 export interface DoctorDeps {
   repoRoot: string;
   runner: SubprocessRunner;
   installerDb?: InstallerDb; // omitted => DB checks are SKIP/WARN only
+  /** Omitted => test-database checks are skipped entirely (used only when the caller could not even load the module — never happens for the real CLI). */
+  testDbSafety?: TestDbSafety;
   nodeVersion?: string;
   pnpmVersion?: string | null;
   now?: () => Date;
@@ -76,6 +85,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   const dbEnvPath = join(deps.repoRoot, "packages/database/.env");
   const appEnvPath = join(deps.repoRoot, "apps/web/.env");
   let appEnv = new Map<string, string>();
+  let dbEnv = new Map<string, string>();
   try {
     appEnv = parseEnv(await readFile(appEnvPath, "utf8"));
     add("env:app", "PASS", "apps/web/.env present");
@@ -83,7 +93,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
     add("env:app", "FAIL", "apps/web/.env missing — run `proteus install`.");
   }
   try {
-    const dbEnv = parseEnv(await readFile(dbEnvPath, "utf8"));
+    dbEnv = parseEnv(await readFile(dbEnvPath, "utf8"));
     add("env:db", dbEnv.has("DATABASE_URL") ? "PASS" : "FAIL", dbEnv.has("DATABASE_URL") ? "packages/database/.env has DATABASE_URL" : "packages/database/.env missing DATABASE_URL");
   } catch {
     add("env:db", "FAIL", "packages/database/.env missing.");
@@ -173,6 +183,47 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
     }
   } else {
     add("db:ping", "WARN", "skipped (no Prisma client available in this context)");
+  }
+
+  // Test database readiness (ADR-026). Absent TEST_DATABASE_URL is a WARN
+  // (optional infrastructure not yet configured — a healthy runtime
+  // installation is not otherwise degraded by it); a CONFIGURED test target
+  // that overlaps the runtime database, or that is missing/invalid its
+  // marker, is a hard FAIL for test readiness — an active misconfiguration,
+  // not merely "not configured".
+  const testDatabaseUrl = dbEnv.get("TEST_DATABASE_URL") || undefined;
+  const runtimeDatabaseUrl = dbEnv.get("DATABASE_URL") || undefined;
+  if (!testDatabaseUrl) {
+    add("test-db", "WARN", "TEST_DATABASE_URL not configured — database-writing tests are unavailable. Run `proteus test-db:init`.");
+  } else if (!deps.testDbSafety) {
+    add("test-db", "WARN", "skipped (test-database safety module unavailable in this context)");
+  } else {
+    try {
+      if (runtimeDatabaseUrl && deps.testDbSafety.databaseIdentitiesOverlap(testDatabaseUrl, runtimeDatabaseUrl)) {
+        add("test-db", "FAIL", "TEST_DATABASE_URL resolves to the same database as DATABASE_URL (host/port/database match) — refusing to treat the runtime database as a test database.");
+      } else {
+        const marker = await deps.testDbSafety.readTestDatabaseMarker(testDatabaseUrl);
+        if (!marker.present) {
+          add("test-db", "FAIL", "TEST_DATABASE_URL's database is not stamped as a Proteus test database — run `proteus test-db:init`.");
+        } else {
+          let connectedOverlap = false;
+          if (runtimeDatabaseUrl) {
+            const [t, r] = await Promise.all([
+              deps.testDbSafety.readConnectedIdentity(testDatabaseUrl),
+              deps.testDbSafety.readConnectedIdentity(runtimeDatabaseUrl),
+            ]);
+            connectedOverlap = t.server !== null && t.server === r.server && t.port === r.port && t.database === r.database;
+          }
+          if (connectedOverlap) {
+            add("test-db", "FAIL", "TEST_DATABASE_URL and DATABASE_URL connect to the SAME physical PostgreSQL database (confirmed at the connection level, e.g. `localhost` vs `127.0.0.1`).");
+          } else {
+            add("test-db", "PASS", `isolated and marked test database (stamped ${marker.stampedAt ?? "unknown time"})`);
+          }
+        }
+      }
+    } catch (e) {
+      add("test-db", "FAIL", `test database check failed: ${(e as Error).message}`);
+    }
   }
 
   // provenance — READ-ONLY. Distinguishes: source provenance (proteus.source.json,

@@ -1,7 +1,8 @@
 import type { PrismaClient, TenantStatus, TenantMembershipStatus, UserAccessScope } from "@prisma/client";
 
-import { getBasePrismaClient } from "./client.js";
+import { getBasePrismaClient as getGuardedBasePrismaClient } from "./client.js";
 import { newId } from "./id.js";
+import { requireTestDatabaseUrl } from "./test-database-safety.js";
 
 /**
  * TEST-ONLY entrypoint `@proteus/database/test-support`.
@@ -11,7 +12,21 @@ import { newId } from "./id.js";
  * fixtures (users, tenant status transitions, membership revocation) without
  * importing `@prisma/client` directly and without widening the real
  * `@proteus/database/tenancy` / `@proteus/database/system` contracts.
+ *
+ * Proteus Test Database Safety / Isolation v1 (ADR-026) — DEFENSE IN DEPTH:
+ * `getBasePrismaClient()` (`client.ts`) is already the authoritative
+ * chokepoint (it redirects to a verified `TEST_DATABASE_URL` under
+ * `NODE_ENV === "test"`, with no fallback, and guards the first query on the
+ * async marker proof). Every function below still goes through it — nothing
+ * here constructs its own `PrismaClient`. This local wrapper additionally
+ * re-asserts the synchronous half of that contract (NODE_ENV + configured,
+ * non-overlapping `TEST_DATABASE_URL`) independently, so a future change to
+ * `client.ts` cannot silently remove this file's own guarantee.
  */
+function getBasePrismaClient(): PrismaClient {
+  requireTestDatabaseUrl();
+  return getGuardedBasePrismaClient();
+}
 
 /** The plain Prisma client — arbitrary test setup/teardown. */
 export function getTestPrismaClient(): PrismaClient {

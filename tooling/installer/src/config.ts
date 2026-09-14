@@ -139,6 +139,8 @@ export interface RawInput {
   environmentName?: string;
   defaultLocale?: string;
   databaseUrl?: string;
+  /** `test-db:init` (ADR-026) — the dedicated test database URL. Never a fallback source for `databaseUrl` or vice versa. */
+  testDatabaseUrl?: string;
   createDatabase?: boolean;
   dbHost?: string;
   dbPort?: string;
@@ -561,6 +563,7 @@ const OPTIONS = {
   env: { type: "string" },
   "default-locale": { type: "string" },
   "database-url": { type: "string" },
+  "test-database-url": { type: "string" },
   "admin-database-url": { type: "string" },
   "admin-user": { type: "string" },
   "admin-db": { type: "string" },
@@ -637,6 +640,7 @@ export function parseCli(argv: string[]): ParsedCli {
       environmentName: s("env"),
       defaultLocale: s("default-locale"),
       databaseUrl: s("database-url"),
+      testDatabaseUrl: s("test-database-url"),
       createDatabase: b("create-database"),
       adminDatabaseUrl: s("admin-database-url"),
       adminUser: s("admin-user"),

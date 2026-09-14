@@ -1,5 +1,6 @@
 import { createSystemDataAccess, type SystemOperationContext } from "./system-data-access.js";
 import { createTestUser, deleteTestUser, deleteTestTenants } from "./test-support.js";
+import { requireTestDatabaseUrl } from "./test-database-safety.js";
 import { mintTenantScope, type TenantScope } from "./tenant-scope.js";
 import { newId } from "./id.js";
 
@@ -64,31 +65,23 @@ import { newId } from "./id.js";
  * ONLY for its test files (`PRODUCT_TEST_RESTRICTED_IMPORT_PATTERNS`,
  * `tooling/eslint`) — never for its production files, even though both live
  * under the same `product/<name>/` package. Second, as defense in depth on
- * top of that lint boundary, every export here refuses to run unless
- * `NODE_ENV === "test"` EXACTLY — production, development, and any
- * undefined/other value are all rejected. This is strictly test-only, not
- * merely "not production": a caller must explicitly run with `NODE_ENV=test`
- * to use this seam at all (e.g. `NODE_ENV=test node --test test/` in a
- * product's own test script). This guard does not by itself prove the caller
- * is a genuine test file — the lint boundary is what confines it to test
- * files — but unlike a production-only check it also refuses an ordinary
- * `pnpm dev` / local script / any other non-test invocation.
+ * top of that lint boundary, every export here goes through the shared
+ * Proteus Test Database Safety / Isolation v1 contract (ADR-026) —
+ * `requireTestDatabaseUrl()` — instead of a locally-duplicated NODE_ENV-only
+ * check: it refuses to run unless `NODE_ENV === "test"` EXACTLY (production,
+ * development, and any undefined/other value are all rejected) AND an
+ * explicitly configured `TEST_DATABASE_URL`, distinct from `DATABASE_URL`, is
+ * present — before any of this fixture's real Foundation control-plane calls
+ * (`createSystemDataAccess(...).provisionTenant`, `createTestUser`, …) can
+ * reach a database at all (those already redirect through
+ * `getBasePrismaClient()`'s own guard too — this call fails fast, earlier,
+ * with the same message). This guard does not by itself prove the caller is
+ * a genuine test file — the lint boundary is what confines it to test files.
  *
  * No `import "server-only"` here — same as every other `@proteus/database`
  * subpath barrel; the boundary is enforced by lint, and this seam is only
  * ever consumed from `node:test` files.
  */
-
-function assertTestOnlyEnv(fnName: string): void {
-  if (process.env.NODE_ENV !== "test") {
-    const current = process.env.NODE_ENV === undefined ? "undefined" : JSON.stringify(process.env.NODE_ENV);
-    throw new Error(
-      `${fnName}: @proteus/database/product-test-support is strictly test-only — it requires ` +
-        `NODE_ENV="test" (current: ${current}). It refuses to run in production, development, or any ` +
-        `other/undefined environment.`,
-    );
-  }
-}
 
 /**
  * A disposable Foundation identity/tenancy fixture for a product's negative
@@ -134,7 +127,7 @@ function systemContext(): SystemOperationContext {
  * independent tenants a negative cross-tenant test (ADR-011 §14) needs.
  */
 export async function createProductTestTenant(): Promise<ProductTestTenant> {
-  assertTestOnlyEnv("createProductTestTenant");
+  requireTestDatabaseUrl();
   const user = await createTestUser();
   const tenant = await createSystemDataAccess(systemContext()).provisionTenant({
     slug: `product-test-${newId()}`,
@@ -155,7 +148,7 @@ export async function createProductTestTenant(): Promise<ProductTestTenant> {
  * membership; the disposable `User` is deleted separately.
  */
 export async function cleanupProductTestTenant(fixture: ProductTestTenant): Promise<void> {
-  assertTestOnlyEnv("cleanupProductTestTenant");
+  requireTestDatabaseUrl();
   await deleteTestTenants(fixture.tenantId);
   await deleteTestUser(fixture.userId);
 }

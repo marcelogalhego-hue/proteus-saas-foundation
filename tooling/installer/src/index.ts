@@ -34,10 +34,13 @@ export {
   classifyConnError,
   planModeA,
   applyModeA,
+  planTestDatabaseCreate,
+  applyTestDatabaseCreate,
   type PgConnector,
   type PgSession,
   type ConnErrorKind,
   type AdminPrivReport,
+  type TestDbCreatePlan,
 } from "./db.js";
 export { deriveDefaults, type DerivedDefaults } from "./derive.js";
 export { renderReview, type ReviewInput } from "./review.js";
@@ -95,7 +98,10 @@ export {
   cmdPermissionsSync,
   cmdTenantBootstrap,
   cmdPlatformAdminSet,
+  cmdTestDbInit,
+  realTestDbSafety,
   applyDerived,
   commandHelp,
   type Env,
+  type TestDbSafety,
 } from "./commands.js";
