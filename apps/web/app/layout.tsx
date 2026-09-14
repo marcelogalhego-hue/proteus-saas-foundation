@@ -20,7 +20,7 @@ import {
   presetAntiFlashScript,
   resolveThemePreset,
 } from "@/components/theme/preset-constants";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@proteus/ui";
 
 /**
  * Typography is now a per-preset trait (docs/design/PROTEUS_DESIGN_SYSTEM.md,

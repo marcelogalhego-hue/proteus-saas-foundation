@@ -6,9 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { verifyTwoFactorTotp, verifyTwoFactorBackupCode } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Input, Label } from "@proteus/ui";
 
 /**
  * The login-time 2FA challenge. Reachable by anyone (no server guard — see

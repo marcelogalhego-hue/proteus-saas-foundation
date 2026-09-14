@@ -6,9 +6,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { requestPasswordReset } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Input, Label } from "@proteus/ui";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -5,23 +5,21 @@ import { getTranslations } from "next-intl/server";
 
 import { getAuthenticatedActor } from "@proteus/auth/server";
 import { AppShell } from "@/components/shell/app-shell";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
+  Badge,
+  Button,
+  Input,
+  Label,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@proteus/ui";
 
 // Placeholder, domain-neutral content only — this Overview screen exists to
 // evaluate the Proteus Design System (tokens, presets, shell), not to model

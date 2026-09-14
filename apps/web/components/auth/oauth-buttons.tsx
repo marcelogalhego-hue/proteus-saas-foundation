@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { signInWithOAuth } from "@proteus/auth/client";
 import type { OAuthProvider } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
+import { Button } from "@proteus/ui";
 import { GoogleIcon, MicrosoftIcon } from "@/components/auth/oauth-icons";
 
 /**

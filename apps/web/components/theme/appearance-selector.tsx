@@ -4,20 +4,18 @@ import { useTheme } from "next-themes";
 import { useTranslations } from "next-intl";
 import { Palette } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import {
+  Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
+  Separator,
+} from "@proteus/ui";
 import {
   THEME_PRESETS,
   usePreset,

@@ -12,9 +12,7 @@ import {
   disableTwoFactor,
   generateTwoFactorBackupCodes,
 } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Input, Label } from "@proteus/ui";
 import { QrCode } from "@/components/account/qr-code";
 
 type Mode =

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { sendVerificationEmail } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
+import { Button } from "@proteus/ui";
 
 /**
  * Shared "resend verification email" action — used both in the App Shell's

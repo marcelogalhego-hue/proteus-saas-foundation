@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 
 import { getAuthenticatedActor } from "@proteus/auth/server";
-import { Button } from "@/components/ui/button";
+import { Button } from "@proteus/ui";
 import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 
 /**

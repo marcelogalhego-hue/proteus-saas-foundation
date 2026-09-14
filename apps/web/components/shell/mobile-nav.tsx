@@ -4,14 +4,7 @@ import { useState } from "react";
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Button, Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@proteus/ui";
 import { BrandMark } from "@/components/shell/brand-mark";
 import { SidebarNav } from "@/components/shell/sidebar-nav";
 

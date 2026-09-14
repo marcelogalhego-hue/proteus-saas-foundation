@@ -1,0 +1,21 @@
+# packages/ui — Scoped Instructions
+
+Read the root `AGENTS.md` first. This file only adds what is specific to this boundary. Full rationale: [ADR-025](../../docs/adr/ADR-025-foundation-ui-ownership-and-form-composition-v1.md) — Foundation UI Ownership and Product Form Composition v1.
+
+## What's built
+
+`@proteus/ui` is the single, canonical owner of Proteus's shadcn-generated UI primitives and its generic Foundation form-composition layer.
+
+- **`@proteus/ui`** (one safe barrel, `src/index.ts` — plain React components, no `server-only`): every shadcn primitive (`Button`, `Input`, `Label`, `Select*`, `Popover*`, `DropdownMenu*`, `Sheet*`, `Table*`, `Tooltip*`, `Badge`, `Separator`) plus the form-composition layer (`FormContainer`, `FormSection`, `FormGrid`, `FormFieldGroup`, `FormActions`).
+- No `/server` subpath — this package has no server/client split of its own. Individual files still carry their own `"use client"` directive where the underlying primitive needs one (unchanged from their `apps/web` origin).
+
+## Rules
+
+- **Zero runtime dependency on any other `@proteus/*` package, `apps/web`, or `product/**`.** `@proteus/ui` sits below both `apps/web` and every `product/<product-name>/` package — both consume it as a peer, never through each other (ADR-020, ADR-025). Do not add a `@proteus/database` / `@proteus/tenancy` / `@proteus/access` / etc. import here — there is no legitimate use for one, and it would create exactly the kind of cross-cutting coupling a UI package must never carry.
+- **Framework-neutral at the application level.** React + Tailwind (consumed via `className`, never imported as CSS here) + shadcn's raw material (`radix-ui`, `class-variance-authority`, `lucide-react`, `cn`) only. No Next.js import — no `next/navigation`, `next/link`, `next/image`, `next/font`, server actions, or routing of any kind. A component that needs one of those belongs in `apps/web` or a product package, not here.
+- **Primitives are migrated shadcn output, not redesigned.** `src/components/ui/*.tsx` preserves the exact styling/behavior/variant surface each file had under `apps/web/components/ui/*` before ADR-025 — this move is an ownership change, not a redesign.
+- **Adding a NEW shadcn primitive:** there is no wired `components.json` in this package (deliberately — running the shadcn CLI against a plain library package with no Tailwind/Next project of its own is not a solved setup worth carrying speculatively). Generate it wherever convenient (e.g. temporarily in `apps/web` via `pnpm dlx shadcn add`), then move the generated file into `src/components/ui/`, fix its internal imports to the repo's relative-`.js`-extension convention (NodeNext), export it from `src/index.ts`, and delete the temporary local copy. Never leave a duplicate copy behind in `apps/web` or any product package.
+- **The form-composition layer is explicit React composition, not a form-builder.** `FormContainer` / `FormSection` / `FormGrid` / `FormFieldGroup` / `FormActions` are layout/structure wrappers only — no declarative/schema-driven renderer, no validation logic, no react-hook-form or zod dependency (ADR-025 explicitly defers that decision until a real form demonstrates the need). A component takes plain children (or, for `FormFieldGroup`, an optional render-prop giving the caller the id/`aria-*` values to spread onto its own control) so it works identically under manual `useState` validation (today's pattern) or a future validation library.
+- **Naming:** the field wrapper is `FormFieldGroup`, never `FormField` — shadcn's own (not yet generated) `form.tsx` reserves `FormField` for its react-hook-form-bound context component. Do not introduce a same-named export if `form.tsx` is ever added later.
+- **Domain grouping, ordering, field semantics, workflow, and validation stay product-owned.** This package never encodes what fields a form has, what they mean, or how they're validated — only how a form's structure is laid out and rendered accessibly.
+- **Dependency direction (ADR-025, ADR-001):** `ui → { react (peer), react-dom (peer), cn, class-variance-authority, radix-ui, lucide-react }`. Nothing Foundation-internal imports `ui`; `apps/web` and every `product/<product-name>/` package import `ui`, never each other's UI code.

@@ -7,11 +7,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { signIn, isTwoFactorRedirect } from "@proteus/auth/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Input, Label, Separator } from "@proteus/ui";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
-import { Separator } from "@/components/ui/separator";
 
 export function LoginForm({
   passwordResetSuccess = false,

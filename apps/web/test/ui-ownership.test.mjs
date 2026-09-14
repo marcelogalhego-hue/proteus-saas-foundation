@@ -1,0 +1,48 @@
+// Foundation UI ownership invariants (ADR-025) — source-level, mirroring the
+// file-reading style of `permissions-registry.test.mjs` / `messages-parity.test.mjs`
+// (no compiled dist, no TS loader for `node --test` in this app).
+//
+// `apps/web/components/ui/**` (shadcn primitives) moved to `packages/ui`
+// (`@proteus/ui`) so `product/<product-name>/` can consume them as a peer of
+// `apps/web`, never by depending on `"web"`. This must never regress: no
+// primitive copy left behind, no source file reaching into a deleted local
+// path, and `package.json` reflecting the single-owner dependency shape.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".next" || entry.name === ".next-staging") continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else if (/\.(tsx?|mts)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("apps/web/components/ui/ no longer exists", () => {
+  assert.ok(!existsSync(`${root}components/ui`), "the migrated shadcn primitives must not leave a duplicate copy in apps/web");
+});
+
+test("no apps/web source file imports the deleted @/components/ui/* local path", () => {
+  const offenders = [];
+  for (const file of walk(root)) {
+    const src = readFileSync(file, "utf8");
+    if (/@\/components\/ui\//.test(src)) offenders.push(path.relative(root, file));
+  }
+  assert.deepEqual(offenders, [], `expected no source file to import @/components/ui/* directly:\n${offenders.join("\n")}`);
+});
+
+test("apps/web/package.json depends on @proteus/ui and no longer directly on class-variance-authority or radix-ui", () => {
+  const pkg = JSON.parse(readFileSync(`${root}package.json`, "utf8"));
+  assert.ok(pkg.dependencies["@proteus/ui"], "expected apps/web to depend on @proteus/ui");
+  assert.ok(!("class-variance-authority" in pkg.dependencies), "class-variance-authority's only use moved to @proteus/ui");
+  assert.ok(!("radix-ui" in pkg.dependencies), "radix-ui's only use moved to @proteus/ui");
+});

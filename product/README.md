@@ -14,6 +14,13 @@ product-owned code root under **Product-Owned Code Root v1
 
 - `product/*` is a first-class pnpm/Turborepo workspace root, alongside
   `apps/*`, `packages/*`, and `tooling/*` (`pnpm-workspace.yaml`).
+- For UI, a `product/<product-name>/` package depends on **`@proteus/ui`**
+  directly — the shadcn primitives (`Button`, `Input`, `Select`, …) and the
+  generic form-composition layer (`FormContainer`/`FormSection`/`FormGrid`/
+  `FormFieldGroup`/`FormActions`) — as a peer of `apps/web`, never by
+  depending on `apps/web` ("web") itself. See
+  **[ADR-025](../docs/adr/ADR-025-foundation-ui-ownership-and-form-composition-v1.md)
+  — Foundation UI Ownership and Product Form Composition v1.**
 - `packages/*` remains Proteus Foundation / reusable capabilities.
   `apps/web` remains the application/composition shell. `product/**` is
   where a product's OWN domain/application/repository/UI code lives.

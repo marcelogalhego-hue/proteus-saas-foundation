@@ -14,7 +14,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@proteus/ui";
 
 function initialsFor(name: string | null, email: string): string {
   if (name && name.trim()) {

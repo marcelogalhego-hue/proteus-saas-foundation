@@ -84,7 +84,7 @@ Keys are server-generated; pass `tenantContext` as the scope; no public/signed U
 Add keys to **both** `messages/en-US.json` and `messages/pt-BR.json`; never hardcode a user-visible string. `docs/I18N.md` is authoritative. (The brand signature "Powered by Proteus" is intentionally left untranslated.)
 
 ### UI
-Compose `components/ui/*` (shadcn) and the existing shell / theme components. The single product theme preset and the "Powered by" footer are configured via `@proteus/config` env (`PROTEUS_THEME_PRESET`, `PROTEUS_POWERED_BY…`) — `docs/design/PROTEUS_DESIGN_SYSTEM.md`. Do not add a second component / CSS framework.
+Compose `@proteus/ui` (shadcn primitives + `FormContainer`/`FormSection`/`FormGrid`/`FormFieldGroup`/`FormActions` form composition — ADR-025) and the existing shell / theme components. Never add a shadcn primitive under `components/ui/` here — that directory does not exist anymore; a new primitive is added to `@proteus/ui` (`packages/ui/AGENTS.md`) so `apps/web` and `product/<product-name>/` (ADR-020) keep exactly one owner. The single product theme preset and the "Powered by" footer are configured via `@proteus/config` env (`PROTEUS_THEME_PRESET`, `PROTEUS_POWERED_BY…`) — `docs/design/PROTEUS_DESIGN_SYSTEM.md`. Do not add a second component / CSS framework.
 
 ## Product persistence (tenant-owned data)
 
