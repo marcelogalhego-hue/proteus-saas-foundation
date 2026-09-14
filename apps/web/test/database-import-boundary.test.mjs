@@ -43,6 +43,7 @@ test("ALLOWED — apps/web keeps its legitimate public composition imports", () 
     "@proteus/audit/server",
     "@proteus/files/server",
     "@proteus/invites/server",
+    "@proteus/directory/server",
   ]) {
     assert.equal(restrictedMessages(ok).length, 0, `${ok} must stay importable`);
   }
@@ -54,6 +55,7 @@ test("REJECTED — apps/web cannot import any @proteus/database/* internal, @pri
     "@proteus/database/audit",
     "@proteus/database/files",
     "@proteus/database/invites",
+    "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
     "@proteus/database/installer",
@@ -76,6 +78,7 @@ test("parity — apps/web blocks every internal the shared Foundation config doe
     "@proteus/database/audit",
     "@proteus/database/files",
     "@proteus/database/invites",
+    "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
     "@proteus/database/installer",

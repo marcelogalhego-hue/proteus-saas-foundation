@@ -228,6 +228,28 @@ importers:
         specifier: 6.19.3
         version: 6.19.3(typescript@5.9.3)
 
+  packages/directory:
+    dependencies:
+      '@proteus/database':
+        specifier: workspace:*
+        version: link:../database
+      '@proteus/tenancy':
+        specifier: workspace:*
+        version: link:../tenancy
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@proteus/eslint-config':
+        specifier: workspace:*
+        version: link:../../tooling/eslint
+      '@proteus/tsconfig':
+        specifier: workspace:*
+        version: link:../../tooling/typescript
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+
   packages/files:
     dependencies:
       '@proteus/config':
@@ -363,6 +385,9 @@ importers:
       '@proteus/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@proteus/directory':
+        specifier: workspace:*
+        version: link:../../packages/directory
       '@proteus/invites':
         specifier: workspace:*
         version: link:../../packages/invites

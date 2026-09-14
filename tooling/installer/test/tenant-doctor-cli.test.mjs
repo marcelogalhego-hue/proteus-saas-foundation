@@ -238,6 +238,7 @@ test("runDoctor: PASS/WARN with fixture env + fake db, no FAIL", async () => {
     { id: "proteus.audit.read", active: true },
     { id: "proteus.invite.write", active: true },
     { id: "proteus.invite.read", active: true },
+    { id: "proteus.directory.read", active: true },
   ] });
   const rep = await runDoctor({ repoRoot: dir, runner, installerDb: db, pnpmVersion: "10.0.0" });
   assert.ok(rep.checks.some((c) => c.name === "permissions" && c.level === "PASS"));

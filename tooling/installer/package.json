@@ -29,6 +29,7 @@
     "@proteus/audit": "workspace:*",
     "@proteus/config": "workspace:*",
     "@proteus/database": "workspace:*",
+    "@proteus/directory": "workspace:*",
     "@proteus/invites": "workspace:*"
   },
   "optionalDependencies": {

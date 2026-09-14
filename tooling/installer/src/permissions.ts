@@ -8,10 +8,11 @@ import {
 } from "@proteus/access";
 import { PROTEUS_AUDIT_PERMISSIONS } from "@proteus/audit";
 import { PROTEUS_INVITE_PERMISSIONS } from "@proteus/invites";
+import { PROTEUS_DIRECTORY_PERMISSIONS } from "@proteus/directory";
 
 /**
  * Permission-registry composition + sync (ADR-016 §23, §24). The installer ALWAYS
- * composes the three Proteus-core descriptor lists. A consuming product MAY
+ * composes the four Proteus-core descriptor lists. A consuming product MAY
  * provide `proteus.registry.mjs` (or `--registry <path>`) exporting
  * `productPermissions: PermissionDescriptor[]`. No product strings live here.
  * Sync goes through `syncPermissionRegistry` (ADR-012 §13) — never on app boot.
@@ -21,6 +22,7 @@ export const PROTEUS_CORE_PERMISSION_LISTS: ReadonlyArray<ReadonlyArray<Permissi
   PROTEUS_ACCESS_PERMISSIONS,
   PROTEUS_AUDIT_PERMISSIONS,
   PROTEUS_INVITE_PERMISSIONS,
+  PROTEUS_DIRECTORY_PERMISSIONS,
 ];
 
 export interface RegistryEntry {

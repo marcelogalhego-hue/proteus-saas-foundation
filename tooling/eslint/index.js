@@ -26,6 +26,11 @@ import tseslint from "typescript-eslint";
  *  - `@proteus/database/files`         — only `packages/files` (the StoredFile
  *                                        TenantContext-bound repository) (ADR-006,
  *                                        ADR-014).
+ *  - `@proteus/database/directory`     — only `packages/directory` (the Tenant
+ *                                        Member Directory read seam: `User`
+ *                                        rows filtered by an ACTIVE
+ *                                        `TenantMembership`, safe display
+ *                                        fields only) (ADR-006, ADR-023).
  *  - `@proteus/database/invites`       — only `packages/invites` (the TenantInvite
  *                                        TenantContext-bound repository + the
  *                                        pre-membership control-plane token
@@ -125,6 +130,11 @@ export const RESTRICTED_IMPORT_PATTERNS = [
             group: ["@proteus/database/files"],
             message:
               "@proteus/database/files is a private entrypoint for packages/files only (ADR-006, ADR-014). Application code must go through @proteus/files's createFilesService() so it cannot bypass the server-generated storage keys, upload policy, streamed hashing, or PENDING -> READY lifecycle by writing StoredFile rows directly.",
+          },
+          {
+            group: ["@proteus/database/directory"],
+            message:
+              "@proteus/database/directory is a private entrypoint for packages/directory only (ADR-006, ADR-023). Application code must go through @proteus/directory/server's listTenantMembers()/getTenantMember() so it cannot bypass the safe-display-field boundary by querying User/TenantMembership directly.",
           },
           {
             group: ["@proteus/database/invites"],

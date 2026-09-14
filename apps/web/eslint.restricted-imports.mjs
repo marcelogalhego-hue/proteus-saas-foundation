@@ -63,6 +63,11 @@ export const APP_RESTRICTED_IMPORT_PATTERNS = [
       "@proteus/database/invites is a private entrypoint for packages/invites only (ADR-006, ADR-015). Go through @proteus/invites/server's createInviteService().",
   },
   {
+    group: ["@proteus/database/directory"],
+    message:
+      "@proteus/database/directory is a private entrypoint for packages/directory only (ADR-006, ADR-023). Go through @proteus/directory/server's listTenantMembers()/getTenantMember().",
+  },
+  {
     group: ["@proteus/database/installer"],
     message:
       "@proteus/database/installer is a private operator-CLI entrypoint (ADR-006, ADR-016). It has no place in apps/web.",

@@ -33,6 +33,10 @@
       "types": "./dist/audit-store.d.ts",
       "default": "./dist/audit-store.js"
     },
+    "./directory": {
+      "types": "./dist/directory-store.d.ts",
+      "default": "./dist/directory-store.js"
+    },
     "./files": {
       "types": "./dist/files-store.d.ts",
       "default": "./dist/files-store.js"

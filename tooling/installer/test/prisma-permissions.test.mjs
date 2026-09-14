@@ -52,10 +52,17 @@ test("migrateStatus: raw output is redacted", async () => {
   assert.doesNotMatch(r.raw, /sekret/);
 });
 
-test("composeRegistryEntries: Proteus core 5 ids present, product list merged, no product hardcoding", () => {
+test("composeRegistryEntries: Proteus core ids present, product list merged, no product hardcoding", () => {
   const entries = composeRegistryEntries([]);
   const ids = entries.map((e) => e.id).sort();
-  for (const core of ["proteus.access.role.write", "proteus.access.assignment.write", "proteus.audit.read", "proteus.invite.write", "proteus.invite.read"]) {
+  for (const core of [
+    "proteus.access.role.write",
+    "proteus.access.assignment.write",
+    "proteus.audit.read",
+    "proteus.invite.write",
+    "proteus.invite.read",
+    "proteus.directory.read",
+  ]) {
     assert.ok(ids.includes(core), core);
   }
   assert.deepEqual([...PROTEUS_CORE_PERMISSION_IDS].sort(), ids.filter((i) => i.startsWith("proteus.")).sort());

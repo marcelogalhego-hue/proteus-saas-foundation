@@ -116,6 +116,7 @@ test("REGRESSION — the pre-existing internal-subpath bans still fire in Founda
     "@proteus/database/audit",
     "@proteus/database/files",
     "@proteus/database/invites",
+    "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
     "@proteus/database/installer",
@@ -175,6 +176,7 @@ test("REGRESSION — a product-owned package's TEST config still blocks every ot
     "@proteus/database/audit",
     "@proteus/database/files",
     "@proteus/database/invites",
+    "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
     "@proteus/database/installer",
@@ -186,6 +188,31 @@ test("REGRESSION — a product-owned package's TEST config still blocks every ot
     const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
     assert.ok(msgs.length >= 1, `${spec} must remain restricted even in a product's test files`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Tenant Member Directory v1 (ADR-023) — @proteus/database/directory
+// ---------------------------------------------------------------------------
+
+test("NEGATIVE — a Foundation location other than packages/directory cannot import @proteus/database/directory", () => {
+  const msgs = restrictedImportMessages(
+    `import { createTenantMemberReader } from "@proteus/database/directory";\n`,
+    foundationConfig,
+  );
+  assert.equal(msgs.length, 1, "the directory seam must be restricted outside packages/directory");
+  assert.match(msgs[0].message, /@proteus\/database\/directory/);
+  assert.match(msgs[0].message, /packages\/directory|ADR-023/);
+});
+
+test("NEGATIVE — apps/web-equivalent product config cannot import @proteus/database/directory", () => {
+  // productProductionConfig only allows the ADR-018 seam; /directory (a
+  // normal Foundation-internal boundary, not a product-facing seam) stays
+  // blocked there exactly like /access, /audit, /files, /invites.
+  const msgs = restrictedImportMessages(
+    `import { createTenantMemberReader } from "@proteus/database/directory";\n`,
+    productProductionConfig,
+  );
+  assert.equal(msgs.length, 1, "@proteus/database/directory must stay blocked outside packages/directory");
 });
 
 // ---------------------------------------------------------------------------
