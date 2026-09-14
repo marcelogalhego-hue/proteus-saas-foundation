@@ -27,19 +27,25 @@
 // expected to have real models under `prisma/schema/product/**` (ADR-018).
 // Every generic assertion below (jobs 1, 3, 4) is written to hold for ANY
 // number of product models, using each model's ORIGIN (which `.prisma` file
-// it came from — `.../schema/product/` vs `.../schema/foundation/`), never a
-// hardcoded model name. The one assertion that is true only of the CANONICAL
+// it came from — `.../schema/product/` vs `.../schema/foundation/`, tracked
+// in `modelOrigin` below), never a hardcoded model name — see
+// `isProductOrigin` (used by jobs 3/4's merged-schema tests) and its paired
+// name-agnostic regression tests, which prove classification still holds
+// when a DIFFERENTLY-named product model is present, not only the literal
+// "SyntheticProductRecord" fixture name job 3 also uses to exercise the
+// checker in isolation. The one assertion that is true only of the CANONICAL
 // Proteus source/template tree (that the product area currently ships NO
 // real model at all) is scoped explicitly to that tree and skipped elsewhere
-// — see `isCanonicalProteusSource` below.
+// — see `isCanonicalProteusSource` (`./fixtures/repo-provenance.mjs`, shared
+// with `product-clean-room.test.mjs`).
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import * as path from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { GLOBAL_MODELS } from "../dist/global-models.js";
+import { isCanonicalProteusSource } from "./fixtures/repo-provenance.mjs";
 
 // `packages/database` (this file included, per ADR-020/`proteus create`'s
 // manifest `roots`) is inherited verbatim by every derived product — this
@@ -48,11 +54,7 @@ import { GLOBAL_MODELS } from "../dist/global-models.js";
 // `prisma/schema/product/**` (ADR-018); a handful of assertions below are
 // true only of the CANONICAL Proteus source/template tree (which ships that
 // area empty) and must not be asserted as a general derived-product
-// invariant. Detected the same way `AGENTS.md` §A tells a reader to tell the
-// two apart: a derived product carries `proteus.source.json` at the repo
-// root, the Proteus foundation repo does not.
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const isCanonicalProteusSource = !existsSync(path.join(REPO_ROOT, "proteus.source.json"));
+// invariant — see `isCanonicalProteusSource` (`./fixtures/repo-provenance.mjs`).
 
 // The Prisma schema is a multi-file FOLDER (`prisma/schema/**/*.prisma` —
 // ADR-018 Product Persistence Foundation v1). Prisma composes every `.prisma`
@@ -302,6 +304,7 @@ test("FOUNDATION checker REJECTS each malformed synthetic Foundation tenant-owne
 // `tenant_id` column; the `tenant_id -> tenant(id)` FK is authored in the
 // `_product_` migration.
 
+const SYNTHETIC_PRODUCT_MODEL_NAME = "SyntheticProductRecord";
 const SYNTHETIC_PRODUCT_MODEL = `
 model SyntheticProductRecord {
   id        String   @id @db.Uuid
@@ -315,29 +318,81 @@ model SyntheticProductRecord {
 }
 `;
 
-test("PRODUCT model WITHOUT a Prisma Tenant relation passes the real scan path (ADR-018 §5A)", () => {
-  const withProduct = parseModels(`${schema}\n${SYNTHETIC_PRODUCT_MODEL}`);
+// A SECOND, differently-named synthetic product model — regression coverage
+// proving the classification below has no hidden dependency on the literal
+// name "SyntheticProductRecord". A real ADR-018 derived product's schema
+// folder already carries its OWN, differently-named product model(s); the
+// `withProduct` scan below merges those real models into `schema` (the flat
+// concat of the real schema folder) alongside whichever ONE model a given
+// test appends — so the classification must key off real per-file origin
+// (`modelOrigin`) for everything already in the folder, and off the caller's
+// explicit `appendedModelName` for the one appended in-memory, never off a
+// specific literal name.
+const ALTERNATE_PRODUCT_MODEL_NAME = "AlternateWidgetRecord";
+const ALTERNATE_PRODUCT_MODEL = `
+model AlternateWidgetRecord {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  sku       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@map("alternate_widget_record")
+}
+`;
+
+/**
+ * Origin-aware product classification for a model appearing in the MERGED
+ * schema text (`schema` — the real schema folder's flat concat — plus ONE
+ * model appended in-memory by a test). A model already present in the real
+ * schema folder keeps its real per-file origin (`modelOrigin`, computed from
+ * `.../schema/product/**` vs `.../schema/foundation/**` — ADR-018 §5A); the
+ * appended in-memory model is product-origin because the CALLER names it,
+ * never because of a specific hardcoded literal. This is what makes the
+ * classification correct whether `schema` is the canonical Proteus source
+ * (no real product models) or an already-populated derived product's (one or
+ * more real, differently-named product models already present).
+ */
+function isProductOrigin(name, appendedModelName) {
+  if (name === appendedModelName) return true;
+  return modelOrigin[name]?.product === true;
+}
+
+/** Shared body of "PRODUCT model WITHOUT a Prisma Tenant relation passes the real scan path", parametrized by model name/source so it can be proven name-agnostic (see below). */
+function assertProductModelPassesRealScanPath(modelName, modelSource) {
+  const withProduct = parseModels(`${schema}\n${modelSource}`);
   const globals = new Set(GLOBAL_MODELS);
 
-  assert.ok(withProduct.SyntheticProductRecord, "the product model must be picked up by the folder scan path");
-  assert.ok(!globals.has("SyntheticProductRecord"), "a product model is NEVER GLOBAL");
+  assert.ok(withProduct[modelName], "the product model must be picked up by the folder scan path");
+  assert.ok(!globals.has(modelName), "a product model is NEVER GLOBAL");
   assert.deepEqual(
-    tenantOwnedViolations("SyntheticProductRecord", withProduct.SyntheticProductRecord, { product: true }),
+    tenantOwnedViolations(modelName, withProduct[modelName], { product: true }),
     [],
     "a relation-less product model must satisfy every PRODUCT tenant-safety requirement",
   );
 
-  // ...the whole-schema classification loop (job #1) still passes: real models
-  // as Foundation, the appended synthetic one as product.
+  // ...the whole-schema classification loop (job #1) still passes: every
+  // model keeps its REAL origin (Foundation or a pre-existing real product
+  // model), and the appended one classifies as product because THIS CALL
+  // names it — never via a hardcoded literal.
   for (const [name, body] of Object.entries(withProduct)) {
     if (globals.has(name)) continue;
-    const isProduct = name === "SyntheticProductRecord";
+    const isProduct = isProductOrigin(name, modelName);
     assert.deepEqual(
       tenantOwnedViolations(name, body, { product: isProduct }),
       [],
       `${name} is neither GLOBAL nor a well-formed ${isProduct ? "product" : "Foundation"} tenant-owned model`,
     );
   }
+}
+
+test("PRODUCT model WITHOUT a Prisma Tenant relation passes the real scan path (ADR-018 §5A)", () => {
+  assertProductModelPassesRealScanPath(SYNTHETIC_PRODUCT_MODEL_NAME, SYNTHETIC_PRODUCT_MODEL);
+});
+
+test("classification is name-agnostic: a DIFFERENTLY named product model also passes the real scan path (no hidden dependency on the literal name SyntheticProductRecord)", () => {
+  assertProductModelPassesRealScanPath(ALTERNATE_PRODUCT_MODEL_NAME, ALTERNATE_PRODUCT_MODEL);
 });
 
 test("PRODUCT checker REJECTS each malformed product model (each required guarantee)", () => {
@@ -385,25 +440,36 @@ test("PRODUCT checker REJECTS each malformed product model (each required guaran
   }
 });
 
-test("PRODUCT model needs NO edit to foundation/tenancy.prisma (ADR-018 §4, §5A)", () => {
+/** Shared body of "PRODUCT model needs NO edit to foundation/tenancy.prisma", parametrized so it can be proven name-agnostic (see below). */
+function assertProductModelNeedsNoTenancyEdit(modelName, modelSource) {
   const tenancyPath = fileURLToPath(new URL("../prisma/schema/foundation/tenancy.prisma", import.meta.url));
   const tenancy = readFileSync(tenancyPath, "utf8");
   const tenantBody = parseModels(tenancy).Tenant;
   assert.ok(tenantBody, "foundation/tenancy.prisma must define model Tenant");
 
-  // The Foundation `Tenant` model carries no field whose type is the synthetic
-  // product model — i.e. adding the product model required no back-relation.
+  // The Foundation `Tenant` model carries no field whose type is the product
+  // model — i.e. adding the product model required no back-relation.
   assert.ok(
-    !/\bSyntheticProductRecord\b/.test(tenancy),
+    !new RegExp(`\\b${modelName}\\b`).test(tenancy),
     "foundation/tenancy.prisma must not reference any product model",
   );
 
-  // And the full classification passes with tenancy.prisma exactly as-is.
+  // And the full classification passes with tenancy.prisma exactly as-is —
+  // every model keeping its REAL origin, the appended one classified as
+  // product because THIS CALL names it, never a hardcoded literal.
   const globals = new Set(GLOBAL_MODELS);
-  const withProduct = parseModels(`${schema}\n${SYNTHETIC_PRODUCT_MODEL}`);
+  const withProduct = parseModels(`${schema}\n${modelSource}`);
   for (const [name, body] of Object.entries(withProduct)) {
     if (globals.has(name)) continue;
-    const isProduct = name === "SyntheticProductRecord";
+    const isProduct = isProductOrigin(name, modelName);
     assert.deepEqual(tenantOwnedViolations(name, body, { product: isProduct }), []);
   }
+}
+
+test("PRODUCT model needs NO edit to foundation/tenancy.prisma (ADR-018 §4, §5A)", () => {
+  assertProductModelNeedsNoTenancyEdit(SYNTHETIC_PRODUCT_MODEL_NAME, SYNTHETIC_PRODUCT_MODEL);
+});
+
+test("classification is name-agnostic: a DIFFERENTLY named product model also needs no foundation/tenancy.prisma edit", () => {
+  assertProductModelNeedsNoTenancyEdit(ALTERNATE_PRODUCT_MODEL_NAME, ALTERNATE_PRODUCT_MODEL);
 });

@@ -44,7 +44,13 @@
 // canonical empty scaffold"), NOT a claim that the live tree this test runs
 // in must itself stay empty forever — this suite passes unchanged whether run
 // in Proteus's own pristine source or inside a real, populated derived
-// product.
+// product. Step 1's "no consuming-product gate fired" check is accordingly
+// gated on `isCanonicalProteusSource` (`./fixtures/repo-provenance.mjs`,
+// shared with `schema-invariant.test.mjs`) — a populated derived product
+// legitimately triggers that gate on its OWN pre-existing content, which is
+// correct, not a defect; only the canonical source is expected to trigger
+// none. See the dedicated regression test below for the OUTPUT-only
+// invariant, exercised with a differently-named pre-existing product model.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -82,6 +88,7 @@ import {
   PRODUCT_MIGRATION_DIR_RE,
   productMigrationTenantFkFindings,
 } from "./fixtures/migration-rules.mjs";
+import { isCanonicalProteusSource } from "./fixtures/repo-provenance.mjs";
 // The clean-room product repository / test setup mint ids exactly the way a
 // real consumer must — through the PUBLIC Product Persistence seam, not the
 // internal `./id` module (ADR-007 canonical generator, ADR-018 §5A).
@@ -312,7 +319,19 @@ test("ADR-018 Stage 8 — clean-room consumer simulation (post-§5A correction)"
     assert.equal(plan1.trackedMode, true);
     assert.equal(plan1.errors.length, 0, plan1.errors.join("; "));
     const reasons = plan1.excludedSummary.map((x) => x.reason).join(" | ");
-    assert.ok(!/consuming-product/.test(reasons), `clean source triggered a product gate: ${reasons}`);
+    // `makeProteusSource` clones the CURRENT `LIVE_SCHEMA` verbatim (see the
+    // scope note above): in the canonical Proteus source that area ships
+    // empty, so no ADR-018 consuming-product gate should fire — there is
+    // nothing to exclude. This suite ALSO runs inside an already-populated
+    // derived product (ADR-020 — `packages/database` ships to every derived
+    // product), where `LIVE_SCHEMA` legitimately carries that product's OWN
+    // real product schema/migrations; there, the gate firing is CORRECT
+    // behavior, not a defect — it is exactly what step 2 (and the dedicated
+    // regression test below) verify actually happens. The INPUT is never
+    // required to be empty; only the OUTPUT (step 2) is.
+    if (isCanonicalProteusSource) {
+      assert.ok(!/consuming-product/.test(reasons), `clean canonical source triggered a product gate: ${reasons}`);
+    }
     materialise(SRC, plan1, productA);
     assert.ok(existsSync(path.join(productA, "package.json")));
     assert.ok(existsSync(path.join(productA, "packages/database/prisma/schema/datasource.prisma")));
@@ -579,4 +598,94 @@ test("ADR-018 Stage 8 — clean-room consumer simulation (post-§5A correction)"
     const genB = readFileSync(path.join(vrootB, "client", "index.d.ts"), "utf8");
     assert.ok(!/CatalogItem/.test(genB), "the second product's client has NO product model");
   });
+});
+
+// --- Case C regression: OUTPUT clean-room holds for an ALREADY-POPULATED
+// source, under a name that appears nowhere else in this file -------------
+//
+// No Postgres / `prisma` CLI needed — this is a pure filesystem + real
+// `buildCopyPlan` check, so it runs unconditionally (unlike the Stage 8
+// simulation above, which needs the dev Postgres + generated client). It
+// directly proves the invariant this file's scope note describes: the
+// SOURCE may already contain real, differently-named Product-owned schema/
+// migration content (exactly what a real ADR-018 derived product's own
+// `packages/database/prisma/schema` looks like) and `proteus create`'s
+// exclusion/copy mechanism must still strip it from the OUTPUT, using
+// neither the literal name "CatalogItem" (this file's own synthetic model,
+// used elsewhere to test ADDING a model to a currently-empty product area)
+// nor "SyntheticProductRecord" (`schema-invariant.test.mjs`'s fixture) as
+// the definition of "this is Product-owned" — the real `schemaProductPrefix`
+// / `productMigrationDirPattern` path-based gate (ADR-018 §5/§5A) does not
+// care what the model is named.
+
+const WIDGET_PRISMA = `/// Synthetic tenant-owned product model — regression fixture only, proving
+/// the clean-room OUTPUT invariant does not depend on any specific model
+/// name (not "CatalogItem", not "SyntheticProductRecord").
+model WidgetRecord {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  sku       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@map("widget_record")
+}
+`;
+const WIDGET_MIGRATION_DIR = "20260101000000_product_widget";
+const WIDGET_MIGRATION_SQL =
+  `-- widget (regression fixture)\n` +
+  `CREATE TABLE "widget_record" ("id" UUID NOT NULL, "tenant_id" UUID NOT NULL, "sku" TEXT NOT NULL, CONSTRAINT "widget_record_pkey" PRIMARY KEY ("id"));\n` +
+  `ALTER TABLE "widget_record" ADD CONSTRAINT "widget_record_tenant_id_fkey"\n` +
+  `  FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;\n`;
+
+test("ADR-018 clean-room: proteus create strips a DIFFERENTLY-named, pre-existing product model + migration from its OUTPUT, regardless of how populated the SOURCE already is", () => {
+  const scratch = [];
+  const mk = (prefix) => {
+    const d = mkdtempSync(path.join(tmpdir(), prefix));
+    scratch.push(d);
+    return d;
+  };
+  try {
+    const src = mk("proteus-src-widget-");
+    makeProteusSource(src);
+    // Populate SRC as an ALREADY-DERIVED product would look: a real,
+    // well-formed, relation-less product model + its `_product_` migration,
+    // committed — i.e. exactly what `LIVE_SCHEMA` looks like when this whole
+    // suite runs inside a real populated derived product, reproduced here
+    // directly so the invariant is exercised regardless of what tree this
+    // file happens to run in.
+    w(src, "packages/database/prisma/schema/product/widget.prisma", WIDGET_PRISMA);
+    w(src, `packages/database/prisma/schema/migrations/${WIDGET_MIGRATION_DIR}/migration.sql`, WIDGET_MIGRATION_SQL);
+    assert.match(WIDGET_MIGRATION_DIR, PRODUCT_MIGRATION_DIR_RE);
+    sh(src, ["add", "-A"]);
+    sh(src, ["commit", "-q", "-m", "already-populated derived product (widget)"]);
+
+    const plan = buildCopyPlan({ source: src, git: gitFn(src) });
+    assert.equal(plan.errors.length, 0, plan.errors.join("; "));
+    const reasons = plan.excludedSummary.map((x) => x.reason).join(" | ");
+    assert.match(reasons, /consuming-product schema model/, "the pre-existing product model must be excluded");
+    assert.match(reasons, /consuming-product migration/, "the pre-existing product migration must be excluded");
+
+    const dest = mk("proteus-dest-widget-");
+    materialise(src, plan, dest);
+
+    const outProduct = path.join(dest, "packages/database/prisma/schema/product");
+    assert.deepEqual(
+      listFilesRel(outProduct),
+      [".gitkeep", "README.md"],
+      "OUTPUT product area must be exactly the canonical empty scaffold",
+    );
+    assert.ok(
+      !existsSync(path.join(dest, "packages/database/prisma/schema/migrations", WIDGET_MIGRATION_DIR)),
+      "OUTPUT must not contain the source product's migration",
+    );
+    for (const rel of listFilesRel(dest)) {
+      if (!/\.(prisma|sql|ts|tsx|mjs|js|json)$/.test(rel)) continue;
+      const body = readFileSync(path.join(dest, rel), "utf8");
+      assert.ok(!/WidgetRecord|widget_record/.test(body), `OUTPUT still references the source product's model in ${rel}`);
+    }
+  } finally {
+    for (const d of scratch) rmSync(d, { recursive: true, force: true });
+  }
 });
