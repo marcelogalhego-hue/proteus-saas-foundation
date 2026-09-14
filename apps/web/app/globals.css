@@ -2,6 +2,27 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/*
+ * Tailwind v4's automatic source detection never scans `node_modules` — and
+ * since ADR-025 moved every shadcn primitive (Button, Select, Popover,
+ * DropdownMenu, Sheet, Tooltip, …) plus the form-composition layer out of
+ * this app's own tree into the `@proteus/ui` workspace package, apps/web
+ * only ever reaches that source through `node_modules/@proteus/ui` (a pnpm
+ * symlink). Every Tailwind utility class that appears ONLY inside
+ * `packages/ui/src/**` — `bg-popover`, `text-popover-foreground`, `z-50`,
+ * `shadow-md`, `ring-1 ring-foreground/10`, the `data-[side=…]`/`data-open`
+ * animation variants, the popper width/position classes, etc. — was
+ * silently never generated, which is the confirmed root cause of the
+ * transparent/unstyled Popover, DropdownMenu, and Select overlays (the
+ * language selector, the appearance/preset control, and the account menu
+ * all render through these same primitives). This `@source` line makes
+ * Tailwind additionally scan `@proteus/ui`'s real source, the same official
+ * pattern Tailwind v4 documents for an external/workspace UI package. Keep
+ * this in sync with any future Foundation UI package apps/web consumes the
+ * same way.
+ */
+@source "../../../packages/ui/src";
+
 @custom-variant dark (&:is(.dark *));
 
 /*

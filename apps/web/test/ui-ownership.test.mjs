@@ -46,3 +46,27 @@ test("apps/web/package.json depends on @proteus/ui and no longer directly on cla
   assert.ok(!("class-variance-authority" in pkg.dependencies), "class-variance-authority's only use moved to @proteus/ui");
   assert.ok(!("radix-ui" in pkg.dependencies), "radix-ui's only use moved to @proteus/ui");
 });
+
+test("globals.css tells Tailwind to scan @proteus/ui's real source, not just apps/web's own tree", () => {
+  // Regression guard: Tailwind v4's automatic content detection never scans
+  // node_modules, and apps/web only reaches @proteus/ui's source through the
+  // node_modules/@proteus/ui pnpm symlink. Without this @source line, every
+  // utility class used ONLY inside packages/ui/src/** (bg-popover, z-50,
+  // shadow-md, the data-[side=…] animation variants, …) is silently never
+  // generated — the confirmed cause of transparent/unstyled Popover,
+  // DropdownMenu, and Select overlays (language selector, appearance
+  // control, account menu) after the ADR-025 primitive migration.
+  const css = readFileSync(`${root}app/globals.css`, "utf8");
+  assert.match(
+    css,
+    /@source\s+["']\.\.\/\.\.\/\.\.\/packages\/ui\/src["'];/,
+    "expected an @source directive pointing Tailwind at packages/ui/src",
+  );
+  // must appear before any @theme block, so the scanned utilities are
+  // available to every rule that follows (ordering does not change
+  // Tailwind's actual behavior here, but keeps the file's own comment about
+  // the token cascade order accurate).
+  const sourceIndex = css.indexOf("@source");
+  const themeIndex = css.indexOf("@theme");
+  assert.ok(sourceIndex >= 0 && themeIndex > sourceIndex, "@source should precede @theme in globals.css");
+});
