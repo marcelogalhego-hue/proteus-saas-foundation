@@ -80,13 +80,18 @@ test("every existing migration directory follows Prisma's `<timestamp>_<name>` c
   }
 });
 
-test("all current migrations are Foundation-authored (none carry the `_product_` infix)", () => {
+test("every `_product_`-infixed migration dir (if any) matches the ADR-018 naming convention", () => {
+  // This suite is inherited by every derived product (it ships inside
+  // `packages/database`, ADR-020) and runs there too — a real product is
+  // EXPECTED to author its own `_product_` migrations (ADR-018). This does
+  // NOT require the list to be empty; it validates naming for whatever
+  // product migrations actually exist (vacuously true in the canonical
+  // Proteus source, which ships none). Ownership (the hand-authored tenant
+  // FK) is validated separately, generically, below.
   const product = migrationDirs.filter(isProductMigrationDir);
-  assert.deepEqual(
-    product,
-    [],
-    `Proteus ships no product migration; unexpected _product_ migration(s): ${product.join(", ")}`,
-  );
+  for (const dir of product) {
+    assert.match(dir, PRODUCT_MIGRATION_DIR_RE, `${dir} must match <timestamp>_product_<name>`);
+  }
 });
 
 test("isProductMigrationDir distinguishes product from Foundation migrations", () => {

@@ -21,13 +21,38 @@
 //      uniqueness, and a Prisma `Tenant` relation are each rejected. Synthetic
 //      in-memory models only; NO real product model is added to the schema.
 //   4. Prove a product model needs NO edit to `foundation/tenancy.prisma`.
+//
+// This file is inherited by every derived product (it ships inside
+// `packages/database`, ADR-020) and runs there too — a real product IS
+// expected to have real models under `prisma/schema/product/**` (ADR-018).
+// Every generic assertion below (jobs 1, 3, 4) is written to hold for ANY
+// number of product models, using each model's ORIGIN (which `.prisma` file
+// it came from — `.../schema/product/` vs `.../schema/foundation/`), never a
+// hardcoded model name. The one assertion that is true only of the CANONICAL
+// Proteus source/template tree (that the product area currently ships NO
+// real model at all) is scoped explicitly to that tree and skipped elsewhere
+// — see `isCanonicalProteusSource` below.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { GLOBAL_MODELS } from "../dist/global-models.js";
+
+// `packages/database` (this file included, per ADR-020/`proteus create`'s
+// manifest `roots`) is inherited verbatim by every derived product — this
+// suite runs there too, not only in the Proteus foundation repo. A derived
+// product is EXPECTED to have real product-origin models under
+// `prisma/schema/product/**` (ADR-018); a handful of assertions below are
+// true only of the CANONICAL Proteus source/template tree (which ships that
+// area empty) and must not be asserted as a general derived-product
+// invariant. Detected the same way `AGENTS.md` §A tells a reader to tell the
+// two apart: a derived product carries `proteus.source.json` at the repo
+// root, the Proteus foundation repo does not.
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const isCanonicalProteusSource = !existsSync(path.join(REPO_ROOT, "proteus.source.json"));
 
 // The Prisma schema is a multi-file FOLDER (`prisma/schema/**/*.prisma` —
 // ADR-018 Product Persistence Foundation v1). Prisma composes every `.prisma`
@@ -153,21 +178,23 @@ test("schema has the tenancy control-plane models + the Better-Auth User model",
   }
 });
 
-test("the only tenant-owned models are foundation control data (ADR-011..ADR-015)", () => {
-  // Proteus still ships NO consuming-product tenant-owned DOMAIN model. The
-  // tenant-owned models that exist are foundation control data: the Access/RBAC
-  // models (ADR-012), `AuditEvent` (ADR-013), `StoredFile` (ADR-014), and
-  // `TenantInvite` (ADR-015). `SystemAuditEvent` is GLOBAL. A consuming
-  // product's first tenant-owned model arrives with that product, each with its
-  // own negative cross-tenant tests.
+test("Foundation's own tenant-owned models are exactly its control data (ADR-011..ADR-015), regardless of any product model alongside them", () => {
+  // Scoped to Foundation ORIGIN only (`.../schema/foundation/**`), via the
+  // real per-file origin map — not the whole schema. The Access/RBAC models
+  // (ADR-012), `AuditEvent` (ADR-013), `StoredFile` (ADR-014), and
+  // `TenantInvite` (ADR-015) are Foundation's complete tenant-owned set;
+  // `SystemAuditEvent` is GLOBAL. This holds whether or not a product has
+  // added its OWN tenant-owned model(s) under `prisma/schema/product/**`
+  // (ADR-018) — those are asserted separately, by origin, below.
   const globals = new Set(GLOBAL_MODELS);
-  const tenantOwned = Object.keys(models)
-    .filter((n) => !globals.has(n))
+  const foundationTenantOwned = Object.entries(modelOrigin)
+    .filter(([name, { product }]) => !globals.has(name) && !product)
+    .map(([name]) => name)
     .sort();
   assert.deepEqual(
-    tenantOwned,
+    foundationTenantOwned,
     ["AuditEvent", "Role", "RoleAssignment", "RolePermission", "StoredFile", "TenantInvite"],
-    `unexpected tenant-owned model(s): ${tenantOwned.join(", ")}`,
+    `unexpected Foundation-origin tenant-owned model(s): ${foundationTenantOwned.join(", ")}`,
   );
 });
 
@@ -183,13 +210,17 @@ test("every real model is classified: GLOBAL, or tenant-owned with the origin-co
   }
 });
 
-test("every real tenant-owned model today is Foundation-origin (so is held to the relation rule)", () => {
-  const globals = new Set(GLOBAL_MODELS);
-  for (const [name, { product }] of Object.entries(modelOrigin)) {
-    if (globals.has(name)) continue;
-    assert.equal(product, false, `${name} is unexpectedly under prisma/schema/product/`);
-  }
-});
+test(
+  "in the canonical Proteus source/template tree, the product schema area ships no real tenant-owned model",
+  { skip: isCanonicalProteusSource ? false : "meaningful only in the canonical Proteus source/template tree — a derived product is expected to have real product-origin models (ADR-018)" },
+  () => {
+    const globals = new Set(GLOBAL_MODELS);
+    for (const [name, { product }] of Object.entries(modelOrigin)) {
+      if (globals.has(name)) continue;
+      assert.equal(product, false, `${name} is unexpectedly under prisma/schema/product/ in the canonical source tree`);
+    }
+  },
+);
 
 test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane + Access catalog + system audit + User Access Lifecycle v1", () => {
   assert.deepEqual(

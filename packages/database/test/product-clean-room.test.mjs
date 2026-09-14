@@ -25,6 +25,26 @@
 //
 // Integration: needs the dev Postgres (tenants + fixture table for steps 8/9)
 // and the real `prisma` binary + generated client (steps 5/11).
+//
+// Scope note (this suite ships inside `packages/database`, ADR-020, so it is
+// inherited and runs inside every derived product too, not only Proteus's own
+// repo): `makeProteusSource()` builds a MINIMAL, hand-authored synthetic
+// source tree (mirroring `tooling/installer/test/create.test.mjs`'s
+// `makeSource()`), and seeds its Prisma schema by copying `LIVE_SCHEMA` — the
+// CURRENT `packages/database/prisma/schema` of whatever tree this file
+// happens to run in. If that is a real derived product with its own
+// committed product models/migrations, `LIVE_SCHEMA` carries them into the
+// synthetic source too. Every "canonical EMPTY product-persistence
+// scaffolding" assertion below (steps 2 and 11) is about `proteus create`'s
+// OUTPUT for that source, through the real `buildCopyPlan` exclusion gate
+// (Stage 6) — which strips `prisma/schema/product/**` content unconditionally
+// on every `create`, regardless of how much real content the source had. It
+// is therefore a standing assertion about `proteus create`'s contract
+// ("a freshly generated product's schema/product/** is always exactly the
+// canonical empty scaffold"), NOT a claim that the live tree this test runs
+// in must itself stay empty forever — this suite passes unchanged whether run
+// in Proteus's own pristine source or inside a real, populated derived
+// product.
 
 import test from "node:test";
 import assert from "node:assert/strict";
