@@ -36,6 +36,12 @@ import tseslint from "typescript-eslint";
  *                                        pre-membership control-plane token
  *                                        resolution / acceptance) (ADR-006,
  *                                        ADR-015).
+ *  - `@proteus/database/installation-readiness` — only `packages/auth` and
+ *                                        `packages/invites` (the Platform
+ *                                        Admin Bootstrap Gate's readiness
+ *                                        predicate: `getInstallationReadiness`
+ *                                        / `assertUserProvisioningAllowed`)
+ *                                        (ADR-006, ADR-027).
  *  - `@proteus/database/installer`     — only `tooling/installer` (narrow
  *                                        system/bootstrap wrappers +
  *                                        read-only probes for the operator CLI;
@@ -140,6 +146,11 @@ export const RESTRICTED_IMPORT_PATTERNS = [
             group: ["@proteus/database/invites"],
             message:
               "@proteus/database/invites is a private entrypoint for packages/invites only (ADR-006, ADR-015). Application code must go through @proteus/invites/server's createInviteService() so it cannot bypass token hashing, the verified-email identity gate, OWNER-role protection, the derived-expiry / single-use lifecycle, or the atomic acceptance transaction by writing TenantInvite / TenantMembership / RoleAssignment rows directly.",
+          },
+          {
+            group: ["@proteus/database/installation-readiness"],
+            message:
+              "@proteus/database/installation-readiness is a private entrypoint for packages/auth and packages/invites only (ADR-006, ADR-027). It is the Platform Admin Bootstrap Gate's readiness predicate; other Foundation code has no reason to check it directly.",
           },
           {
             group: ["@proteus/database/installer"],

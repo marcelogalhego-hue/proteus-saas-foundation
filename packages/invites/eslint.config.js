@@ -2,7 +2,9 @@ import shared from "@proteus/eslint-config";
 
 // ADR-015: `@proteus/invites` is the one authorized consumer of the internal
 // `@proteus/database/invites` subpath, so the shared `no-restricted-imports`
-// guardrail is turned back off here.
+// guardrail is turned back off here. `@proteus/invites` also consumes
+// `@proteus/database/installation-readiness` (ADR-027, shared with
+// `@proteus/auth`) under this same off switch.
 export default [
   ...shared,
   {

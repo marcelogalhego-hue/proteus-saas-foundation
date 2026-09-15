@@ -224,11 +224,12 @@ test(
   },
 );
 
-test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane + Access catalog + system audit + User Access Lifecycle v1", () => {
+test("GLOBAL_MODELS is exactly the Better-Auth identity + tenancy control plane + Access catalog + system audit + User Access Lifecycle v1 + Platform Admin Bootstrap Gate v1", () => {
   assert.deepEqual(
     [...GLOBAL_MODELS].sort(),
     [
       "Account",
+      "BootstrapUserClaim",
       "PermissionDefinition",
       "PlatformAdmin",
       "Session",

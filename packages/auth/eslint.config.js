@@ -1,7 +1,9 @@
 import shared from "@proteus/eslint-config";
 
 // ADR-004: this is the one package authorized to import `better-auth`
-// directly, so the shared restriction is turned back off here.
+// directly, so the shared restriction is turned back off here. `@proteus/auth`
+// also consumes `@proteus/database/installation-readiness` (ADR-027, shared
+// with `@proteus/invites`) under this same off switch.
 export default [
   ...shared,
   {

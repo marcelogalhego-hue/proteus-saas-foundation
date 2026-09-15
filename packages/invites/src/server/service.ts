@@ -10,6 +10,10 @@ import {
   SingleTenantScopeViolationError,
   type TenantInviteRow,
 } from "@proteus/database/invites";
+import {
+  assertUserProvisioningAllowed,
+  PlatformAdminSetupRequiredError,
+} from "@proteus/database/installation-readiness";
 import type { TenantContext } from "@proteus/tenancy";
 
 import { emailsMatch, inviteEmailOriginal, normalizeInviteEmail } from "../email.js";
@@ -153,6 +157,19 @@ export function createInviteService(deps: InviteServiceDeps = {}): InviteService
 
   return {
     async createInvite(tenant, input) {
+      // Platform Admin Bootstrap Gate v1 (ADR-027): before the installation
+      // has a Platform Admin, no invitation may introduce another User. The
+      // shared predicate is the SAME one `@proteus/auth` gates signup/OAuth
+      // registration with — checked here first, before any tenant-scoped
+      // read/write, so a not-ready installation never issues a token at all.
+      try {
+        await assertUserProvisioningAllowed();
+      } catch (err) {
+        if (err instanceof PlatformAdminSetupRequiredError) {
+          throw new InviteError("PLATFORM_ADMIN_SETUP_REQUIRED", { cause: err });
+        }
+        throw err;
+      }
       const now = clock();
       const email = normalizeInviteEmail(input.email);
       const emailOriginal = inviteEmailOriginal(input.email);

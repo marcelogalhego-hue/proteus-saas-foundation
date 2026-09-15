@@ -140,6 +140,147 @@ export async function assignPlatformAdmin(input: {
   });
 }
 
+/**
+ * Platform Admin Bootstrap Gate v1 (ADR-027) — whether the installation's
+ * one-time bootstrap is done. `READY` once a Platform Admin has ever been
+ * assigned (assignment itself is impossible without 2FA — see
+ * {@link assignPlatformAdminTx} above) and stays `READY` forever after, even
+ * if that Platform Admin's 2FA is later disabled. This answers "is the
+ * one-time installation bootstrap done" — a DIFFERENT question from "is the
+ * Platform Admin currently eligible for the RBAC/tenancy override"
+ * ({@link getPlatformAdminEligibility} / {@link isEligiblePlatformAdmin},
+ * live-checked on every use, ADR-019 §7). Readiness, once reached, is never
+ * re-evaluated.
+ */
+export type InstallationReadiness = "PLATFORM_ADMIN_SETUP_REQUIRED" | "READY";
+
+/** {@link InstallationReadiness}, read fresh — never cached across requests. */
+export async function getInstallationReadiness(): Promise<InstallationReadiness> {
+  const row = await getPlatformAdminRow();
+  return row ? "READY" : "PLATFORM_ADMIN_SETUP_REQUIRED";
+}
+
+/**
+ * Thrown by {@link assertUserProvisioningAllowed} when the installation has
+ * no Platform Admin yet and a `User` beyond the first bootstrap one would be
+ * introduced (public signup, OAuth registration, or a tenant invitation).
+ */
+export class PlatformAdminSetupRequiredError extends Error {
+  constructor() {
+    super(
+      "This installation has no Platform Admin yet. No additional User may be created or invited until the " +
+        "first bootstrap User verifies their email, enables 2FA, and is assigned as the Platform Admin.",
+    );
+    this.name = "PlatformAdminSetupRequiredError";
+  }
+}
+
+/**
+ * The pure decision `assertUserProvisioningAllowed` is built on — same shape
+ * as {@link isEligiblePlatformAdmin}: one shared predicate, fully
+ * unit-testable without a database, given already-fetched inputs. `true`
+ * once `READY`, regardless of `currentUserCount`; before that, `true` only
+ * for the very first `User` (a fresh installation has zero `User` rows, so
+ * this lets exactly that one bootstrap signup through).
+ */
+export function canProvisionUser(readiness: InstallationReadiness, currentUserCount: number): boolean {
+  return readiness === "READY" || currentUserCount === 0;
+}
+
+// duck-typed Prisma known-request-error code check (same idiom as
+// access-repositories.ts's own `prismaCode` — no `Prisma` value import needed).
+function prismaCode(err: unknown): string | undefined {
+  return typeof err === "object" && err !== null && "code" in err
+    ? String((err as { code: unknown }).code)
+    : undefined;
+}
+
+/** The fixed, hardcoded id of the one `BootstrapUserClaim` row. A second row
+ *  can never be inserted — it would collide on this primary key — so "at
+ *  most one caller ever wins the bootstrap slot" is a database-enforced
+ *  fact, exactly like {@link PLATFORM_ADMIN_ID} above. */
+export const BOOTSTRAP_USER_CLAIM_ID = "bootstrap-user-claim";
+
+/**
+ * Attempt to atomically claim the installation's one bootstrap-User slot.
+ * `true` iff THIS call is the one that inserted the row (i.e. won the race);
+ * `false` iff another concurrent (or prior) call already holds it — a
+ * `P2002` unique-constraint violation on {@link BOOTSTRAP_USER_CLAIM_ID}'s
+ * fixed primary key, which Postgres guarantees resolves to exactly one
+ * winner even when two callers race the INSERT at the same instant. This is
+ * the DB-enforced mutex {@link assertUserProvisioningAllowed} uses to close
+ * the TOCTOU gap a plain `User.count()` read cannot: Better Auth's `User`
+ * INSERT runs on its own Prisma Client/connection, never in the same
+ * transaction as this module's `getBasePrismaClient()` reads, so no
+ * `SELECT ... FOR UPDATE` or advisory lock taken here could ever block it —
+ * only a real, independent unique-constraint collision can.
+ *
+ * Never call this to "check" — it MUTATES on success. Callers that get
+ * `false` must treat that as a hard deny, not retry.
+ */
+export async function claimBootstrapUserSlot(): Promise<boolean> {
+  try {
+    await getBasePrismaClient().bootstrapUserClaim.create({
+      data: { id: BOOTSTRAP_USER_CLAIM_ID },
+    });
+    return true;
+  } catch (err) {
+    if (prismaCode(err) === "P2002") return false;
+    throw err;
+  }
+}
+
+/**
+ * The central "may a new User be introduced right now" gate (Platform Admin
+ * Bootstrap Gate v1). A no-op once {@link getInstallationReadiness} is
+ * `READY`. Before that, allows exactly the first `User` and fails closed
+ * with {@link PlatformAdminSetupRequiredError} for every `User` beyond it,
+ * regardless of how it would be introduced (public signup, OAuth
+ * registration, or a tenant invitation — every sanctioned call site shares
+ * this one predicate rather than reimplementing the count check).
+ *
+ * This is deliberately identity-agnostic — never "the first User ID may
+ * always provision more Users." Once a Platform Admin is assigned, this gate
+ * never runs again for anyone (readiness is permanent); before that, it
+ * blocks a second User regardless of who is attempting to create it,
+ * including the bootstrap User themselves trying to create another account.
+ *
+ * **Concurrency (ADR-027):** the `User.count()` read below is a cheap,
+ * deterministic fast-path — it alone already correctly denies whenever a
+ * `User` demonstrably exists (`currentUserCount >= 1`), regardless of any
+ * race, since that fact can only become MORE true concurrently, never less.
+ * The only genuinely racy case is two callers BOTH observing
+ * `currentUserCount === 0` before either's `User` INSERT commits (a true
+ * TOCTOU gap: this read and Better Auth's own `User` insert are never in the
+ * same transaction). That case is resolved by {@link claimBootstrapUserSlot}
+ * — a database-enforced mutex, not a read-then-act check — so at most one
+ * caller can ever pass this function while not `READY`, full stop.
+ *
+ * One documented, narrow residual: a caller that wins the claim but whose
+ * OWN subsequent `User` creation then fails for an unrelated reason (a rare
+ * downstream error — Better Auth already re-validates email shape,
+ * password length, and email-uniqueness BEFORE this function is ever
+ * reached, so this is not a normal-usage path) leaves the claim in place
+ * with no `User` ever created. Recovery is a manual
+ * `DELETE FROM bootstrap_user_claim` by an operator — no automated
+ * self-heal/expiry is implemented, matching this ADR's "narrowest
+ * mechanism" scope.
+ */
+export async function assertUserProvisioningAllowed(): Promise<void> {
+  const readiness = await getInstallationReadiness();
+  if (readiness === "READY") return;
+  const currentUserCount = await getBasePrismaClient().user.count();
+  if (!canProvisionUser(readiness, currentUserCount)) {
+    throw new PlatformAdminSetupRequiredError();
+  }
+  // currentUserCount === 0 here — the only branch two concurrent callers
+  // could both reach. Resolve it atomically rather than trusting the read.
+  const claimed = await claimBootstrapUserSlot();
+  if (!claimed) {
+    throw new PlatformAdminSetupRequiredError();
+  }
+}
+
 /** A User's access scope. Absence of a `UserAccessProfile` row means the
  *  conservative default, `SINGLE_TENANT` — never guessed any other way. */
 export async function getUserAccessScopeRow(userId: string): Promise<UserAccessScope> {

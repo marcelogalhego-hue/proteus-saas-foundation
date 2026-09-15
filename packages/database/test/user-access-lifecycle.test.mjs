@@ -16,6 +16,12 @@ import {
   PlatformAdminRequiresTwoFactorError,
   getPlatformAdminEligibility,
   isEligiblePlatformAdmin,
+  getInstallationReadiness,
+  assertUserProvisioningAllowed,
+  canProvisionUser,
+  claimBootstrapUserSlot,
+  BOOTSTRAP_USER_CLAIM_ID,
+  PlatformAdminSetupRequiredError,
 } from "../dist/user-access-control-plane.js";
 import {
   createTestUser,
@@ -238,4 +244,76 @@ test("getPlatformAdminEligibility / isEligiblePlatformAdmin: reflects LIVE 2FA s
 
 test("isEligiblePlatformAdmin: null eligibility (no Platform Admin assigned) is never eligible", () => {
   assert.equal(isEligiblePlatformAdmin(null, "anyone"), false);
+});
+
+// ---------------------------------------------------------------------------
+// Platform Admin Bootstrap Gate v1 (ADR-027)
+// ---------------------------------------------------------------------------
+
+// The pure decision `assertUserProvisioningAllowed` is built on. Fully
+// deterministic and DB-free — unlike readiness/user-count IN a shared dev/
+// test Postgres (see the "none assigned yet" test above), "no Platform Admin
+// has EVER existed" is a one-time fact about that database: true only on its
+// very first run, permanently false after. `canProvisionUser` is therefore
+// the only place the "blocks a second User before readiness" branch can be
+// asserted reliably and repeatably.
+test("canProvisionUser: READY always allows, regardless of user count", () => {
+  assert.equal(canProvisionUser("READY", 0), true);
+  assert.equal(canProvisionUser("READY", 1), true);
+  assert.equal(canProvisionUser("READY", 5000), true);
+});
+
+test("canProvisionUser: PLATFORM_ADMIN_SETUP_REQUIRED allows only the very first User", () => {
+  assert.equal(canProvisionUser("PLATFORM_ADMIN_SETUP_REQUIRED", 0), true);
+  assert.equal(canProvisionUser("PLATFORM_ADMIN_SETUP_REQUIRED", 1), false);
+  assert.equal(canProvisionUser("PLATFORM_ADMIN_SETUP_REQUIRED", 2), false);
+});
+
+test("claimBootstrapUserSlot: of many truly concurrent claims, exactly one ever succeeds (the DB-enforced mutex closing the TOCTOU race)", async () => {
+  await prisma.bootstrapUserClaim.deleteMany({ where: { id: BOOTSTRAP_USER_CLAIM_ID } });
+  try {
+    const results = await Promise.all(Array.from({ length: 10 }, () => claimBootstrapUserSlot()));
+    const winners = results.filter((r) => r === true).length;
+    assert.equal(winners, 1, `expected exactly 1 winner among 10 concurrent claims, got ${winners}`);
+    assert.equal(results.filter((r) => r === false).length, 9);
+    assert.equal(await prisma.bootstrapUserClaim.count(), 1, "at most one claim row ever exists");
+  } finally {
+    await prisma.bootstrapUserClaim.deleteMany({ where: { id: BOOTSTRAP_USER_CLAIM_ID } });
+  }
+});
+
+test("claimBootstrapUserSlot: a second claim after the first still fails, sequentially (not just under concurrency)", async () => {
+  await prisma.bootstrapUserClaim.deleteMany({ where: { id: BOOTSTRAP_USER_CLAIM_ID } });
+  try {
+    assert.equal(await claimBootstrapUserSlot(), true);
+    assert.equal(await claimBootstrapUserSlot(), false);
+    assert.equal(await claimBootstrapUserSlot(), false);
+  } finally {
+    await prisma.bootstrapUserClaim.deleteMany({ where: { id: BOOTSTRAP_USER_CLAIM_ID } });
+  }
+});
+
+test("PlatformAdminSetupRequiredError: a plain, named Error, not reason-coded (that belongs to each consumer's own boundary)", () => {
+  const e = new PlatformAdminSetupRequiredError();
+  assert.equal(e.name, "PlatformAdminSetupRequiredError");
+  assert.ok(e instanceof Error);
+  assert.match(e.message, /Platform Admin/);
+});
+
+test("getInstallationReadiness / assertUserProvisioningAllowed: READY once a Platform Admin has ever been assigned, and stays a no-op regardless of user count", async () => {
+  const u = await freshUser({ twoFactorEnabled: true });
+  await sys.assignPlatformAdmin({ userId: u.id, assignedBy: null });
+  assert.equal(await getInstallationReadiness(), "READY");
+  // A no-op: resolves without throwing, whatever the current global User count is.
+  await assertUserProvisioningAllowed();
+});
+
+test("assigning a Platform Admin without 2FA fails, and does not change installation readiness", async () => {
+  const before = await getInstallationReadiness();
+  const u = await freshUser(); // twoFactorEnabled: false (default)
+  await assert.rejects(
+    () => sys.assignPlatformAdmin({ userId: u.id, assignedBy: null }),
+    PlatformAdminRequiresTwoFactorError,
+  );
+  assert.equal(await getInstallationReadiness(), before);
 });

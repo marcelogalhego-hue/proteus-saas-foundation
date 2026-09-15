@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 
 import { mintTenantScope } from "@proteus/database/tenancy";
 import { createSystemDataAccess } from "@proteus/database/system";
+import { getInstallationReadiness } from "@proteus/database/installation-readiness";
 import {
   getTestPrismaClient,
   createTestUser,
@@ -64,9 +65,16 @@ function actorFor(user, overrides = {}) {
 const isReason = (r) => (e) => e instanceof InviteError && e.reason === r;
 
 before(async () => {
-  ownerA = await createTestUser();
+  // ADR-027 (Platform Admin Bootstrap Gate v1): createInvite now requires
+  // the installation to be Platform-Admin-ready — realistic, since invites
+  // presuppose a tenant + OWNER already exist, which itself only happens
+  // after bootstrap. ownerA doubles as the installation's Platform Admin so
+  // this whole suite represents "an existing ready installation," exactly
+  // the scenario ADR-027 requires to stay unaffected.
+  ownerA = await createTestUser({ twoFactorEnabled: true });
   ownerB = await createTestUser();
   alice = await createTestUser({ email: `alice-${Date.now()}@invite.test` });
+  await sys.assignPlatformAdmin({ userId: ownerA.id, assignedBy: null });
   const n = Date.now();
   tenantA = await sys.provisionTenantWithOwnerAccess({ slug: `is-a-${n}`, name: "IS A", ownerUserId: ownerA.id });
   tenantB = await sys.provisionTenantWithOwnerAccess({ slug: `is-b-${n}`, name: "IS B", ownerUserId: ownerB.id });
@@ -84,6 +92,15 @@ after(async () => {
   await deleteTestSystemAuditEventsByCorrelation(CORR);
   for (const u of [ownerA, ownerB, alice]) await deleteTestUser(u?.id);
   await disconnectTestPrisma();
+});
+
+// ---- Platform Admin Bootstrap Gate v1 (ADR-027) ------------------------
+
+test("createInvite: an existing ready installation (Platform Admin already assigned) is unaffected", async () => {
+  assert.equal(await getInstallationReadiness(), "READY");
+  const email = `ready-${Date.now()}@invite.test`;
+  const { invite } = await svc.createInvite(ctxA(), { email });
+  assert.equal(invite.status, "PENDING");
 });
 
 // ---- createInvite -----------------------------------------------------

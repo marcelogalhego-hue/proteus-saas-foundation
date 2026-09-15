@@ -2,6 +2,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import {
   INVITE_REASONS,
@@ -80,6 +82,7 @@ test("INVITE_REASONS is a frozen closed set; InviteError carries the reason", ()
     "INVITE_RESEND_TOO_SOON",
     "INVITE_NOT_FOUND",
     "INVITE_NOT_REVOCABLE",
+    "PLATFORM_ADMIN_SETUP_REQUIRED",
   ]) {
     assert.ok(INVITE_REASONS.includes(r), r);
     assert.ok(isInviteReason(r));
@@ -88,6 +91,19 @@ test("INVITE_REASONS is a frozen closed set; InviteError carries the reason", ()
   assert.equal(e.name, "InviteError");
   assert.equal(e.reason, "AUTH_REQUIRED");
   assert.ok(e instanceof Error);
+});
+
+test("createInvite (ADR-027): the Platform Admin Bootstrap Gate is checked first, before any tenant-scoped read/write", () => {
+  const src = readFileSync(
+    fileURLToPath(new URL("../src/server/service.ts", import.meta.url)),
+    "utf8",
+  );
+  const createInviteBody = src.slice(src.indexOf("async createInvite(tenant, input) {"));
+  const gateIndex = createInviteBody.indexOf("assertUserProvisioningAllowed");
+  const firstOtherReadIndex = createInviteBody.indexOf("normalizeInviteEmail");
+  assert.ok(gateIndex > 0, "createInvite must call assertUserProvisioningAllowed()");
+  assert.ok(gateIndex < firstOtherReadIndex, "the bootstrap gate must run before any other work");
+  assert.match(src, /import \{\s*\n\s*assertUserProvisioningAllowed,\s*\n\s*PlatformAdminSetupRequiredError,\s*\n\s*\} from "@proteus\/database\/installation-readiness"/);
 });
 
 // ---- permissions --------------------------------------------------------

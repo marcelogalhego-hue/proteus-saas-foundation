@@ -57,6 +57,9 @@ export const GLOBAL_MODELS = Object.freeze([
   // (packages/access) or per-tenant TenantMembership — both stay separate.
   "UserAccessProfile",
   "PlatformAdmin",
+  // Platform Admin Bootstrap Gate v1 (ADR-027) — a fixed-id singleton mutex,
+  // installation-wide, not tenant-owned; no relation to `User` at all.
+  "BootstrapUserClaim",
 ] as const);
 
 export type GlobalModelName = (typeof GLOBAL_MODELS)[number];

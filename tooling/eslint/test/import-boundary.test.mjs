@@ -119,6 +119,7 @@ test("REGRESSION — the pre-existing internal-subpath bans still fire in Founda
     "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
+    "@proteus/database/installation-readiness",
     "@proteus/database/installer",
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
@@ -179,6 +180,7 @@ test("REGRESSION — a product-owned package's TEST config still blocks every ot
     "@proteus/database/directory",
     "@proteus/database/tenancy",
     "@proteus/database/system",
+    "@proteus/database/installation-readiness",
     "@proteus/database/installer",
     "@proteus/database/auth-adapter",
     "@proteus/database/test-support",
@@ -246,6 +248,28 @@ test("POSITIVE — a product-owned package's TEST files can import @proteus/audi
     const msgs = restrictedImportMessages(`import x from "${spec}";\n`, productTestConfig);
     assert.equal(msgs.length, 0, `${spec} must be allowed in a product's test files`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Platform Admin Bootstrap Gate v1 (ADR-027) — @proteus/database/installation-readiness
+// ---------------------------------------------------------------------------
+
+test("NEGATIVE — a Foundation location other than packages/auth or packages/invites cannot import @proteus/database/installation-readiness", () => {
+  const msgs = restrictedImportMessages(
+    `import { assertUserProvisioningAllowed } from "@proteus/database/installation-readiness";\n`,
+    foundationConfig,
+  );
+  assert.equal(msgs.length, 1, "the installation-readiness seam must be restricted outside packages/auth and packages/invites");
+  assert.match(msgs[0].message, /@proteus\/database\/installation-readiness/);
+  assert.match(msgs[0].message, /packages\/auth|packages\/invites|ADR-027/);
+});
+
+test("NEGATIVE — apps/web-equivalent product config cannot import @proteus/database/installation-readiness", () => {
+  const msgs = restrictedImportMessages(
+    `import { assertUserProvisioningAllowed } from "@proteus/database/installation-readiness";\n`,
+    productProductionConfig,
+  );
+  assert.equal(msgs.length, 1, "@proteus/database/installation-readiness must stay blocked outside packages/auth and packages/invites");
 });
 
 test("REGRESSION — the public entrypoint @proteus/database is NOT restricted", () => {

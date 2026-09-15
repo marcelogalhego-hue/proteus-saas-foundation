@@ -25,6 +25,10 @@
       "types": "./dist/system.d.ts",
       "default": "./dist/system.js"
     },
+    "./installation-readiness": {
+      "types": "./dist/installation-readiness.d.ts",
+      "default": "./dist/installation-readiness.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "default": "./dist/access.js"

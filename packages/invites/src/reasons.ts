@@ -21,6 +21,9 @@ export const INVITE_REASONS = Object.freeze([
   "INVITE_RESEND_TOO_SOON",
   "INVITE_NOT_FOUND",
   "INVITE_NOT_REVOCABLE",
+  // Platform Admin Bootstrap Gate v1 (ADR-027): the installation has no
+  // Platform Admin yet, so no invitation may introduce another User.
+  "PLATFORM_ADMIN_SETUP_REQUIRED",
 ] as const);
 
 export type InviteReason = (typeof INVITE_REASONS)[number];

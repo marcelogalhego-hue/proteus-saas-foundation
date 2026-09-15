@@ -8,6 +8,7 @@ import { getAuthEnv, getOAuthEnv } from "@proteus/config/server";
 import { getPrismaClientForAuth } from "@proteus/database/auth-adapter";
 import { sendVerificationEmail, sendPasswordResetEmail, sendOtpEmail } from "./mail.js";
 import { twoFactorGate } from "./two-factor-gate.js";
+import { bootstrapGateDatabaseHooks } from "./bootstrap-gate.js";
 
 /**
  * Better Auth boundary (ADR-004). This is the ONE place in Proteus that
@@ -78,6 +79,11 @@ export const auth = betterAuth({
     // logic invented here).
     revokeSessionsOnPasswordReset: true,
   },
+  // Platform Admin Bootstrap Gate v1 (ADR-027): blocks a new `User` from
+  // being created while the installation has no Platform Admin yet — see
+  // bootstrap-gate.ts for the full invariant and why `databaseHooks` (not a
+  // per-endpoint hook) is the right chokepoint.
+  databaseHooks: bootstrapGateDatabaseHooks,
   // Each provider is spread in only when its own env pair is present — see
   // getOAuthEnv()'s all-or-nothing validation. A product deploying Proteus
   // with neither configured just gets an empty socialProviders object;

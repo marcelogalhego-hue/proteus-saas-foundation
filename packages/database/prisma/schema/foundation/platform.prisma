@@ -70,3 +70,29 @@ model PlatformAdmin {
 
   @@map("platform_admin")
 }
+
+/// Platform Admin Bootstrap Gate v1 (ADR-027) — a database-enforced mutex
+/// closing the TOCTOU race in `assertUserProvisioningAllowed`
+/// (`src/user-access-control-plane.ts`): two concurrent first-User
+/// registrations can both observe `User.count() === 0` before either INSERT
+/// commits (Prisma's check and Better Auth's own `User` insert are never in
+/// the same transaction — different Prisma Client instances, different
+/// connections). The fixed, hardcoded `id` (`BOOTSTRAP_USER_CLAIM_ID`,
+/// always `"bootstrap-user-claim"`) makes "at most one caller ever wins the
+/// bootstrap slot" a DATABASE-enforced fact — a second concurrent INSERT of
+/// this row collides on the primary key and fails deterministically,
+/// regardless of read-timing — the exact same singleton-row technique
+/// `PlatformAdmin` above already relies on for its own "exactly one" fact.
+/// No relation to `User`: the claim happens BEFORE the caller's `User` row
+/// exists, and this row is never read for anything except its presence.
+/// Never deleted or updated in production; the one documented recovery path
+/// (a claim outliving an unrelated, downstream User-creation failure — e.g.
+/// a DB connection error after the claim succeeds) is a manual
+/// `DELETE FROM bootstrap_user_claim` by an operator, not an automated
+/// unclaim — see ADR-027.
+model BootstrapUserClaim {
+  id        String   @id
+  claimedAt DateTime @default(now()) @map("claimed_at")
+
+  @@map("bootstrap_user_claim")
+}
