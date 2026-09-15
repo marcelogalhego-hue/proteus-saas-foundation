@@ -17,6 +17,7 @@
     "@proteus/config": "workspace:*",
     "@proteus/directory": "workspace:*",
     "@proteus/invites": "workspace:*",
+    "@proteus/mail": "workspace:*",
     "@proteus/tenancy": "workspace:*",
     "@proteus/ui": "workspace:*",
     "cn": "^0.2.5",

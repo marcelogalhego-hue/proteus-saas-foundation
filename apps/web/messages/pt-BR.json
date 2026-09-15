@@ -180,6 +180,68 @@
       }
     }
   },
+  "workspace": {
+    "title": "Membros",
+    "subtitle": "Gerencie quem tem acesso a este workspace.",
+    "accessDenied": {
+      "title": "Acesso negado",
+      "description": "Você não tem permissão para ver esta página."
+    },
+    "tenantUnavailable": {
+      "title": "Nenhum workspace selecionado",
+      "noMembership": "Você ainda não pertence a nenhum workspace.",
+      "selectionRequired": "Você pertence a mais de um workspace — o seletor de workspace ainda não está disponível.",
+      "generic": "Esta página não está disponível no momento."
+    },
+    "members": {
+      "sectionTitle": "Membros ativos",
+      "empty": "Nenhum membro ativo ainda.",
+      "columnName": "Nome",
+      "columnEmail": "Email",
+      "inviteForm": {
+        "trigger": "Convidar membro",
+        "title": "Convidar um membro",
+        "description": "Envie um convite para participar deste workspace por email.",
+        "emailLabel": "Email",
+        "cancel": "Cancelar",
+        "submit": "Enviar convite",
+        "submitting": "Enviando…",
+        "errorInvalidEmail": "Informe um endereço de email válido.",
+        "errors": {
+          "generic": "Não foi possível enviar o convite. Tente novamente.",
+          "ALREADY_ACTIVE_MEMBER": "Esta pessoa já é membro deste workspace.",
+          "INVITE_RESEND_TOO_SOON": "Um convite já foi enviado recentemente para este endereço.",
+          "PLATFORM_ADMIN_SETUP_REQUIRED": "Esta instalação ainda não está pronta para novos membros.",
+          "PERMISSION_NOT_GRANTED": "Você não tem permissão para convidar membros.",
+          "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente."
+        },
+        "deliveryFailedTitle": "Convite criado — email não enviado",
+        "deliveryFailedDescription": "O convite foi criado e é válido, mas não foi possível enviar o email. Copie o link abaixo e compartilhe diretamente com a pessoa.",
+        "acceptUrlLabel": "Link do convite",
+        "copyLink": "Copiar link",
+        "copied": "Copiado",
+        "done": "Concluído"
+      },
+      "invites": {
+        "sectionTitle": "Convites pendentes",
+        "empty": "Nenhum convite pendente.",
+        "columnEmail": "Email",
+        "columnStatus": "Status",
+        "columnExpires": "Expira em",
+        "statusExpired": "Expirado",
+        "statusPending": "Pendente",
+        "revoke": "Revogar",
+        "revoking": "Revogando…",
+        "confirmRevoke": "Revogar este convite? O link deixará de funcionar imediatamente.",
+        "errors": {
+          "generic": "Não foi possível revogar o convite. Tente novamente.",
+          "INVITE_NOT_FOUND": "Este convite não existe mais.",
+          "INVITE_NOT_REVOCABLE": "Este convite não pode mais ser revogado.",
+          "PERMISSION_NOT_GRANTED": "Você não tem permissão para revogar convites."
+        }
+      }
+    }
+  },
   "overview": {
     "heading": "Visão geral",
     "subheading": "Uma superfície de avaliação neutra para o Proteus Design System — nenhum dado de produto vive aqui.",

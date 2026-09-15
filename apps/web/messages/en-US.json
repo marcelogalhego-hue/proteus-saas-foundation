@@ -180,6 +180,68 @@
       }
     }
   },
+  "workspace": {
+    "title": "Members",
+    "subtitle": "Manage who has access to this workspace.",
+    "accessDenied": {
+      "title": "Access denied",
+      "description": "You don't have permission to view this page."
+    },
+    "tenantUnavailable": {
+      "title": "No workspace selected",
+      "noMembership": "You don't belong to any workspace yet.",
+      "selectionRequired": "You belong to more than one workspace — a workspace switcher isn't available yet.",
+      "generic": "This page isn't available right now."
+    },
+    "members": {
+      "sectionTitle": "Active members",
+      "empty": "No active members yet.",
+      "columnName": "Name",
+      "columnEmail": "Email",
+      "inviteForm": {
+        "trigger": "Invite member",
+        "title": "Invite a member",
+        "description": "Send an invitation to join this workspace by email.",
+        "emailLabel": "Email",
+        "cancel": "Cancel",
+        "submit": "Send invitation",
+        "submitting": "Sending…",
+        "errorInvalidEmail": "Enter a valid email address.",
+        "errors": {
+          "generic": "Could not send the invitation. Try again.",
+          "ALREADY_ACTIVE_MEMBER": "This person is already a member of this workspace.",
+          "INVITE_RESEND_TOO_SOON": "An invitation was already sent to this address recently.",
+          "PLATFORM_ADMIN_SETUP_REQUIRED": "This installation isn't ready for new members yet.",
+          "PERMISSION_NOT_GRANTED": "You don't have permission to invite members.",
+          "AUTH_REQUIRED": "Your session has expired. Sign in again."
+        },
+        "deliveryFailedTitle": "Invitation created — email not sent",
+        "deliveryFailedDescription": "The invitation was created and is valid, but we couldn't send the email. Copy the link below and share it with them directly.",
+        "acceptUrlLabel": "Invitation link",
+        "copyLink": "Copy link",
+        "copied": "Copied",
+        "done": "Done"
+      },
+      "invites": {
+        "sectionTitle": "Pending invitations",
+        "empty": "No pending invitations.",
+        "columnEmail": "Email",
+        "columnStatus": "Status",
+        "columnExpires": "Expires",
+        "statusExpired": "Expired",
+        "statusPending": "Pending",
+        "revoke": "Revoke",
+        "revoking": "Revoking…",
+        "confirmRevoke": "Revoke this invitation? The link will stop working immediately.",
+        "errors": {
+          "generic": "Could not revoke the invitation. Try again.",
+          "INVITE_NOT_FOUND": "This invitation no longer exists.",
+          "INVITE_NOT_REVOCABLE": "This invitation can no longer be revoked.",
+          "PERMISSION_NOT_GRANTED": "You don't have permission to revoke invitations."
+        }
+      }
+    }
+  },
   "overview": {
     "heading": "Overview",
     "subheading": "A neutral evaluation surface for the Proteus Design System — no product data lives here.",
