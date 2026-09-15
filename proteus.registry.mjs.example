@@ -28,3 +28,32 @@ export const productPermissions = [
     description: "Create or modify an example resource.",
   },
 ];
+
+// --- Theme presets (Final Preset Contract) ---------------------------------
+//
+// OPTIONAL. A product may additionally register its own Theme Preset(s),
+// appended to Foundation's ten (`apps/web/lib/theme-presets.ts` composes this
+// with `FOUNDATION_THEME_PRESETS` — registering a preset never reduces or
+// replaces the Foundation catalogue). Uncomment the import in
+// `apps/web/lib/theme-presets.ts` and add this export there once you have
+// at least one.
+//
+// Contract:
+//   export const productThemePresets = ThemePresetDescriptor[]
+//   ThemePresetDescriptor = { id, label, swatch: { neutral, accent } }
+//   - id:     a unique preset id (selector value / `data-theme` attribute value)
+//   - label:  the human-readable name shown in the selector
+//   - swatch: two hex colors (neutral, accent) for the selector's preview dots
+//
+// Foundation only needs this metadata to render the selector — it does not
+// define or ship the preset's actual `html[data-theme="<id>"]` token CSS;
+// author that yourself (e.g. appended to apps/web/app/globals.css) the same
+// way Foundation's own presets are defined there.
+//
+// export const productThemePresets = [
+//   {
+//     id: "example-brand",
+//     label: "Example Brand",
+//     swatch: { neutral: "#eeeeee", accent: "#ff6a00" },
+//   },
+// ];

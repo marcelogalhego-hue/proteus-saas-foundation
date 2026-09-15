@@ -11,57 +11,31 @@ import {
   PopoverTrigger,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
   Separator,
 } from "@proteus/ui";
 import {
-  THEME_PRESETS,
-  usePreset,
-  type ThemePreset,
-} from "@/components/theme/preset-provider";
+  FOUNDATION_THEME_PRESET_IDS,
+  type ThemePresetDescriptor,
+} from "@/components/theme/preset-constants";
+import { usePreset, type ThemePreset } from "@/components/theme/preset-provider";
 
 /**
- * Temporary evaluation-only appearance selector (docs/design/
- * PROTEUS_DESIGN_SYSTEM.md, Section 18). Exposes exactly the two
- * independent axes — Theme preset and Color mode — as two separate
- * controls, never a single combined picker. Not a final UX decision;
- * no per-user persistence beyond localStorage for this evaluation build.
+ * Appearance control (docs/design/PROTEUS_DESIGN_SYSTEM.md, Section 18):
+ * exposes exactly two independent axes — Theme Preset and Color Mode — as
+ * two separate selects in one popover, never a single combined picker.
+ * Theme Preset lists the merged Foundation + Product catalogue (Final
+ * Preset Contract, `apps/web/lib/theme-presets.ts`) — never Foundation's
+ * alone — visually grouped by origin only when a Product has actually
+ * registered at least one preset, so the common (Foundation-only) case
+ * stays a flat, ungrouped list.
  */
 
-const PRESET_LABELS: Record<ThemePreset, string> = {
-  slate: "Slate",
-  "modern-minimal": "Modern Minimal",
-  mono: "Mono",
-  "starry-night": "Starry Night",
-  "bold-tech": "Bold Tech",
-  "neo-brutalism": "Neo Brutalism",
-  "violet-bloom": "Violet Bloom",
-  "cosmic-night": "Cosmic Night",
-  "northern-lights": "Northern Lights",
-  supabase: "Supabase",
-};
-
-// Illustrative, hardcoded preview swatches (not read live from CSS
-// variables) — a simple visual hint of each preset's neutral/accent
-// character for this evaluation build's picker, per Section 18's
-// "supports a visual preview" requirement.
-const PRESET_SWATCHES: Record<ThemePreset, { neutral: string; accent: string }> = {
-  slate: { neutral: "#e4e7ee", accent: "#5578c9" },
-  "modern-minimal": { neutral: "#eef2f6", accent: "#3b82f6" },
-  mono: { neutral: "#e6e6e6", accent: "#737373" },
-  "starry-night": { neutral: "#dbe2f0", accent: "#3a5ba0" },
-  "bold-tech": { neutral: "#e7e5ef", accent: "#8b5cf6" },
-  "neo-brutalism": { neutral: "#f0f0f0", accent: "#0066ff" },
-  "violet-bloom": { neutral: "#eee7ef", accent: "#7033ff" },
-  "cosmic-night": { neutral: "#e2e1ee", accent: "#6e56cf" },
-  "northern-lights": { neutral: "#dcefec", accent: "#2e8b52" },
-  supabase: { neutral: "#e8ece9", accent: "#72e3ad" },
-};
-
-function PresetSwatch({ preset }: { preset: ThemePreset }) {
-  const swatch = PRESET_SWATCHES[preset];
+function PresetSwatch({ swatch }: { swatch: ThemePresetDescriptor["swatch"] }) {
   return (
     <span className="inline-flex items-center gap-1" aria-hidden="true">
       <span
@@ -76,10 +50,24 @@ function PresetSwatch({ preset }: { preset: ThemePreset }) {
   );
 }
 
+function PresetOption({ descriptor }: { descriptor: ThemePresetDescriptor }) {
+  return (
+    <SelectItem value={descriptor.id}>
+      <span className="flex items-center gap-2">
+        <PresetSwatch swatch={descriptor.swatch} />
+        {descriptor.label}
+      </span>
+    </SelectItem>
+  );
+}
+
 export function AppearanceSelector() {
-  const { preset, setPreset, allowUserSelection } = usePreset();
+  const { preset, setPreset, allowUserSelection, catalogue } = usePreset();
   const { theme, setTheme } = useTheme();
   const t = useTranslations("appearance");
+
+  const foundationPresets = catalogue.filter((p) => FOUNDATION_THEME_PRESET_IDS.includes(p.id));
+  const productPresets = catalogue.filter((p) => !FOUNDATION_THEME_PRESET_IDS.includes(p.id));
 
   return (
     <Popover>
@@ -102,10 +90,13 @@ export function AppearanceSelector() {
         </div>
         <Separator />
         {/*
-          The Theme Preset control is a Proteus demo/development affordance
-          (PROTEUS_THEME_PRESET_SELECTOR). A derived/customer product ships one
-          configured preset and never shows this — end users still get the
-          independent Light / Dark / System control below.
+          The Theme Preset control is shown whenever choosing is actually
+          meaningful — the product enables the selector affordance
+          (PROTEUS_THEME_PRESET_SELECTOR) AND the merged catalogue has more
+          than one entry (see usePreset()'s allowUserSelection). A derived/
+          customer product that ships exactly one preset (its own, or
+          Foundation's single default) never shows this — end users still
+          get the independent Light / Dark / System control below.
         */}
         {allowUserSelection ? (
           <div className="space-y-1.5">
@@ -120,14 +111,24 @@ export function AppearanceSelector() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {THEME_PRESETS.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    <span className="flex items-center gap-2">
-                      <PresetSwatch preset={p} />
-                      {PRESET_LABELS[p]}
-                    </span>
-                  </SelectItem>
-                ))}
+                {productPresets.length > 0 ? (
+                  <>
+                    <SelectGroup>
+                      <SelectLabel>{t("presetGroups.foundation")}</SelectLabel>
+                      {foundationPresets.map((p) => (
+                        <PresetOption key={p.id} descriptor={p} />
+                      ))}
+                    </SelectGroup>
+                    <SelectGroup>
+                      <SelectLabel>{t("presetGroups.product")}</SelectLabel>
+                      {productPresets.map((p) => (
+                        <PresetOption key={p.id} descriptor={p} />
+                      ))}
+                    </SelectGroup>
+                  </>
+                ) : (
+                  foundationPresets.map((p) => <PresetOption key={p.id} descriptor={p} />)
+                )}
               </SelectContent>
             </Select>
           </div>

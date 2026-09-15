@@ -234,10 +234,14 @@
   "appearance": {
     "triggerAria": "Appearance settings",
     "title": "Appearance",
-    "description": "Evaluation tool for the Proteus Design System — not a final UX decision.",
+    "description": "Choose a Theme Preset, and how the interface looks on this device.",
     "colorModeOnlyDescription": "Choose how the interface looks on this device.",
     "themeLabel": "Theme",
     "colorModeLabel": "Color mode",
+    "presetGroups": {
+      "foundation": "Foundation presets",
+      "product": "Product presets"
+    },
     "colorMode": {
       "light": "Light",
       "dark": "Dark",

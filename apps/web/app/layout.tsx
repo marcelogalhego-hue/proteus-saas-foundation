@@ -17,9 +17,11 @@ import { cn } from "@/lib/utils";
 import { ColorModeProvider } from "@/components/theme/color-mode-provider";
 import { PresetProvider } from "@/components/theme/preset-provider";
 import {
+  canSelectPreset,
   presetAntiFlashScript,
   resolveThemePreset,
 } from "@/components/theme/preset-constants";
+import { themePresetCatalogue } from "@/lib/theme-presets";
 import { TooltipProvider } from "@proteus/ui";
 
 /**
@@ -64,11 +66,20 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const locale = await getLocale();
 
   // PRODUCT-OWNER theme configuration (runtime env read; see @proteus/config).
-  // `themePreset` is the ONE preset this product ships; `presetSelector` is a
-  // Proteus demo/development affordance, hidden by default. Independent of the
+  // `themePreset` is this product's PREFERRED/default preset (Final Preset
+  // Contract — never reduces the available catalogue); `presetSelector` is a
+  // product opt-in for showing the interactive control. Independent of the
   // end-user Light/Dark/System preference (ColorModeProvider, unchanged).
   const productTheme = parseProductThemeConfig(process.env);
-  const activePreset = resolveThemePreset(productTheme.themePreset);
+  // The MERGED catalogue — Foundation's own presets plus whatever this
+  // product registered (apps/web/lib/theme-presets.ts). Every resolution/
+  // validity check below is against this list, never Foundation's alone.
+  const availablePresetIds = themePresetCatalogue.map((p) => p.id);
+  const activePreset = resolveThemePreset(productTheme.themePreset, availablePresetIds);
+  // A one-option selector is noise, never a real choice — same rule the
+  // client PresetProvider applies, kept in sync via one shared helper so
+  // the pre-hydration script and the interactive provider never disagree.
+  const presetSelectorAvailable = canSelectPreset(productTheme.presetSelector, themePresetCatalogue.length);
 
   return (
     <html
@@ -95,7 +106,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: presetAntiFlashScript(activePreset, productTheme.presetSelector),
+            __html: presetAntiFlashScript(activePreset, presetSelectorAvailable, availablePresetIds),
           }}
         />
       </head>
@@ -103,7 +114,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* No explicit locale/messages props — auto-received from i18n/request.ts because this file is a Server Component (see docs/I18N.md). */}
         <NextIntlClientProvider>
           <ColorModeProvider>
-            <PresetProvider preset={activePreset} allowUserSelection={productTheme.presetSelector}>
+            <PresetProvider preset={activePreset} allowUserSelection={productTheme.presetSelector} catalogue={themePresetCatalogue}>
               <TooltipProvider>{children}</TooltipProvider>
             </PresetProvider>
           </ColorModeProvider>

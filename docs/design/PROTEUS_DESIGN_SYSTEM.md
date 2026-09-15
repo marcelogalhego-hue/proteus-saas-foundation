@@ -68,7 +68,7 @@ Proteus does not ship a product palette. It ships a **semantic slot system** —
 
 ## 4. Theme Preset Architecture
 
-Proteus ships **official Theme Presets**, not a theme builder. Section 5 defines the ten official presets; nothing else may stand in as an eleventh.
+Proteus ships **official Theme Presets**, not a theme builder. Section 5 defines the ten official presets. A derived product MAY additionally register its own preset(s) through the sanctioned Final Preset Contract seam (Section 15.1) — Foundation's ten are never reduced or replaced by this, and nothing outside that one sanctioned seam (an individual screen, page, or feature inventing an ad-hoc combination) may stand in as another preset.
 
 **A Theme Preset is not just a palette.** Within curated limits, a preset may control:
 
@@ -148,7 +148,7 @@ Color Mode never computes a new color here — in every case above, both the lig
 
 ### Governance
 
-Proteus ships **ten curated presets — not a theme builder.** A product customizes within Section 15/15.1's bounds (name, logo, favicon, a Product Theme's named token overrides); nothing in this architecture is designed to let an individual screen, page, feature, or product invent an eleventh Theme Preset, a new semantic slot, or an ad-hoc combination outside the defined axes (Theme Preset × Product Theme × Color Mode). See also Section 16 (Anti-Patterns) and Section 19 (AI agent governance).
+Proteus ships **ten curated presets — not a theme builder.** A product customizes within Section 15/15.1's bounds: name, logo, favicon, a Product Theme's named token overrides, and — as of the Final Preset Contract (Section 15.1) — registering its own additional preset(s) through the one sanctioned composition seam (`apps/web/lib/theme-presets.ts`). Nothing in this architecture is designed to let an individual screen, page, or feature invent an ad-hoc preset, a new semantic slot, or a combination outside the defined axes (Theme Preset × Product Theme × Color Mode) OUTSIDE that one sanctioned seam — a product-registered preset is still real Foundation-recognized metadata (id/label/swatch), composed generically, never a per-screen or per-feature one-off. See also Section 16 (Anti-Patterns) and Section 19 (AI agent governance).
 
 ## 5. Official Theme Presets
 
@@ -437,14 +437,15 @@ Baseline, non-negotiable for any Proteus-level UI, and independent of which Them
 
 ## 15. Product Theming
 
-This is the contract between Proteus (the foundation) and any consuming product — it exists precisely because `AGENTS.md`'s fundamental rule ("Proteus must never know Acme CRM") has a visual dimension too. As of v0.5 this contract has three named layers (Section 4): **Theme Preset** (Proteus's own, versioned, ten official options), **Product Theme** (a product's own diff on top of one preset, Section 15.1), and **Color Mode** (light/dark/system, orthogonal to both).
+This is the contract between Proteus (the foundation) and any consuming product — it exists precisely because `AGENTS.md`'s fundamental rule ("Proteus must never know Acme CRM") has a visual dimension too. This contract has these named layers: **Theme Preset** (Proteus's own, versioned, ten official options), **Product-Registered Preset** (the Final Preset Contract, Section 15.2 — a product's own ADDITIONAL, standalone preset(s), composed alongside Foundation's ten, never replacing them), **Product Theme** (a product's own token-override DIFF on top of one preset, Section 15.1 — a different mechanism from a Product-Registered Preset; still architecture/documentation only, not yet implemented at runtime), and **Color Mode** (light/dark/system, orthogonal to all of the above).
 
 **A consuming product MAY override:**
 
 - Product name and wordmark.
 - Logo (top bar / auth screens / favicon slot).
 - Favicon.
-- **Which single Theme Preset it ships** — one of the ten official presets, fixed centrally via `PROTEUS_THEME_PRESET` (default `slate`), read at request time by `apps/web`'s root layout (no rebuild). The interactive preset picker is a Proteus demo/development affordance, gated by `PROTEUS_THEME_PRESET_SELECTOR` (default `false`) and hidden in a derived product — end users still get the independent Light / Dark / System control. This is product-owner configuration, not an installer question; see `.env.example` and `docs/INSTALL.md`.
+- **Which preset is active by default** — any preset in the AVAILABLE catalogue (Foundation's ten, plus whatever the product itself registered under Section 15.2), fixed centrally via `PROTEUS_THEME_PRESET` (default `slate`), read at request time by `apps/web`'s root layout (no rebuild). Choosing a default never reduces or replaces the available catalogue — see Section 15.2. The interactive preset picker is a Proteus demo/development affordance, gated by `PROTEUS_THEME_PRESET_SELECTOR` (default `false`, and additionally hidden whenever the available catalogue has only one entry, regardless of this flag) — end users still get the independent Light / Dark / System control. This is product-owner configuration, not an installer question; see `.env.example` and `docs/INSTALL.md`.
+- **Additional presets of its own** — the Final Preset Contract (Section 15.2): a product may register one or more standalone presets alongside Foundation's ten, through one sanctioned composition seam. This is separate from, and does not require, a Product Theme.
 - **The "Powered by Proteus" footer signature** — on by default, centrally toggled with `PROTEUS_POWERED_BY` and re-pointed with `PROTEUS_POWERED_BY_URL` (both via `@proteus/config`'s `parseProductThemeConfig` — no hard-coded value in any component). A white-label / licensed product sets `PROTEUS_POWERED_BY=false`.
 - Navigation *content* — module labels, icons per module, ordering, grouping — not the navigation *mechanism* (Section 11 stays fixed).
 - Optionally, and only within a vetted, legibility-equivalent allowlist, a **display/brand typeface** for clearly product-branded surfaces (marketing/landing pages, auth screens) — never for application chrome, tables, forms, or system text.
@@ -453,7 +454,7 @@ This is the contract between Proteus (the foundation) and any consuming product 
 **A consuming product MUST NOT override, regardless of Product Theme:**
 
 - The semantic slot structure itself (Section 3) — new slots aren't invented per product; a real gap gets proposed back into this document.
-- Which Theme Presets exist (Section 5) — a product selects among the ten official presets; it does not define an eleventh, and a Product Theme is never mistaken for one (Section 15.1).
+- Foundation's ten official presets (Section 5) — a product may ADD to the available catalogue through the one sanctioned Final Preset Contract seam (Section 15.2), and may choose any catalogue entry as its default, but it may never reduce, remove, or replace Foundation's ten. A Product Theme (Section 15.1) is still never mistaken for a preset — it is a token diff on top of one, not a new catalogue entry.
 - The spacing scale (Section 7) or the shared radius/shadow *ceilings* themselves (Section 8) — a Product Theme may move a value *within* the ceiling Section 8 already defines, never past it.
 - The motion ceiling (Section 10).
 - Component behavior/philosophy (Section 12), component structure/public API (`Button` is `Button` in every product, same props), or the accessibility baseline (Section 14) — a Product Theme is data (tokens), never code, and can't change what a component does.
@@ -505,6 +506,46 @@ inherited from modern-minimal, unchanged.
 ```
 
 The result is that product's own identity — not a new Proteus preset, and not visible to Proteus as anything more specific than "a Product Theme is active." A second, unrelated product could select the same `modern-minimal` base with entirely different overrides (or `starry-night` with none at all), and both remain equally valid, accessible, on-spec Proteus interfaces — Theme Preset, Product Theme, and Color Mode are three independent decisions, never a single bundled "theme."
+
+### 15.2 Product-Registered Presets (Final Preset Contract)
+
+A separate mechanism from Product Theme (Section 15.1) — implemented, not deferred. Where a Product Theme is a token DIFF layered on top of exactly one existing Foundation preset, a **Product-Registered Preset** is a standalone, ADDITIONAL entry in the available preset catalogue, fully defined by the product itself, sitting alongside Foundation's ten as an equal, independently selectable option.
+
+**The available preset catalogue is always:**
+
+```
+Foundation's ten presets  +  whatever the product registers
+```
+
+Registering one, two, or any number of Product presets never reduces, removes, or replaces Foundation's ten — the catalogue only ever grows. A product may separately declare one PREFERRED/default preset (`PROTEUS_THEME_PRESET`) from anywhere in that merged catalogue (Foundation's own or one it registered) — choosing a default changes only which entry is active out of the box, never which entries are available or selectable.
+
+**Registration seam.** `apps/web/lib/theme-presets.ts` is the canonical Foundation + Product composition point (the exact pattern ADR-024 already established for the permission registry): it imports Foundation's own `FOUNDATION_THEME_PRESETS` and, when the product has any, its own `productThemePresets` (declared in `proteus.registry.mjs` at the repo root — the same file the product's permissions already live in), and concatenates them, Foundation first. There is exactly one place this composition happens; do not invent a second.
+
+Registering a product preset therefore touches two files — declare the array in `proteus.registry.mjs`, then uncomment the import and the spread in `apps/web/lib/theme-presets.ts` — and that is the sanctioned contract, not an oversight to streamline away. Foundation's own source ships with no real `proteus.registry.mjs` (only `proteus.registry.mjs.example`, copied into place by `proteus create`), so `lib/theme-presets.ts` cannot unconditionally import from it: an always-live import would fail Foundation's own standalone build, and a bundler-resolved dynamic import doesn't avoid that (Next.js resolves a literal dynamic-import path at build time exactly like a static one — there is no build-time-safe way to "import if present"). The two-file, explicit-uncomment shape is the same tradeoff ADR-024 already accepted for `lib/permissions.ts`, applied consistently rather than special-cased for presets.
+
+**Minimal metadata contract.** Foundation only needs enough to render the selector — nothing more:
+
+```
+ThemePresetDescriptor = { id, label, swatch: { neutral, accent } }
+```
+
+- `id` — a unique preset id; also the `data-theme` attribute value applied to `<html>` when active.
+- `label` — the human-readable name shown in the selector.
+- `swatch` — two hex colors for the selector's preview dots, the same illustrative-preview convention Foundation's own ten presets already use.
+
+**Foundation does not define or ship a Product-Registered Preset's actual token CSS.** Registering an `id` only makes it a real, selectable catalogue entry — the product is responsible for authoring that id's `html[data-theme="<id>"]` token block itself (the same shape Foundation's own presets use in `apps/web/app/globals.css`), typically appended to that same file after `proteus create`, or in its own imported stylesheet. This is the boundary that keeps Product colors/tokens out of Foundation: Foundation owns the mechanism (the merge, the selector, the resolution/fallback order); the product owns its own identity, entirely outside `packages/*`.
+
+**Resolution order** (persisted user choice wins, then the product's stated preference, then Foundation's own default) — identical whether the winning id is a Foundation preset or a Product-registered one:
+
+1. A valid persisted user preset (in the merged catalogue).
+2. The product's declared preferred/default preset (`PROTEUS_THEME_PRESET`), if it is registered and available.
+3. Foundation's own default (`slate`).
+
+An id that is no longer in the merged catalogue — a retired Foundation preset, or a Product preset that was since un-registered — falls back through the same order safely; nothing throws.
+
+**Selector visibility.** The interactive picker is gated on the MERGED catalogue's size, not Foundation's alone and not whether the product declared a preferred default: it is shown only when the product enables the affordance (`PROTEUS_THEME_PRESET_SELECTOR`) AND the merged catalogue has more than one entry. A product that registers zero presets and never sets a preference still sees Foundation's ten; a product that registers exactly one and the selector would otherwise show only that one entry sees it hidden as noise, exactly as a single-Foundation-preset product would.
+
+**No product-name hardcoding.** Foundation's own code, presets, and this document never reference a specific product — the descriptors are the only product-specific content, and they are supplied entirely by the product through the one registration seam, never by editing anything under `packages/*`.
 
 ## 16. Anti-Patterns
 
@@ -613,8 +654,8 @@ These rules apply to Claude, Codex, and any other coding agent working on Proteu
 - Prefer an existing shadcn/ui primitive plus this document's conventions over building a new component from scratch.
 - Never introduce a new color value outside the semantic slots in Section 3, or outside the ten official Theme Presets in Section 5. If a screen seems to need one, that's a signal to revisit this document, not to add an arbitrary hex value inline.
 - Never introduce a new border-radius, border-weight, or shadow value outside Section 8's shared ranges — and never add a border/shadow exception for a preset that doesn't already have one documented in Section 5/21 without updating this document first.
-- Never invent an eleventh Theme Preset, or a bespoke preset/mode/accent combination, for a single screen or feature (Section 16).
-- Never let a Product Accent Override (Section 15) touch anything beyond `primary`/`accent`/`ring` — never the neutral ramp, typography, spacing, radius, shadow, or motion.
+- Never invent an ad-hoc Theme Preset, or a bespoke preset/mode/accent combination, for a single screen or feature — a genuinely new preset is only ever added through the one sanctioned Final Preset Contract seam (Section 15.2), by the product itself, never inline in a screen or component (Section 16).
+- Never let a Product Theme (Section 15.1) touch a token outside the audited list in Section 15.1 — never the neutral ramp beyond what's listed, spacing, motion, or component structure.
 - Never implement or modify a preset that only defines one Color Mode — every preset ships both light and dark (Section 5).
 - Never create a local, screen-specific styling pattern that diverges from an existing shared one (a one-off card style, a one-off spacing rhythm, a one-off button).
 - Never use inline styles as an escape hatch to bypass tokens/utility classes.
