@@ -11,7 +11,7 @@ import { PROTEUS_ACCESS_PERMISSIONS } from "@proteus/access";
 import { PROTEUS_AUDIT_PERMISSIONS } from "@proteus/audit";
 import { PROTEUS_INVITE_PERMISSIONS } from "@proteus/invites";
 import { PROTEUS_DIRECTORY_PERMISSIONS } from "@proteus/directory";
-// import productPermissions from "../../proteus.registry.mjs"; // add this product's own permissions here (ADR-024) — none yet.
+// import productPermissions from "../../../proteus.registry.mjs"; // add this product's own permissions here (ADR-024) — none yet.
 
 /**
  * The canonical Foundation + Product permission-registry composition point

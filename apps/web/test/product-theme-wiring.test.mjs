@@ -15,6 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => readFileSync(root + rel, "utf8");
@@ -40,10 +41,24 @@ test("root layout resolves the product theme centrally via @proteus/config, agai
 test("lib/theme-presets.ts composes Foundation + Product presets, Foundation first, with a commented Product slot (mirrors lib/permissions.ts's ADR-024 pattern)", () => {
   const src = read("lib/theme-presets.ts");
   assert.match(src, /import \{\s*\n\s*FOUNDATION_THEME_PRESETS,/);
-  assert.match(src, /\/\/ import \{ productThemePresets \} from "\.\.\/\.\.\/proteus\.registry\.mjs";/);
+  assert.match(src, /\/\/ import \{ productThemePresets \} from "\.\.\/\.\.\/\.\.\/proteus\.registry\.mjs";/);
   assert.match(src, /export const themePresetCatalogue: readonly ThemePresetDescriptor\[\] = \[/);
   assert.match(src, /\.\.\.FOUNDATION_THEME_PRESETS,/);
   assert.match(src, /\/\/ \.\.\.productThemePresets,/);
+});
+
+test("lib/theme-presets.ts's commented registry import resolves to the ACTUAL repository root — computed from real directory topology, not hardcoded, so a future file move can't silently re-break it (a pilot product found this one level short)", () => {
+  const src = read("lib/theme-presets.ts");
+  const repoRoot = join(root, "../../"); // apps/web/ -> apps/ -> repo root
+  const fileDir = join(root, "lib");
+  const expectedPrefix = relative(fileDir, repoRoot).replace(/\\/g, "/"); // e.g. "../../.."
+  assert.equal(expectedPrefix, "../../..", "sanity check: repo root must be exactly 3 levels above apps/web/lib");
+  const expectedImportPath = `${expectedPrefix}/proteus.registry.mjs`;
+  assert.match(
+    src,
+    new RegExp(`// import \\{ productThemePresets \\} from "${expectedImportPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}";`),
+    `expected the commented import to target "${expectedImportPath}" (computed from real repo topology)`,
+  );
 });
 
 test("registering a Product preset never reduces or replaces the Foundation catalogue (documented invariant, checked at the composition site)", () => {

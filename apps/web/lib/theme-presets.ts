@@ -2,7 +2,7 @@ import {
   FOUNDATION_THEME_PRESETS,
   type ThemePresetDescriptor,
 } from "@/components/theme/preset-constants";
-// import { productThemePresets } from "../../proteus.registry.mjs"; // add this product's own presets here — none yet.
+// import { productThemePresets } from "../../../proteus.registry.mjs"; // add this product's own presets here — none yet.
 
 /**
  * The canonical Foundation + Product theme-preset composition point (Final
