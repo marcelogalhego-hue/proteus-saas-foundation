@@ -13,6 +13,11 @@ import {
   FormContainer,
   FormFieldGroup,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Sheet,
   SheetClose,
   SheetContent,
@@ -25,6 +30,8 @@ import {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const NO_ROLE = "__none__";
+
 /**
  * Tenant Administration — Members & Invitations (first slice). Creates one
  * tenant invitation via `createTenantInviteAction`, which independently
@@ -32,11 +39,22 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * decides whether to render the trigger at all (`canInvite`, computed
  * page-side from a non-throwing `authorize()` check), never the enforcement.
  */
-export function InviteMemberSheet() {
+export function InviteMemberSheet({
+  roles = [],
+}: {
+  /**
+   * Roles this actor may hand out through an invitation — computed
+   * server-side (empty unless the actor holds `proteus.access.assignment.write`),
+   * so with none the sheet is exactly the email-only, role-less form. The
+   * action re-enforces the permission and Invites re-validates the role.
+   */
+  roles?: ReadonlyArray<{ id: string; name: string }>;
+}) {
   const t = useTranslations("workspace.members");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [roleId, setRoleId] = useState<string>(NO_ROLE);
   const [error, setError] = useState<string | null>(null);
   const [undeliveredAcceptUrl, setUndeliveredAcceptUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -46,6 +64,7 @@ export function InviteMemberSheet() {
     setOpen(next);
     if (!next) {
       setEmail("");
+      setRoleId(NO_ROLE);
       setError(null);
       setUndeliveredAcceptUrl(null);
       setCopied(false);
@@ -60,7 +79,7 @@ export function InviteMemberSheet() {
     }
     setError(null);
     startTransition(async () => {
-      const result = await createTenantInviteAction(email);
+      const result = await createTenantInviteAction(email, roleId === NO_ROLE ? null : roleId);
       if (!result.ok) {
         setError(t.has(`inviteForm.errors.${result.reason}`) ? t(`inviteForm.errors.${result.reason}`) : t("inviteForm.errors.generic"));
         return;
@@ -146,6 +165,25 @@ export function InviteMemberSheet() {
                     />
                   )}
                 </FormFieldGroup>
+                {roles.length > 0 ? (
+                  <FormFieldGroup label={t("inviteForm.roleLabel")} description={t("inviteForm.roleDescription")}>
+                    {(controlProps) => (
+                      <Select value={roleId} onValueChange={setRoleId} disabled={isPending}>
+                        <SelectTrigger id={controlProps.id} aria-describedby={controlProps["aria-describedby"]}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_ROLE}>{t("inviteForm.noRole")}</SelectItem>
+                          {roles.map((role) => (
+                            <SelectItem key={role.id} value={role.id}>
+                              {role.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </FormFieldGroup>
+                ) : null}
                 <SheetFooter className="p-0">
                   <FormActions>
                     <SheetClose asChild>

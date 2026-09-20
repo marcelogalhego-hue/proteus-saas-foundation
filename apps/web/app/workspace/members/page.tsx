@@ -7,7 +7,7 @@ import { resolveTenantContext, type TenantDenyReason } from "@proteus/tenancy";
 import { listTenantMembers } from "@proteus/directory/server";
 import { createInviteService } from "@proteus/invites/server";
 import { AccessDeniedError } from "@proteus/access";
-import { authorize, requirePermission } from "@/lib/permissions";
+import { authorize, listAssignableRoles, requirePermission } from "@/lib/permissions";
 import { AppShell } from "@/components/shell/app-shell";
 import { InviteMemberSheet } from "@/components/workspace/invite-member-sheet";
 import { RevokeInviteButton } from "@/components/workspace/revoke-invite-button";
@@ -74,6 +74,17 @@ export default async function WorkspaceMembersPage() {
   const inviteDecision = await authorize({ actor, tenant, permission: "proteus.invite.write" });
   const canManageInvites = inviteDecision.allowed;
 
+  // Offering a role at invite time additionally needs
+  // `proteus.access.assignment.write` (the action re-enforces it). Only then
+  // do we read the tenant's assignable roles — the same set Invites accepts
+  // (never OWNER / system / grants-all), tenant-isolated by construction.
+  const assignDecision = canManageInvites
+    ? await authorize({ actor, tenant, permission: "proteus.access.assignment.write" })
+    : null;
+  const assignableRoles = assignDecision?.allowed
+    ? await listAssignableRoles({ actor, tenant })
+    : [];
+
   const [{ members }, { invites: pendingInvites }, locale] = await Promise.all([
     listTenantMembers(tenant),
     invites.listInvites(tenant, { status: "PENDING" }),
@@ -90,7 +101,9 @@ export default async function WorkspaceMembersPage() {
             <h2 className="text-xl font-semibold tracking-tight">{t("title")}</h2>
             <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
           </div>
-          {canManageInvites ? <InviteMemberSheet /> : null}
+          {canManageInvites ? (
+            <InviteMemberSheet roles={assignableRoles.map((r) => ({ id: r.id, name: r.name }))} />
+          ) : null}
         </div>
 
         <section className="rounded-lg border border-border bg-card">

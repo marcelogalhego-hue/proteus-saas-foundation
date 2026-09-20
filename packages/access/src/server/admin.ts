@@ -2,6 +2,7 @@ import type { AuthenticatedActor } from "@proteus/auth";
 import {
   createAccessRepository,
   findPermissionDefinition,
+  roleIsAssignable,
   type RoleRow,
 } from "@proteus/database/access";
 import type { TenantContext } from "@proteus/tenancy";
@@ -166,4 +167,39 @@ export async function unassignRole(
     detail: { targetUserId: input.targetUserId, roleId: input.roleId, removed: count },
   });
   return count;
+}
+
+/** The minimal, safe projection of a role offered to an inviter. */
+export interface AssignableRole {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+}
+
+/**
+ * The roles the caller's tenant lets a normal invitation grant — the SAME
+ * rule Invites enforces at creation and acceptance (`roleIsAssignable`,
+ * shared from `@proteus/database`): never OWNER, never a system role, never a
+ * grants-everything role. Tenant-scoped by construction (the repository is
+ * bound to `tenant`; there is no tenantId parameter), so another tenant's
+ * roles can never appear.
+ *
+ * Gated by `proteus.access.assignment.write`: being able to hand a role to
+ * someone is exactly what may see the list of roles that can be handed out. Fails
+ * closed with `AccessDeniedError` — no new permission is introduced.
+ *
+ * This is a READ for a selector, not a grant: choosing a role still goes
+ * through `createInvite`, which re-validates it (`INVITE_ROLE_NOT_ASSIGNABLE`).
+ */
+export async function listAssignableRoles(input: AdminBase): Promise<AssignableRole[]> {
+  await requirePermission({
+    actor: input.actor,
+    tenant: input.tenant,
+    permission: "proteus.access.assignment.write",
+    correlationId: input.correlationId,
+  });
+  const roles = await createAccessRepository(input.tenant).listRoles();
+  return roles
+    .filter((r) => roleIsAssignable(r))
+    .map((r) => ({ id: r.id, key: r.key, name: r.name }));
 }

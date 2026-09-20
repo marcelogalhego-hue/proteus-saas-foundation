@@ -54,6 +54,11 @@ export interface InviteListResult {
 export interface CreatedInvite {
   readonly invite: TenantInviteView;
   /**
+   * The tenant's display name (`Tenant.name`) — what invite email copy should
+   * say instead of the slug. Read from the tenant row, not `TenantContext`.
+   */
+  readonly tenantName: string;
+  /**
    * The raw invite token — returned ONCE, in memory. It is never stored, never
    * logged, never audited. The caller puts it in the acceptance link
    * (`/invite/<rawToken>`) and must not log it.

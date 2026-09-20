@@ -1,6 +1,6 @@
 import "server-only";
 
-import { sendMail, renderTransactionalEmail } from "@proteus/mail/server";
+import { sendMail, renderTransactionalEmail, getMailBrand } from "@proteus/mail/server";
 import { resolveMailLocale } from "./mail-locale.js";
 import { MAIL_MESSAGES } from "./mail-messages.js";
 
@@ -61,7 +61,7 @@ function buildVerificationEmail(url: string, locale: keyof typeof MAIL_MESSAGES)
     actionUrl: url,
     expiryNote: copy.expiryNote,
     ignoreNote: copy.ignoreNote,
-  });
+  }, getMailBrand());
   return { subject: copy.heading, text, html };
 }
 
@@ -74,7 +74,7 @@ function buildPasswordResetEmail(url: string, locale: keyof typeof MAIL_MESSAGES
     actionUrl: url,
     expiryNote: copy.expiryNote,
     ignoreNote: copy.ignoreNote,
-  });
+  }, getMailBrand());
   return { subject: copy.heading, text, html };
 }
 
@@ -86,6 +86,6 @@ function buildOtpEmail(otp: string, locale: keyof typeof MAIL_MESSAGES) {
     code: otp,
     expiryNote: copy.expiryNote,
     ignoreNote: copy.ignoreNote,
-  });
+  }, getMailBrand());
   return { subject: copy.heading, text, html };
 }

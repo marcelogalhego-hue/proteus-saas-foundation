@@ -23,6 +23,8 @@
  * `@proteus/database` never imports `@proteus/access` (acyclic — ADR-001).
  */
 
+export { roleIsAssignable } from "./role-assignability.js";
+
 export {
   createAccessRepository,
   LastOwnerRemovalError,

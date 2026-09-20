@@ -151,3 +151,26 @@ test("the safe barrel does NOT export the server service", async () => {
   assert.equal(barrel.createInviteService, undefined);
   assert.equal(barrel.generateInviteToken, undefined);
 });
+
+// ---- invite email branding seam (ADR-028) ------------------------------------
+
+test("buildInviteEmailContent: the app name is a generic input (default = the Foundation identity), and the tenant DISPLAY name is used verbatim", () => {
+  const base = {
+    locale: "en-US",
+    tenantName: "Team Rocket HQ",
+    inviterName: "Ana",
+    acceptUrl: "https://app.example.test/invite/tok",
+    expiresAt: new Date("2030-01-01T00:00:00Z"),
+  };
+  const generic = buildInviteEmailContent(base);
+  assert.match(generic.intro, /Ana invited you to join Team Rocket HQ on Proteus\./);
+  assert.match(generic.subject, /Team Rocket HQ/);
+
+  const branded = buildInviteEmailContent({ ...base, appName: "Acme Cloud" });
+  assert.match(branded.intro, /on Acme Cloud\./);
+  assert.doesNotMatch(JSON.stringify(branded), /Proteus/);
+
+  const pt = buildInviteEmailContent({ ...base, locale: "pt-BR", appName: "Acme Cloud" });
+  assert.match(pt.intro, /no Acme Cloud\./);
+  assert.match(pt.heading, /Team Rocket HQ/);
+});

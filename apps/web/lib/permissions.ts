@@ -4,6 +4,7 @@ import {
   authorize as baseAuthorize,
   buildPermissionRegistry,
   ensureActivePermissionRegistry,
+  listAssignableRoles as baseListAssignableRoles,
   requirePermission as baseRequirePermission,
   type AuthorizeInput,
 } from "@proteus/access/server";
@@ -50,4 +51,7 @@ export const permissionRegistry = ensureActivePermissionRegistry(
 
 export const requirePermission = baseRequirePermission;
 export const authorize = baseAuthorize;
+// Self-gated on `proteus.access.assignment.write` — re-exported here so it, like
+// every other authorization entrypoint, runs after the registry is ensured.
+export const listAssignableRoles = baseListAssignableRoles;
 export type { AuthorizeInput };

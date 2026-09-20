@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { assertMetadataWithinDbLimits } from "./audit-repositories.js";
 import { getBasePrismaClient, getScopedPrismaClient } from "./client.js";
+import { roleIsAssignable } from "./role-assignability.js";
 import { newId } from "./id.js";
 import { assertTenantScope, runWithTenantScope, type TenantScope } from "./tenant-scope.js";
 import { assertMembershipActivationAllowedTx } from "./user-access-control-plane.js";
@@ -194,14 +195,6 @@ function decodeTenantInviteCursor(cursor: string): { createdAt: Date; id: string
   return { createdAt, id };
 }
 
-/** Is a (freshly read) role row assignable through a normal invite? */
-function roleIsAssignable(
-  role: { key: string; isSystem: boolean; grantsAllInTenant: boolean } | null,
-): boolean {
-  if (!role) return false;
-  return role.key !== "owner" && !role.isSystem && !role.grantsAllInTenant;
-}
-
 /** Append a tenant-owned `proteus.invite.*` AuditEvent on an existing tx. */
 async function writeInviteAuditTx(
   tx: Prisma.TransactionClient,
@@ -265,6 +258,12 @@ export interface TenantInviteRepository {
   findRecentForEmail(email: string): Promise<TenantInviteRow | null>;
   /** True iff `email` maps to a User with an ACTIVE membership in this tenant. */
   emailIsActiveMember(email: string): Promise<boolean>;
+  /**
+   * The scope's OWN tenant's display `name` (the `Tenant.name` set at
+   * provisioning) — the Foundation source for "which workspace is this" in
+   * invite email copy. `TenantContext` deliberately carries only the slug.
+   */
+  getTenantDisplayName(): Promise<string>;
 }
 
 export function createTenantInviteRepository(scope: TenantScope): TenantInviteRepository {
@@ -463,6 +462,15 @@ export function createTenantInviteRepository(scope: TenantScope): TenantInviteRe
         });
         return membership != null;
       });
+    },
+
+    async getTenantDisplayName() {
+      const tenant = await getBasePrismaClient().tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true },
+      });
+      if (!tenant) throw new Error(`Tenant "${tenantId}" not found.`);
+      return tenant.name;
     },
   };
 }

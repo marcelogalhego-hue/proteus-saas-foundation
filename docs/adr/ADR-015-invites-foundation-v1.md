@@ -1,6 +1,8 @@
 # ADR-015 — Invites / Tenant Invitations Foundation v1
 
 Status: ACCEPTED
+Amended by: ADR-028 (§F below — the reference acceptance UI — is now implemented; the
+domain contract of this ADR is unchanged)
 Date: 2026-09-08
 
 ## Context
@@ -348,7 +350,7 @@ for v1.
 - **E. Member ban / permanent block beyond `REVOKED`.** §17 allows re-entry via
   a fresh authorized invite; a hard-ban flag is future work.
 - **F. Reference acceptance UI / routes in `apps/web`.** Deferred to the first
-  real consumer (a pilot product).
+  real consumer (a pilot product). **Implemented by ADR-028** (`/invite/[token]`).
 - **G. Organizations.** Remain OPTIONAL / PLANNED; if ever justified, their
   relationship to invitations is a future ADR.
 - **H. RLS control-plane treatment.** The pre-membership token path must be

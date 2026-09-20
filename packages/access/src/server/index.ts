@@ -23,6 +23,8 @@ export {
   revokePermissionFromRole,
   assignRole,
   unassignRole,
+  listAssignableRoles,
+  type AssignableRole,
 } from "./admin.js";
 
 export {

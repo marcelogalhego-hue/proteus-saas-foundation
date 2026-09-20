@@ -145,7 +145,7 @@ export function createInviteService(deps: InviteServiceDeps = {}): InviteService
       }
       throw err;
     }
-    return { invite: toView(row, now), rawToken: raw };
+    return { invite: toView(row, now), tenantName: await repo.getTenantDisplayName(), rawToken: raw };
   }
 
   function gateActor(actor: AuthenticatedActor | null, invitedEmail: string): AuthenticatedActor {

@@ -6,11 +6,10 @@ import { getLocale } from "next-intl/server";
 
 import { getAuthenticatedActor } from "@proteus/auth/server";
 import { resolveTenantContext } from "@proteus/tenancy";
-import { getAuthEnv } from "@proteus/config/server";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@proteus/config";
 import { createInviteService } from "@proteus/invites/server";
 import { buildInviteEmailContent, InviteError, type InviteReason } from "@proteus/invites";
-import { sendMail, renderTransactionalEmail } from "@proteus/mail/server";
+import { sendMail, renderTransactionalEmail, getMailBrand } from "@proteus/mail/server";
 import { AccessDeniedError, type AccessDenyReason } from "@proteus/access";
 import type { TenantDenyReason } from "@proteus/tenancy";
 import { requirePermission } from "@/lib/permissions";
@@ -59,7 +58,19 @@ export type RevokeTenantInviteActionResult =
   | { ok: true }
   | { ok: false; reason: "AUTH_REQUIRED" | TenantDenyReason | AccessDenyReason | InviteReason };
 
-export async function createTenantInviteAction(email: string): Promise<TenantInviteActionResult> {
+/**
+ * `roleId` is optional. A role-less invitation needs only
+ * `proteus.invite.write`. Supplying a role ALSO requires
+ * `proteus.access.assignment.write`, enforced here server-side before
+ * anything is created (invite.write alone must not be a way to hand out a
+ * role — privilege escalation). The role itself is then re-validated by the
+ * existing Invites contract (`createInvite`: same tenant, not OWNER / system /
+ * grants-all → `INVITE_ROLE_NOT_ASSIGNABLE`), and again at acceptance.
+ */
+export async function createTenantInviteAction(
+  email: string,
+  roleId?: string | null,
+): Promise<TenantInviteActionResult> {
   const headerList = await headers();
   const actor = await getAuthenticatedActor(headerList);
   if (!actor) return { ok: false, reason: "AUTH_REQUIRED" };
@@ -75,28 +86,43 @@ export async function createTenantInviteAction(email: string): Promise<TenantInv
     throw err;
   }
 
+  const requestedRoleId = typeof roleId === "string" && roleId.length > 0 ? roleId : null;
+  if (requestedRoleId) {
+    try {
+      await requirePermission({ actor, tenant, permission: "proteus.access.assignment.write" });
+    } catch (err) {
+      if (err instanceof AccessDeniedError) return { ok: false, reason: err.reason };
+      throw err;
+    }
+  }
+
   let acceptUrl: string;
   try {
-    const { invite, rawToken } = await invites.createInvite(tenant, { email });
-    const { baseUrl } = getAuthEnv();
-    acceptUrl = `${baseUrl}/invite/${rawToken}`;
+    const { invite, tenantName, rawToken } = await invites.createInvite(tenant, {
+      email,
+      roleId: requestedRoleId,
+    });
+    // Foundation template + Product brand + tenant display name + inviter
+    // display name + locale (ADR-028). The Product supplies only its brand
+    // (env, via `getMailBrand()`); the public base URL the accept link is
+    // built against comes from the same brand.
+    const brand = getMailBrand();
+    acceptUrl = `${brand.baseUrl}/invite/${rawToken}`;
 
     try {
       const rawLocale = await getLocale();
       const locale = isSupportedLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
       const content = buildInviteEmailContent({
         locale,
-        // TenantContext carries no display name (only `tenantSlug`, meant
-        // for logs/URLs) — using the slug here is a known, narrow cosmetic
-        // gap, not a missing capability; closing it would mean adding a
-        // `name` field to `TenantContext` itself, out of scope for this
-        // slice.
-        tenantName: tenant.tenantSlug,
+        // The tenant's DISPLAY name, from `createInvite` itself
+        // (`Tenant.name`) — `TenantContext` only carries the slug.
+        tenantName,
         inviterName: actor.user.name ?? undefined,
+        appName: brand.appName,
         acceptUrl,
         expiresAt: invite.expiresAt,
       });
-      const { text, html } = renderTransactionalEmail(content);
+      const { text, html } = renderTransactionalEmail(content, brand);
       await sendMail({ to: invite.email, subject: content.subject, text, html });
     } catch {
       // The invite itself is already committed and valid — only the email

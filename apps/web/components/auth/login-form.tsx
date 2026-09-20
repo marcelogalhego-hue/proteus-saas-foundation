@@ -9,18 +9,24 @@ import { useTranslations } from "next-intl";
 import { signIn, isTwoFactorRedirect } from "@proteus/auth/client";
 import { Button, Input, Label, Separator } from "@proteus/ui";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
+import { postAuthDestination, withReturnTo } from "@/lib/return-to";
 
 export function LoginForm({
   passwordResetSuccess = false,
   providers = { google: false, microsoft: false },
+  returnTo = null,
+  defaultEmail = "",
 }: {
   passwordResetSuccess?: boolean;
   providers?: { google: boolean; microsoft: boolean };
+  /** A server-validated, app-relative continuation (see `lib/return-to.ts`). */
+  returnTo?: string | null;
+  defaultEmail?: string;
 }) {
   const router = useRouter();
   const t = useTranslations("auth.login");
   const tCommon = useTranslations("common");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,11 +54,11 @@ export function LoginForm({
     // packages/auth/AGENTS.md) and left only a short-lived pending-challenge
     // cookie. Login isn't complete until /two-factor succeeds.
     if (isTwoFactorRedirect(data)) {
-      router.push("/two-factor");
+      router.push(withReturnTo("/two-factor", returnTo));
       return;
     }
 
-    router.push("/");
+    router.push(postAuthDestination(returnTo));
     router.refresh();
   }
 
@@ -71,7 +77,7 @@ export function LoginForm({
 
       {hasOAuth ? (
         <>
-          <OAuthButtons google={providers.google} microsoft={providers.microsoft} />
+          <OAuthButtons google={providers.google} microsoft={providers.microsoft} returnTo={returnTo} />
           <div className="flex items-center gap-3">
             <Separator className="flex-1" />
             <span className="text-xs text-muted-foreground">{tCommon("or")}</span>
@@ -129,14 +135,14 @@ export function LoginForm({
       </form>
 
       <p className="text-center text-sm text-muted-foreground">
-        <Link href="/login/email-code" className="font-medium text-primary hover:underline">
+        <Link href={withReturnTo("/login/email-code", returnTo, { email: email || null })} className="font-medium text-primary hover:underline">
           {t("continueWithEmailCode")}
         </Link>
       </p>
 
       <p className="text-center text-sm text-muted-foreground">
         {t("noAccount")}{" "}
-        <Link href="/signup" className="font-medium text-primary hover:underline">
+        <Link href={withReturnTo("/signup", returnTo, { email: email || null })} className="font-medium text-primary hover:underline">
           {t("createOne")}
         </Link>
       </p>

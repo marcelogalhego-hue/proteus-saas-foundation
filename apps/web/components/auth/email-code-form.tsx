@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 
 import { sendEmailOtp, signInWithEmailOtp, isTwoFactorRedirect } from "@proteus/auth/client";
 import { Button, Input, Label } from "@proteus/ui";
+import { postAuthDestination, withReturnTo } from "@/lib/return-to";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -20,11 +21,18 @@ const RESEND_COOLDOWN_SECONDS = 30;
  * packages/auth/src/server/two-factor-gate.ts) rather than getting a
  * complete session directly from the code alone.
  */
-export function EmailCodeForm() {
+export function EmailCodeForm({
+  returnTo = null,
+  defaultEmail = "",
+}: {
+  /** A server-validated, app-relative continuation (see `lib/return-to.ts`). */
+  returnTo?: string | null;
+  defaultEmail?: string;
+}) {
   const router = useRouter();
   const t = useTranslations("auth.emailOtp");
   const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(defaultEmail);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -96,11 +104,11 @@ export function EmailCodeForm() {
     // pending-challenge cookie (see two-factor-gate.ts). Login isn't
     // complete until /two-factor succeeds.
     if (isTwoFactorRedirect(data)) {
-      router.push("/two-factor");
+      router.push(withReturnTo("/two-factor", returnTo));
       return;
     }
 
-    router.push("/");
+    router.push(postAuthDestination(returnTo));
     router.refresh();
   }
 
@@ -137,7 +145,7 @@ export function EmailCodeForm() {
         </Button>
 
         <p className="text-center text-sm text-muted-foreground">
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href={withReturnTo("/login", returnTo, { email: email || null })} className="font-medium text-primary hover:underline">
             {t("backToSignIn")}
           </Link>
         </p>

@@ -7,6 +7,7 @@ import { signInWithOAuth } from "@proteus/auth/client";
 import type { OAuthProvider } from "@proteus/auth/client";
 import { Button } from "@proteus/ui";
 import { GoogleIcon, MicrosoftIcon } from "@/components/auth/oauth-icons";
+import { postAuthDestination } from "@/lib/return-to";
 
 /**
  * Only rendered for providers the server says are actually configured (see
@@ -21,9 +22,12 @@ import { GoogleIcon, MicrosoftIcon } from "@/components/auth/oauth-icons";
 export function OAuthButtons({
   google,
   microsoft,
+  returnTo = null,
 }: {
   google: boolean;
   microsoft: boolean;
+  /** A server-validated, app-relative continuation (see `lib/return-to.ts`). */
+  returnTo?: string | null;
 }) {
   const [pending, setPending] = useState<OAuthProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +38,7 @@ export function OAuthButtons({
   async function handleClick(provider: OAuthProvider) {
     setError(null);
     setPending(provider);
-    const { error: oauthError } = await signInWithOAuth(provider, { callbackURL: "/" });
+    const { error: oauthError } = await signInWithOAuth(provider, { callbackURL: postAuthDestination(returnTo) });
     if (oauthError) {
       setPending(null);
       setError(t("errorGeneric"));

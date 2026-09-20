@@ -212,15 +212,19 @@
           "ALREADY_ACTIVE_MEMBER": "Esta pessoa já é membro deste workspace.",
           "INVITE_RESEND_TOO_SOON": "Um convite já foi enviado recentemente para este endereço.",
           "PLATFORM_ADMIN_SETUP_REQUIRED": "Esta instalação ainda não está pronta para novos membros.",
-          "PERMISSION_NOT_GRANTED": "Você não tem permissão para convidar membros.",
-          "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente."
+          "PERMISSION_NOT_GRANTED": "Você não tem permissão para convidar membros ou atribuir papéis.",
+          "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente.",
+          "INVITE_ROLE_NOT_ASSIGNABLE": "Este papel não pode ser atribuído por convite. Escolha outro."
         },
         "deliveryFailedTitle": "Convite criado — email não enviado",
         "deliveryFailedDescription": "O convite foi criado e é válido, mas não foi possível enviar o email. Copie o link abaixo e compartilhe diretamente com a pessoa.",
         "acceptUrlLabel": "Link do convite",
         "copyLink": "Copiar link",
         "copied": "Copiado",
-        "done": "Concluído"
+        "done": "Concluído",
+        "roleLabel": "Papel",
+        "roleDescription": "Opcional. Sem papel, a pessoa entra sem nenhuma permissão até que um papel seja atribuído.",
+        "noRole": "Sem papel"
       },
       "invites": {
         "sectionTitle": "Convites pendentes",
@@ -240,6 +244,36 @@
           "PERMISSION_NOT_GRANTED": "Você não tem permissão para revogar convites."
         }
       }
+    }
+  },
+  "invite": {
+    "invalidTitle": "Convite indisponível",
+    "invalidDescription": "Este convite não é mais válido — pode ter expirado, sido revogado ou já ter sido usado. Peça a quem convidou você para enviar um novo.",
+    "goToSignIn": "Ir para o login",
+    "joinTitle": "Participe de {tenantName}",
+    "invitedAs": "Este convite foi enviado para {email}.",
+    "roleLine": "Papel: {role}",
+    "expiresLine": "Expira em {date}.",
+    "signInPrompt": "Entre, ou crie uma conta, com {email} para aceitar este convite.",
+    "signIn": "Entrar",
+    "createAccount": "Criar uma conta",
+    "mismatchTitle": "Este convite é para outra conta",
+    "mismatchDescription": "Ele foi enviado para {invitedEmail}, mas você está conectado como {currentEmail}. Entre com o endereço convidado para aceitá-lo.",
+    "switchAccount": "Entrar com outra conta",
+    "switching": "Saindo…",
+    "verifyTitle": "Verifique seu email para continuar",
+    "verifyDescription": "Confirme {email} pelo link que enviamos — você voltará direto aqui para aceitar o convite.",
+    "accept": "Aceitar convite",
+    "accepting": "Aceitando…",
+    "errors": {
+      "generic": "Não foi possível aceitar o convite. Tente novamente.",
+      "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente.",
+      "EMAIL_NOT_VERIFIED": "Verifique seu endereço de email primeiro.",
+      "INVITE_EMAIL_MISMATCH": "Este convite foi enviado para outro endereço de email.",
+      "INVITE_NOT_FOUND_OR_EXPIRED": "Este convite não é mais válido.",
+      "TENANT_NOT_AVAILABLE": "Este workspace não está disponível no momento.",
+      "SINGLE_TENANT_SCOPE_VIOLATION": "Sua conta já pertence a outro workspace e não pode entrar em um segundo.",
+      "INVITE_ROLE_NOT_ASSIGNABLE": "Este convite não pode ser aceito agora. Peça um novo."
     }
   },
   "overview": {

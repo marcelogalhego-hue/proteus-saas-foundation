@@ -1,4 +1,4 @@
-import "server-only";
+import { DEFAULT_MAIL_BRAND, type MailBrand } from "../index.js";
 
 /**
  * Minimal shared layout for Proteus's transactional emails. Deliberately
@@ -32,8 +32,15 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+/**
+ * Pure (no `server-only` import, like `@proteus/invites`'s `src/server/*`)
+ * so `node:test` can load it; the server-only boundary is the `./server`
+ * barrel. `brand` defaults to the generic Foundation identity, so callers
+ * that pass none render exactly what they always did.
+ */
 export function renderTransactionalEmail(
   content: TransactionalEmailContent,
+  brand: MailBrand = DEFAULT_MAIL_BRAND,
 ): { text: string; html: string } {
   const { heading, intro, actionLabel, actionUrl, code, expiryNote, ignoreNote } = content;
 
@@ -42,7 +49,10 @@ export function renderTransactionalEmail(
   else if (actionLabel && actionUrl) textLines.push(`${actionLabel}: ${actionUrl}`);
   if (expiryNote) textLines.push("", expiryNote);
   if (ignoreNote) textLines.push("", ignoreNote);
-  textLines.push("", "— Proteus");
+  if (brand.footerText || brand.supportEmail) textLines.push("");
+  if (brand.footerText) textLines.push(brand.footerText);
+  if (brand.supportEmail) textLines.push(`Support: ${brand.supportEmail}`);
+  textLines.push("", `— ${brand.appName}`);
   const text = textLines.join("\n");
 
   const actionHtml = code
@@ -50,6 +60,20 @@ export function renderTransactionalEmail(
     : actionLabel && actionUrl
       ? `<tr><td style="padding-bottom:24px;"><a href="${actionUrl}" style="display:inline-block;background:#2563eb;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;padding:10px 20px;border-radius:6px;">${escapeHtml(actionLabel)}</a></td></tr>`
       : "";
+
+  const headerHtml = brand.logoUrl
+    ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.appName)}" style="display:block;max-height:40px;max-width:200px;border:0;">`
+    : escapeHtml(brand.appName);
+
+  const footerParts = [
+    brand.footerText ? escapeHtml(brand.footerText) : "",
+    brand.supportEmail
+      ? `Support: <a href="mailto:${escapeHtml(brand.supportEmail)}" style="color:#71717a;">${escapeHtml(brand.supportEmail)}</a>`
+      : "",
+  ].filter(Boolean);
+  const footerHtml = footerParts.length
+    ? `<tr><td style="font-size:12px;line-height:1.5;color:#a1a1aa;padding-top:20px;">${footerParts.join("<br>")}</td></tr>`
+    : "";
 
   const html = `<!doctype html>
 <html>
@@ -59,7 +83,7 @@ export function renderTransactionalEmail(
         <td align="center">
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%;background:#ffffff;border-radius:8px;padding:32px;">
             <tr>
-              <td style="font-size:14px;font-weight:600;color:#18181b;padding-bottom:16px;">Proteus</td>
+              <td style="font-size:14px;font-weight:600;color:#18181b;padding-bottom:16px;">${headerHtml}</td>
             </tr>
             <tr>
               <td style="font-size:18px;font-weight:600;color:#18181b;padding-bottom:8px;">${escapeHtml(heading)}</td>
@@ -70,6 +94,7 @@ export function renderTransactionalEmail(
             ${actionHtml}
             ${expiryNote ? `<tr><td style="font-size:13px;color:#71717a;padding-bottom:8px;">${escapeHtml(expiryNote)}</td></tr>` : ""}
             ${ignoreNote ? `<tr><td style="font-size:13px;color:#71717a;">${escapeHtml(ignoreNote)}</td></tr>` : ""}
+            ${footerHtml}
           </table>
         </td>
       </tr>

@@ -1,11 +1,13 @@
 import { CircleCheck, CircleX } from "lucide-react";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { getAuthenticatedActor } from "@proteus/auth/server";
 import { Button } from "@proteus/ui";
 import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
+import { safeReturnTo, withReturnTo } from "@/lib/return-to";
 
 /**
  * Reached only via Better Auth's own GET /api/auth/verify-email callback
@@ -18,9 +20,10 @@ import { ResendVerificationButton } from "@/components/auth/resend-verification-
 export default async function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; returnTo?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, returnTo: rawReturnTo } = await searchParams;
+  const returnTo = safeReturnTo(rawReturnTo);
   const actor = await getAuthenticatedActor(await headers());
   const t = await getTranslations("auth.emailVerification");
 
@@ -33,9 +36,9 @@ export default async function VerifyEmailPage({
           <p className="mt-1 text-sm text-muted-foreground">{t("invalidDescription")}</p>
         </div>
         {actor ? (
-          <ResendVerificationButton email={actor.user.email} size="lg" />
+          <ResendVerificationButton email={actor.user.email} size="lg" returnTo={returnTo} />
         ) : (
-          <Link href="/login">
+          <Link href={withReturnTo("/login", returnTo)}>
             <Button size="lg">{t("goToSignIn")}</Button>
           </Link>
         )}
@@ -56,11 +59,17 @@ export default async function VerifyEmailPage({
           <h1 className="text-xl font-semibold tracking-tight">{t("nothingTitle")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("nothingDescription")}</p>
         </div>
-        <Link href="/login">
+        <Link href={withReturnTo("/login", returnTo)}>
           <Button size="lg">{t("goToSignIn")}</Button>
         </Link>
       </div>
     );
+  }
+
+  // Verified, and the user was on their way somewhere (e.g. accepting an
+  // invitation): continue there instead of stopping at the confirmation.
+  if (returnTo) {
+    redirect(returnTo);
   }
 
   return (

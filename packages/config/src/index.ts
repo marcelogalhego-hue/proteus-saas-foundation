@@ -37,3 +37,12 @@ export {
   type ProductThemeConfig,
   type PoweredByConfig,
 } from "./product-theme.js";
+
+// Product mail branding (client-safe pure parser) — the identity a derived
+// product's transactional emails carry. See `@proteus/mail/server`'s
+// `getMailBrand()` for the runtime consumer.
+export {
+  parseMailBrandConfig,
+  DEFAULT_MAIL_APP_NAME,
+  type MailBrandConfig,
+} from "./mail-brand.js";

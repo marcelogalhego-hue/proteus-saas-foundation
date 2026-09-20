@@ -8,6 +8,7 @@ import { mintTenantScope } from "@proteus/database/tenancy";
 import { createSystemDataAccess } from "@proteus/database/system";
 import {
   createTestUser,
+  createTestRole,
   deleteTestUser,
   deleteTestTenants,
   deleteTestPermissionDefinitions,
@@ -17,7 +18,7 @@ import {
 
 import { authorize } from "../dist/server/authorize.js";
 import { requirePermission } from "../dist/server/require-permission.js";
-import { createRole, grantPermissionToRole, assignRole } from "../dist/server/admin.js";
+import { createRole, grantPermissionToRole, assignRole, listAssignableRoles } from "../dist/server/admin.js";
 import {
   buildPermissionRegistry,
   setActivePermissionRegistry,
@@ -276,4 +277,79 @@ test("DENY is logged; ALLOW is NOT logged", async () => {
     .filter((e) => e && e.proteusAudit === true);
   assert.equal(audits.filter((e) => e.type === "access.decision.denied").length, 1);
   assert.ok(!audits.some((e) => String(e.type).startsWith("access.decision.allow")));
+});
+
+// ---------------------------------------------------------------------------
+// listAssignableRoles — the roles a normal invitation may grant (ADR-028)
+// ---------------------------------------------------------------------------
+
+test("listAssignableRoles: offers only roles Invites would accept — never OWNER, system, or grants-all — and only THIS tenant's", async () => {
+  await createTestRole({ tenantId: tenantA.id, key: "sysrole", isSystem: true });
+  await createTestRole({ tenantId: tenantA.id, key: "godrole", grantsAllInTenant: true });
+  await createTestRole({ tenantId: tenantB.id, key: "b-only" });
+
+  const roles = await listAssignableRoles({
+    actor: { userId: owner.id },
+    tenant: ctx(tenantA, owner.id),
+  });
+  const keys = roles.map((r) => r.key);
+  assert.ok(keys.includes("pilot"), "a plain custom role is offered");
+  for (const excluded of ["owner", "sysrole", "godrole", "b-only"]) {
+    assert.ok(!keys.includes(excluded), `${excluded} must not be offered`);
+  }
+  // minimal, safe projection only
+  for (const r of roles) assert.deepEqual(Object.keys(r).sort(), ["id", "key", "name"]);
+});
+
+test("listAssignableRoles: tenant-isolated — tenant B's owner sees tenant B's roles only, never tenant A's", async () => {
+  const roles = await listAssignableRoles({
+    actor: { userId: stranger.id },
+    tenant: ctx(tenantB, stranger.id),
+  });
+  const keys = roles.map((r) => r.key);
+  assert.ok(keys.includes("b-only"));
+  assert.ok(!keys.includes("pilot"), "another tenant's role must never appear");
+});
+
+test("listAssignableRoles: fails closed without proteus.access.assignment.write (a member whose role lacks it, and a user with no role)", async () => {
+  // `pilot` holds a role, but not the assignment permission
+  await assert.rejects(
+    () => listAssignableRoles({ actor: { userId: pilot.id }, tenant: ctx(tenantA, pilot.id) }),
+    (e) => e instanceof AccessDeniedError && e.permission === "proteus.access.assignment.write",
+  );
+  await assert.rejects(
+    () => listAssignableRoles({ actor: { userId: stranger.id }, tenant: ctx(tenantA, stranger.id) }),
+    AccessDeniedError,
+  );
+});
+
+test("listAssignableRoles: a non-owner granted proteus.access.assignment.write may list (no OWNER shortcut required)", async () => {
+  const assigner = await createTestUser();
+  try {
+    const role = await createRole({
+      actor: { userId: owner.id },
+      tenant: ctx(tenantA, owner.id),
+      key: "assigner",
+      name: "Assigner",
+    });
+    await grantPermissionToRole({
+      actor: { userId: owner.id },
+      tenant: ctx(tenantA, owner.id),
+      roleId: role.id,
+      permission: "proteus.access.assignment.write",
+    });
+    await assignRole({
+      actor: { userId: owner.id },
+      tenant: ctx(tenantA, owner.id),
+      targetUserId: assigner.id,
+      roleId: role.id,
+    });
+    const roles = await listAssignableRoles({
+      actor: { userId: assigner.id },
+      tenant: ctx(tenantA, assigner.id),
+    });
+    assert.ok(roles.some((r) => r.key === "pilot"));
+  } finally {
+    await deleteTestUser(assigner.id);
+  }
 });

@@ -8,15 +8,23 @@ import { useTranslations } from "next-intl";
 
 import { signUp } from "@proteus/auth/client";
 import { Button, Input, Label } from "@proteus/ui";
+import { postAuthDestination, withReturnTo } from "@/lib/return-to";
 
 const MIN_PASSWORD_LENGTH = 8;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function SignupForm() {
+export function SignupForm({
+  returnTo = null,
+  defaultEmail = "",
+}: {
+  /** A server-validated, app-relative continuation (see `lib/return-to.ts`). */
+  returnTo?: string | null;
+  defaultEmail?: string;
+}) {
   const router = useRouter();
   const t = useTranslations("auth.signup");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +56,10 @@ export function SignupForm() {
       email,
       password,
       // Where Better Auth redirects the browser after the verification
-      // email's link is clicked — see /verify-email.
-      callbackURL: "/verify-email",
+      // email's link is clicked — see /verify-email. The continuation rides
+      // along so verifying (possibly in another tab/device) still lands the
+      // user back where they were going.
+      callbackURL: withReturnTo("/verify-email", returnTo),
     });
     setIsSubmitting(false);
 
@@ -58,7 +68,7 @@ export function SignupForm() {
       return;
     }
 
-    router.push("/");
+    router.push(postAuthDestination(returnTo));
     router.refresh();
   }
 
@@ -139,7 +149,7 @@ export function SignupForm() {
 
       <p className="text-center text-sm text-muted-foreground">
         {t("haveAccount")}{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href={withReturnTo("/login", returnTo, { email: email || null })} className="font-medium text-primary hover:underline">
           {t("signIn")}
         </Link>
       </p>

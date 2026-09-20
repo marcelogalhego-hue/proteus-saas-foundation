@@ -38,7 +38,7 @@ test("the Members page resolves TenantContext via @proteus/tenancy — never con
 
 test("the Members page gates reads through requirePermission(\"proteus.directory.read\") and (\"proteus.invite.read\") from the canonical lib/permissions.ts seam — never @proteus/access/server directly", () => {
   const src = read(PAGE);
-  assert.match(src, /import \{ authorize, requirePermission \} from "@\/lib\/permissions"/);
+  assert.match(src, /import \{ authorize, listAssignableRoles, requirePermission \} from "@\/lib\/permissions"/);
   assert.doesNotMatch(src, /@proteus\/access\/server/);
   assert.match(src, /requirePermission\(\{ actor, tenant, permission: "proteus\.directory\.read" \}\)/);
   assert.match(src, /requirePermission\(\{ actor, tenant, permission: "proteus\.invite\.read" \}\)/);
@@ -57,7 +57,7 @@ test("the invite-management UI (create button, revoke buttons) is gated by a non
   const src = read(PAGE);
   assert.match(src, /const inviteDecision = await authorize\(\{ actor, tenant, permission: "proteus\.invite\.write" \}\)/);
   assert.match(src, /const canManageInvites = inviteDecision\.allowed/);
-  assert.match(src, /canManageInvites \? <InviteMemberSheet \/> : null/);
+  assert.match(src, /canManageInvites \? \(\s*<InviteMemberSheet roles=/);
 });
 
 test("no route/component in this slice hardcodes a role check — authorization always goes through authorize()/requirePermission()", () => {
@@ -124,7 +124,7 @@ test("a mail-send failure is caught SEPARATELY from an InviteError, and never cr
     src.indexOf("export async function createTenantInviteAction"),
     src.indexOf("export async function revokeTenantInviteAction"),
   );
-  const createIndex = fnBody.indexOf("invites.createInvite(tenant, { email })");
+  const createIndex = fnBody.indexOf("invites.createInvite(tenant, {");
   const sendMailIndex = fnBody.indexOf("await sendMail(");
   const innerCatchIndex = fnBody.indexOf("} catch {");
   const outerCatchIndex = fnBody.lastIndexOf("} catch (err) {");
@@ -140,7 +140,7 @@ test("on mail-send failure, the already-committed invite's acceptUrl is returned
   assert.match(src, /return \{ ok: true, emailDelivered: false, acceptUrl \}/);
   // the accept URL is captured right after createInvite succeeds — before
   // the mail attempt — so it survives regardless of what sendMail does
-  const acceptUrlAssignIndex = src.indexOf("acceptUrl = `${baseUrl}/invite/${rawToken}`");
+  const acceptUrlAssignIndex = src.indexOf("acceptUrl = `${brand.baseUrl}/invite/${rawToken}`");
   const sendMailIndex = src.indexOf("await sendMail(");
   assert.ok(acceptUrlAssignIndex > 0 && acceptUrlAssignIndex < sendMailIndex);
 });
@@ -187,4 +187,69 @@ test("this slice never imports @prisma/client, better-auth, or an @proteus/datab
     assert.doesNotMatch(src, /better-auth/, rel);
     assert.doesNotMatch(src, /@proteus\/database\//, rel);
   }
+});
+
+// --- optional role at invite time (proteus.invite.write + proteus.access.assignment.write) ---
+
+const SHEET = "components/workspace/invite-member-sheet.tsx";
+
+test("a role-less invitation needs only proteus.invite.write — the assignment permission is checked ONLY when a roleId is supplied", () => {
+  const src = read(ACTIONS);
+  const body = src.slice(
+    src.indexOf("export async function createTenantInviteAction"),
+    src.indexOf("export async function revokeTenantInviteAction"),
+  );
+  // invite.write is unconditional
+  assert.match(body, /permission: "proteus\.invite\.write"/);
+  // assignment.write sits inside an `if (requestedRoleId)` guard
+  assert.match(
+    body,
+    /if \(requestedRoleId\) \{\s*try \{\s*await requirePermission\(\{ actor, tenant, permission: "proteus\.access\.assignment\.write" \}\);/,
+  );
+  assert.match(body, /const requestedRoleId = typeof roleId === "string" && roleId\.length > 0 \? roleId : null;/);
+});
+
+test("with a roleId, assignment.write is enforced server-side BEFORE createInvite, and a denial returns its reason without creating anything", () => {
+  const src = read(ACTIONS);
+  const body = src.slice(
+    src.indexOf("export async function createTenantInviteAction"),
+    src.indexOf("export async function revokeTenantInviteAction"),
+  );
+  const inviteWrite = body.indexOf('permission: "proteus.invite.write"');
+  const assignWrite = body.indexOf('permission: "proteus.access.assignment.write"');
+  const createInvite = body.indexOf("invites.createInvite(");
+  assert.ok(inviteWrite > 0 && inviteWrite < assignWrite && assignWrite < createInvite, "invite.write, then assignment.write, then createInvite");
+  const guard = body.slice(assignWrite, createInvite);
+  assert.match(guard, /err instanceof AccessDeniedError\) return \{ ok: false, reason: err\.reason \}/);
+});
+
+test("the selected role is revalidated by the existing Invites contract — the action passes roleId straight to createInvite and adds no role logic of its own", () => {
+  const src = read(ACTIONS);
+  assert.match(src, /invites\.createInvite\(tenant, \{\s*email,\s*roleId: requestedRoleId,\s*\}\)/);
+  assert.doesNotMatch(src, /roleIsAssignable|grantsAllInTenant|isSystem|"owner"/);
+});
+
+test("the page offers roles only to an actor who may manage invites AND holds assignment.write, from the self-gated listAssignableRoles (no role editor, no hardcoded roles)", () => {
+  const src = read(PAGE);
+  assert.match(src, /import \{[^}]*\blistAssignableRoles\b[^}]*\} from "@\/lib\/permissions"/);
+  assert.doesNotMatch(src, /@proteus\/access\/server/);
+  assert.match(
+    src,
+    /const assignDecision = canManageInvites\s*\? await authorize\(\{ actor, tenant, permission: "proteus\.access\.assignment\.write" \}\)\s*: null;/,
+  );
+  assert.match(src, /assignDecision\?\.allowed\s*\? await listAssignableRoles\(\{ actor, tenant \}\)\s*: \[\]/);
+  assert.match(src, /<InviteMemberSheet roles=\{assignableRoles\.map\(\(r\) => \(\{ id: r\.id, name: r\.name \}\)\)\} \/>/);
+  for (const rel of [PAGE, SHEET, ACTIONS]) {
+    assert.doesNotMatch(read(rel), /createRole|grantPermissionToRole|assignRole|unassignRole/, `${rel}: no role editor in this slice`);
+  }
+});
+
+test("the invite sheet's role selector is optional: rendered only when roles exist, defaults to 'No role' (sent as null), and shows nothing role-related otherwise", () => {
+  const src = read(SHEET);
+  assert.match(src, /roles = \[\],/);
+  assert.match(src, /\{roles\.length > 0 \? \(/);
+  assert.match(src, /const NO_ROLE = "__none__";/);
+  assert.match(src, /createTenantInviteAction\(email, roleId === NO_ROLE \? null : roleId\)/);
+  assert.match(src, /<SelectItem value=\{NO_ROLE\}>\{t\("inviteForm\.noRole"\)\}<\/SelectItem>/);
+  assert.match(src, /setRoleId\(NO_ROLE\)/, "the choice resets when the sheet closes");
 });

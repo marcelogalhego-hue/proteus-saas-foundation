@@ -103,6 +103,18 @@ test("createInvite: an existing ready installation (Platform Admin already assig
   assert.equal(invite.status, "PENDING");
 });
 
+// ---- tenant display name (ADR-028) ---------------------------------------
+
+test("createInvite / resendInvite return the tenant's DISPLAY name (Tenant.name), never the slug, and only for the caller's own tenant", async () => {
+  const a = await svc.createInvite(ctxA(), { email: `dn-a-${Date.now()}@invite.test` });
+  assert.equal(a.tenantName, "IS A");
+  assert.notEqual(a.tenantName, tenantA.slug);
+  const b = await svc.createInvite(ctxB(), { email: `dn-b-${Date.now()}@invite.test` });
+  assert.equal(b.tenantName, "IS B");
+  const again = await svc.resendInvite(ctxA(), a.invite.id);
+  assert.equal(again.tenantName, "IS A");
+});
+
 // ---- createInvite -----------------------------------------------------
 
 test("createInvite: returns {invite, rawToken}; DTO has no tokenHash; DB stores only the hash; audit written", async () => {

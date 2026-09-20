@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { sendVerificationEmail } from "@proteus/auth/client";
 import { Button } from "@proteus/ui";
+import { withReturnTo } from "@/lib/return-to";
 
 /**
  * Shared "resend verification email" action — used both in the App Shell's
@@ -15,9 +16,12 @@ import { Button } from "@proteus/ui";
 export function ResendVerificationButton({
   email,
   size = "sm",
+  returnTo = null,
 }: {
   email: string;
   size?: "sm" | "lg";
+  /** A server-validated, app-relative continuation (see `lib/return-to.ts`). */
+  returnTo?: string | null;
 }) {
   const [isSending, setIsSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -25,7 +29,7 @@ export function ResendVerificationButton({
 
   async function handleClick() {
     setIsSending(true);
-    await sendVerificationEmail({ email, callbackURL: "/verify-email" });
+    await sendVerificationEmail({ email, callbackURL: withReturnTo("/verify-email", returnTo) });
     setIsSending(false);
     setSent(true);
   }

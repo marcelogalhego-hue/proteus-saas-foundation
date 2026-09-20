@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { verifyTwoFactorTotp, verifyTwoFactorBackupCode } from "@proteus/auth/client";
 import { Button, Input, Label } from "@proteus/ui";
+import { postAuthDestination } from "@/lib/return-to";
 
 /**
  * The login-time 2FA challenge. Reachable by anyone (no server guard — see
@@ -17,7 +18,7 @@ import { Button, Input, Label } from "@proteus/ui";
  * `INVALID_TWO_FACTOR_COOKIE`. There is no bypass here to protect on the
  * client — the protection is that server-side cookie, not this form.
  */
-export function TwoFactorChallengeForm() {
+export function TwoFactorChallengeForm({ returnTo = null }: { returnTo?: string | null }) {
   const router = useRouter();
   const t = useTranslations("auth.twoFactorChallenge");
   const [useBackupCode, setUseBackupCode] = useState(false);
@@ -44,7 +45,7 @@ export function TwoFactorChallengeForm() {
       return;
     }
 
-    router.push("/");
+    router.push(postAuthDestination(returnTo));
     router.refresh();
   }
 
