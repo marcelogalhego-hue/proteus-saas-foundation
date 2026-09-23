@@ -2,7 +2,9 @@ import type { TenantStatus, UserAccessScope } from "@prisma/client";
 
 import {
   bootstrapOwnerAccess,
+  ensureDefaultTenantRoles as ensureDefaultTenantRolesCP,
   syncPermissionRegistry as syncPermissionRegistryCP,
+  type DefaultTenantRolesResult,
   type PermissionRegistryEntry,
   type RegistrySyncSummary,
   type SystemAuditContext,
@@ -151,6 +153,15 @@ export interface SystemDataAccess {
    * `TenantMembership` currently exists — it never revokes one to comply.
    */
   setUserAccessScope(input: { userId: string; accessScope: UserAccessScope }): Promise<void>;
+  /**
+   * Ensure a tenant's default ADMIN/MEMBER roles exist (Tenant Roles v1,
+   * ADR-029) — idempotent and additive; never creates, changes, or removes a
+   * `TenantMembership` or `RoleAssignment`. A NEW tenant already gets this
+   * automatically from `provisionTenantWithOwnerAccess`; this is the
+   * SANCTIONED, no-SQL backfill for a tenant provisioned before ADR-029 (or
+   * one provisioned without Access at all via the bare `provisionTenant`).
+   */
+  ensureDefaultTenantRoles(input: { tenantId: string }): Promise<DefaultTenantRolesResult>;
 }
 
 export function createSystemDataAccess(ctx: SystemOperationContext): SystemDataAccess {
@@ -333,6 +344,26 @@ export function createSystemDataAccess(ctx: SystemOperationContext): SystemDataA
         ],
       });
       audit("system.platform.user_access_scope.changed", undefined, { userId, accessScope });
+    },
+
+    async ensureDefaultTenantRoles({ tenantId }) {
+      const result = await ensureDefaultTenantRolesCP({
+        tenantId,
+        systemAuditEvents: [
+          sysEvent("proteus.tenant.default_roles.ensured", {
+            targetTenantId: tenantId,
+            resourceType: "tenant",
+            resourceId: tenantId,
+            metadata: { tenantId },
+          }),
+        ],
+      });
+      audit("system.tenant.default_roles.ensured", tenantId, {
+        adminRoleId: result.adminRoleId,
+        memberRoleId: result.memberRoleId,
+        adminPermissionsGranted: result.adminPermissionsGranted,
+      });
+      return result;
     },
   };
 }

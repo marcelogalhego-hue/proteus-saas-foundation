@@ -1,6 +1,6 @@
 import type { TenantStatus, TenantMembershipStatus } from "@prisma/client";
 
-import { insertOwnerAccessTx } from "./access-control-plane.js";
+import { insertDefaultTenantRolesTx, insertOwnerAccessTx } from "./access-control-plane.js";
 import {
   recordSystemAuditEventTx,
   type SystemAuditWriteInput,
@@ -147,6 +147,10 @@ export async function insertTenantWithOwnerAndAccess(input: {
       tenantId: input.tenantId,
       ownerUserId: input.ownerUserId,
     });
+    // Tenant Roles v1 (ADR-029): every tenant provisioned with real Access
+    // also gets the default ADMIN/MEMBER roles, in the SAME transaction —
+    // never a separate step that could leave a tenant with OWNER only.
+    await insertDefaultTenantRolesTx(tx, { tenantId: input.tenantId });
     for (const e of input.systemAuditEvents ?? []) {
       await recordSystemAuditEventTx(tx, e);
     }

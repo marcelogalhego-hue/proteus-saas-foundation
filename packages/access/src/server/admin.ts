@@ -5,9 +5,10 @@ import {
   roleIsAssignable,
   type RoleRow,
 } from "@proteus/database/access";
+
 import type { TenantContext } from "@proteus/tenancy";
 
-import { AccessError } from "../errors.js";
+import { AccessError, RoleNotAssignableError } from "../errors.js";
 import { getActivePermissionRegistry } from "../registry.js";
 import { isReservedRoleKey, isValidRoleKey } from "../roles.js";
 import { logAccessMutation } from "./audit.js";
@@ -136,7 +137,15 @@ export async function assignRole(
     permission: "proteus.access.assignment.write",
     correlationId: input.correlationId,
   });
-  await createAccessRepository(input.tenant).assignRole(input.targetUserId, input.roleId);
+  const repo = createAccessRepository(input.tenant);
+  // Unconditional (ADR-029) — see RoleNotAssignableError's doc comment. Read
+  // fresh inside this call, never cached, so a role edited after being
+  // fetched elsewhere is still re-checked against its CURRENT shape.
+  const role = await repo.findRoleById(input.roleId);
+  if (!roleIsAssignable(role)) {
+    throw new RoleNotAssignableError(input.roleId);
+  }
+  await repo.assignRole(input.targetUserId, input.roleId);
   logAccessMutation({
     type: "access.role.assigned",
     actorUserId: actorId(input.actor),

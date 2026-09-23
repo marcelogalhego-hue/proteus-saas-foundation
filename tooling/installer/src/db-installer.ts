@@ -73,6 +73,15 @@ export interface InstallerDb {
     input: { userId: string; assignedBy: string | null },
     ctx: SystemOperationContext,
   ): Promise<PlatformAdminInfo>;
+  /** Every Tenant, for iterating (e.g. the default-roles backfill). */
+  runListAllTenants(
+    ctx: SystemOperationContext,
+  ): Promise<Array<{ id: string; slug: string; name: string; status: string; createdAt: Date }>>;
+  /** Ensure a tenant's default ADMIN/MEMBER roles exist (ADR-029). Idempotent; never touches memberships/assignments. */
+  runEnsureDefaultTenantRoles(
+    input: { tenantId: string },
+    ctx: SystemOperationContext,
+  ): Promise<{ adminRoleId: string; memberRoleId: string; adminPermissionsGranted: number }>;
   readAllPermissionDefinitions(): Promise<Array<{ id: string; active: boolean }>>;
   readAppliedMigrations(): Promise<{ count: number; latest: string | null }>;
   pingDatabase(): Promise<boolean>;
@@ -89,6 +98,8 @@ export async function realInstallerDb(): Promise<InstallerDb> {
     runBootstrapOwnerAccess: mod.runBootstrapOwnerAccess.bind(mod),
     runGetPlatformAdmin: mod.runGetPlatformAdmin.bind(mod),
     runAssignPlatformAdmin: mod.runAssignPlatformAdmin.bind(mod),
+    runListAllTenants: mod.runListAllTenants.bind(mod),
+    runEnsureDefaultTenantRoles: mod.runEnsureDefaultTenantRoles.bind(mod),
     readAllPermissionDefinitions: mod.readAllPermissionDefinitions.bind(mod),
     readAppliedMigrations: mod.readAppliedMigrations.bind(mod),
     pingDatabase: mod.pingDatabase.bind(mod),

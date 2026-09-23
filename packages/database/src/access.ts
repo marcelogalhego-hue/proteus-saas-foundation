@@ -40,6 +40,9 @@ export {
   findPermissionDefinition,
   listActivePermissionIds,
   OWNER_ROLE_KEY,
+  ADMIN_ROLE_KEY,
+  MEMBER_ROLE_KEY,
+  DEFAULT_ADMIN_PERMISSION_IDS,
   type PermissionDefinitionRow,
 } from "./access-control-plane.js";
 

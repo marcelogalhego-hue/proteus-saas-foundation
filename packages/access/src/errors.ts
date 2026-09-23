@@ -28,6 +28,28 @@ export class AccessError extends Error {
 }
 
 /**
+ * Thrown by `assignRole()` when `roleId` refers to the built-in OWNER role, a
+ * system role, or a role with `grantsAllInTenant` (ADR-029). This is
+ * UNCONDITIONAL — even the caller's own OWNER status does not bypass it: the
+ * generic role-assignment admin surface can never create a second OWNER or
+ * hand out a grants-all role. OWNER assignment/replacement only ever happens
+ * through the dedicated, audited bootstrap/recovery path
+ * (`insertOwnerAccessTx` / `restoreOwnerAccessTx`, reached only via
+ * `SystemDataAccess`), never here — the exact same rule Invites already
+ * enforces for invitation-time role grants (`roleIsAssignable`, shared from
+ * `@proteus/database`).
+ */
+export class RoleNotAssignableError extends Error {
+  constructor(readonly roleId: string) {
+    super(
+      `Role "${roleId}" cannot be assigned through this operation — the built-in OWNER, a system role, and a ` +
+        `grants-all role are never assignable here.`,
+    );
+    this.name = "RoleNotAssignableError";
+  }
+}
+
+/**
  * Thrown by `requirePermission()` on a normal deny. Carries the stable
  * `reason` code and the permission that was checked — nothing sensitive.
  */

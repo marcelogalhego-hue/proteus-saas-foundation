@@ -29,6 +29,8 @@ export {
   runBootstrapOwnerAccess,
   runGetPlatformAdmin,
   runAssignPlatformAdmin,
+  runListAllTenants,
+  runEnsureDefaultTenantRoles,
   readAllPermissionDefinitions,
   readAppliedMigrations,
   pingDatabase,

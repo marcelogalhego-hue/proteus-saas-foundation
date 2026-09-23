@@ -145,6 +145,26 @@ export async function runAssignPlatformAdmin(
   return createSystemDataAccess(ctx).assignPlatformAdmin(input);
 }
 
+/** Every Tenant (id/slug/name/status) — read-only, for iterating tenants (e.g. the default-roles backfill). */
+export async function runListAllTenants(
+  ctx: SystemOperationContext,
+): Promise<ReadonlyArray<{ id: string; slug: string; name: string; status: string; createdAt: Date }>> {
+  return createSystemDataAccess(ctx).listAllTenants();
+}
+
+/**
+ * Ensure a tenant's default ADMIN/MEMBER roles exist (Tenant Roles v1,
+ * ADR-029) — idempotent, additive, never touches a `TenantMembership` or
+ * `RoleAssignment`. The sanctioned, no-SQL backfill for a tenant provisioned
+ * before ADR-029.
+ */
+export async function runEnsureDefaultTenantRoles(
+  input: { tenantId: string },
+  ctx: SystemOperationContext,
+): Promise<{ adminRoleId: string; memberRoleId: string; adminPermissionsGranted: number }> {
+  return createSystemDataAccess(ctx).ensureDefaultTenantRoles(input);
+}
+
 /** Read-only: every `permission_definition` row's id + active flag (dry-run diff input). */
 export async function readAllPermissionDefinitions(): Promise<
   Array<{ id: string; active: boolean }>

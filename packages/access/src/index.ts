@@ -22,7 +22,7 @@ export {
   type AccessDecision,
 } from "./reason-codes.js";
 
-export { AccessError, AccessDeniedError, type AccessErrorCode } from "./errors.js";
+export { AccessError, AccessDeniedError, RoleNotAssignableError, type AccessErrorCode } from "./errors.js";
 
 export {
   BUILTIN_ROLE_OWNER,

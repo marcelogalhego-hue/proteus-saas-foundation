@@ -858,6 +858,45 @@ export async function cmdPermissionsSync(env: Env, cli: ParsedCli): Promise<numb
 }
 
 // ---------------------------------------------------------------------------
+// tenant-roles:ensure
+// ---------------------------------------------------------------------------
+
+/**
+ * Tenant Roles v1 (ADR-029) — the sanctioned, no-SQL backfill: idempotently
+ * ensure every EXISTING tenant has the default ADMIN/MEMBER roles (with
+ * ADMIN's default permission grant). A brand-new tenant already gets this
+ * automatically at provisioning; this command is only for tenants created
+ * before ADR-029 (or via the bare, access-less `provisionTenant`). It never
+ * creates, changes, or removes a `TenantMembership` or `RoleAssignment` —
+ * safe to re-run any number of times, including on tenants it already fixed.
+ */
+export async function cmdTenantRolesEnsure(env: Env, cli: ParsedCli): Promise<number> {
+  const db = await (env.installerDb ?? realInstallerDb)();
+  const ctx = systemContext("tenant-roles:ensure", newCorrelationId());
+  const tenants = await db.runListAllTenants(ctx);
+
+  if (cli.flags.dryRun) {
+    log(env, `[dry-run] would ensure default roles (admin/member) for ${tenants.length} tenant(s).`);
+    log(env, "DRY RUN — nothing was changed.");
+    return OK;
+  }
+
+  let created = 0;
+  for (const tenant of tenants) {
+    const result = await db.runEnsureDefaultTenantRoles({ tenantId: tenant.id }, ctx);
+    if (result.adminPermissionsGranted > 0) created++;
+    log(
+      env,
+      `  ✓ ${tenant.slug}: admin role ${result.adminRoleId}, member role ${result.memberRoleId}` +
+        (result.adminPermissionsGranted > 0 ? ` (+${result.adminPermissionsGranted} admin permission grant(s))` : " (already up to date)"),
+    );
+  }
+  log(env, `
+tenant-roles:ensure: ${tenants.length} tenant(s) checked, ${created} updated.`);
+  return OK;
+}
+
+// ---------------------------------------------------------------------------
 // tenant:bootstrap
 // ---------------------------------------------------------------------------
 
@@ -1169,6 +1208,7 @@ export function commandHelp(): string {
     "  platform-admin:set   assign/replace the installation's Platform Admin (--email)",
     "  doctor               check the health of this installation (--json for CI)",
     "  permissions:sync     reload the permission catalogue (--dry-run to preview)",
+    "  tenant-roles:ensure  backfill default ADMIN/MEMBER roles on existing tenants (--dry-run to preview)",
     "  test-db:init         provision the dedicated test database (ADR-026; required for DB-writing tests)",
     "  prepare              compile the installer once, up front (optional)",
     "",

@@ -42,6 +42,35 @@ export interface SystemAuditContext {
 /** The built-in owner role's frozen machine key (mirrors `@proteus/access`). */
 export const OWNER_ROLE_KEY = "owner";
 
+/**
+ * Tenant Roles v1 (ADR-029) — the two DEFAULT, non-owner built-in roles every
+ * tenant is provisioned with, alongside OWNER. Neither is `isSystem` or
+ * `grantsAllInTenant`: both are ordinary, editable/re-assignable roles (an
+ * OWNER may grant/revoke their permissions or unassign them like any other
+ * role) — only their EXISTENCE and starting permission grant are Foundation
+ * defaults, not a protected/undeletable shape like OWNER.
+ */
+export const ADMIN_ROLE_KEY = "admin";
+export const MEMBER_ROLE_KEY = "member";
+
+/**
+ * ADMIN's default permission grant (ADR-029) — day-to-day tenant
+ * administration only: the member directory, tenant invitations (read,
+ * create/revoke, and — because inviting with a role requires it — assigning
+ * one of the tenant's own non-owner roles). Deliberately EXCLUDES
+ * `proteus.access.role.write` (creating roles / changing what any role
+ * grants) — that stays OWNER-only-by-default, matching "must not receive
+ * OWNER-only authority." Foundation permission ids only — no Product
+ * permission is ever in this list, so a Product's own permissions are never
+ * auto-granted to ADMIN.
+ */
+export const DEFAULT_ADMIN_PERMISSION_IDS: readonly string[] = Object.freeze([
+  "proteus.directory.read",
+  "proteus.invite.read",
+  "proteus.invite.write",
+  "proteus.access.assignment.write",
+]);
+
 export interface PermissionDefinitionRow {
   readonly id: string;
   readonly namespace: string;
@@ -170,6 +199,95 @@ export async function syncPermissionRegistry(
 export interface OwnerBootstrapResult {
   readonly roleId: string;
   readonly assignmentId: string;
+}
+
+export interface DefaultTenantRolesResult {
+  readonly adminRoleId: string;
+  readonly memberRoleId: string;
+  /** How many of `DEFAULT_ADMIN_PERMISSION_IDS` were newly granted this call — 0 on a pure re-run. */
+  readonly adminPermissionsGranted: number;
+}
+
+/**
+ * Ensure the tenant's two DEFAULT roles (ADMIN, MEMBER) exist, with ADMIN
+ * holding its default permission grant — inside an already-open transaction.
+ * Idempotent and additive, the same shape as {@link restoreOwnerAccessTx}:
+ * safe to call on a brand-new tenant (provisioning) OR an existing one
+ * (backfill) any number of times. It NEVER creates, changes, or removes a
+ * `TenantMembership` or a `RoleAssignment` — only the two `Role` rows and
+ * ADMIN's `RolePermission` grants. A tenant that already has roles keyed
+ * "admin"/"member" is left exactly as it is (including if an operator later
+ * edited their permissions or renamed them) — this only fills in what is
+ * MISSING, never overwrites.
+ */
+export async function insertDefaultTenantRolesTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    tenantId: string;
+    systemAuditEvents?: readonly SystemAuditWriteInput[];
+  },
+): Promise<DefaultTenantRolesResult> {
+  const { tenantId } = input;
+
+  async function ensureRole(key: string, name: string, description: string): Promise<string> {
+    const existing = await tx.role.findUnique({ where: { tenantId_key: { tenantId, key } } });
+    if (existing) return existing.id;
+    const id = newId();
+    await tx.role.create({
+      data: { id, tenantId, key, name, description, isSystem: false, grantsAllInTenant: false },
+    });
+    return id;
+  }
+
+  const adminRoleId = await ensureRole(
+    ADMIN_ROLE_KEY,
+    "Admin",
+    "Delegated tenant administrator: manages members, invitations, and non-owner role assignments.",
+  );
+  const memberRoleId = await ensureRole(
+    MEMBER_ROLE_KEY,
+    "Member",
+    "Ordinary tenant member. No administrative permissions by default.",
+  );
+
+  // Grant only permission ids CURRENTLY ACTIVE in the global catalog
+  // (`permission_definition` — `RolePermission.permissionId` has a FK to
+  // it). A tenant provisioned before the deploy-time `permissions:sync`
+  // step has registered these ids simply has fewer grants for now, never a
+  // failure — re-running this (via `ensureDefaultTenantRoles` /
+  // `tenant-roles:ensure`) after the catalog catches up fills in the rest,
+  // since this whole function is additive and re-runnable.
+  let adminPermissionsGranted = 0;
+  for (const permissionId of DEFAULT_ADMIN_PERMISSION_IDS) {
+    const definition = await tx.permissionDefinition.findUnique({
+      where: { id: permissionId },
+      select: { active: true },
+    });
+    if (!definition?.active) continue;
+    const already = await tx.rolePermission.findFirst({
+      where: { tenantId, roleId: adminRoleId, permissionId },
+      select: { id: true },
+    });
+    if (already) continue;
+    await tx.rolePermission.create({
+      data: { id: newId(), tenantId, roleId: adminRoleId, permissionId },
+    });
+    adminPermissionsGranted++;
+  }
+
+  for (const e of input.systemAuditEvents ?? []) {
+    await recordSystemAuditEventTx(tx, e);
+  }
+  return { adminRoleId, memberRoleId, adminPermissionsGranted };
+}
+
+/** Open a transaction just for ensuring the default tenant roles (tenant already exists). */
+export async function ensureDefaultTenantRoles(input: {
+  tenantId: string;
+  systemAuditEvents?: readonly SystemAuditWriteInput[];
+}): Promise<DefaultTenantRolesResult> {
+  const prisma: PrismaClient = getBasePrismaClient();
+  return prisma.$transaction((tx) => insertDefaultTenantRolesTx(tx, input));
 }
 
 /**
