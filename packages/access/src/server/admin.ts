@@ -164,10 +164,18 @@ export async function unassignRole(
     permission: "proteus.access.assignment.write",
     correlationId: input.correlationId,
   });
-  const count = await createAccessRepository(input.tenant).unassignRole(
-    input.targetUserId,
-    input.roleId,
-  );
+  const repo = createAccessRepository(input.tenant);
+  // Symmetric with assignRole's guard (ADR-029/ADR-030) — unconditional,
+  // regardless of the caller's own authority: this generic surface can
+  // never strip OWNER (or a system/grants-all role) from anyone, even when
+  // more than one OWNER exists and the database-level LastOwnerRemovalError
+  // alone would not stop it. OWNER's assignment can only ever be changed via
+  // the dedicated bootstrap/recovery path (`SystemDataAccess`).
+  const role = await repo.findRoleById(input.roleId);
+  if (!roleIsAssignable(role)) {
+    throw new RoleNotAssignableError(input.roleId);
+  }
+  const count = await repo.unassignRole(input.targetUserId, input.roleId);
   logAccessMutation({
     type: "access.role.unassigned",
     actorUserId: actorId(input.actor),
@@ -211,4 +219,46 @@ export async function listAssignableRoles(input: AdminBase): Promise<AssignableR
   return roles
     .filter((r) => roleIsAssignable(r))
     .map((r) => ({ id: r.id, key: r.key, name: r.name }));
+}
+
+/**
+ * A role currently assigned to some member, as shown back to an admin
+ * managing that member's access. `protected` is true for OWNER, any system
+ * role, or any grants-all role — the UI must never offer removing one of
+ * these (and `unassignRole` refuses it unconditionally regardless).
+ */
+export interface MemberRole extends AssignableRole {
+  readonly protected: boolean;
+}
+
+/**
+ * The roles `targetUserId` currently holds in this tenant (Manage Member
+ * Access v1) — the read half of the same aggregate `assignRole`/`unassignRole`
+ * mutate. Gated by `proteus.access.assignment.write`, the SAME permission
+ * that gates seeing/using `listAssignableRoles` and performing the
+ * assign/unassign itself: whoever may change a member's roles may see what
+ * they currently are. Tenant-scoped by construction; no membership is
+ * fabricated for a Platform Admin override target — this reflects only real
+ * `RoleAssignment` rows.
+ */
+export async function listMemberRoles(
+  input: AdminBase & { targetUserId: string },
+): Promise<MemberRole[]> {
+  await requirePermission({
+    actor: input.actor,
+    tenant: input.tenant,
+    permission: "proteus.access.assignment.write",
+    correlationId: input.correlationId,
+  });
+  const repo = createAccessRepository(input.tenant);
+  const assignments = await repo.listAssignmentsForUser(input.targetUserId);
+  if (assignments.length === 0) return [];
+  const roles = await repo.listRoles();
+  const roleById = new Map(roles.map((r) => [r.id, r]));
+  const held: RoleRow[] = [];
+  for (const a of assignments) {
+    const role = roleById.get(a.roleId);
+    if (role) held.push(role);
+  }
+  return held.map((r) => ({ id: r.id, key: r.key, name: r.name, protected: !roleIsAssignable(r) }));
 }

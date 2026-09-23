@@ -1,11 +1,14 @@
 import "server-only";
 
 import {
+  assignRole as baseAssignRole,
   authorize as baseAuthorize,
   buildPermissionRegistry,
   ensureActivePermissionRegistry,
   listAssignableRoles as baseListAssignableRoles,
+  listMemberRoles as baseListMemberRoles,
   requirePermission as baseRequirePermission,
+  unassignRole as baseUnassignRole,
   type AuthorizeInput,
 } from "@proteus/access/server";
 import { PROTEUS_ACCESS_PERMISSIONS } from "@proteus/access";
@@ -54,4 +57,11 @@ export const authorize = baseAuthorize;
 // Self-gated on `proteus.access.assignment.write` — re-exported here so it, like
 // every other authorization entrypoint, runs after the registry is ensured.
 export const listAssignableRoles = baseListAssignableRoles;
+// Manage Member Access v1 (ADR-030) — the read/mutate pair behind the
+// Members page's "Manage access" action. Both self-gate on
+// `proteus.access.assignment.write` and both refuse OWNER/system/grants-all
+// unconditionally (`RoleNotAssignableError`) — never a role editor.
+export const listMemberRoles = baseListMemberRoles;
+export const assignRole = baseAssignRole;
+export const unassignRole = baseUnassignRole;
 export type { AuthorizeInput };

@@ -8,8 +8,10 @@ import { listTenantMembers } from "@proteus/directory/server";
 import { createInviteService } from "@proteus/invites/server";
 import { AccessDeniedError } from "@proteus/access";
 import { authorize, listAssignableRoles, requirePermission } from "@/lib/permissions";
+import { listMemberRoles } from "@/lib/permissions";
 import { AppShell } from "@/components/shell/app-shell";
 import { InviteMemberSheet } from "@/components/workspace/invite-member-sheet";
+import { ManageAccessSheet } from "@/components/workspace/manage-access-sheet";
 import { RevokeInviteButton } from "@/components/workspace/revoke-invite-button";
 import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
@@ -85,11 +87,32 @@ export default async function WorkspaceMembersPage() {
     ? await listAssignableRoles({ actor, tenant })
     : [];
 
+  // Manage Member Access v1 (ADR-030) — deliberately a SEPARATE, independent
+  // `authorize()` check (not reused from `assignDecision` above, which is
+  // gated behind `canManageInvites`): assigning/removing a member's role
+  // here must not require `proteus.invite.write` too, only
+  // `proteus.access.assignment.write`. `listMemberRoles`/`listAssignableRoles`
+  // are both self-gated on that same permission regardless.
+  const manageAccessDecision = await authorize({ actor, tenant, permission: "proteus.access.assignment.write" });
+  const canManageAccess = manageAccessDecision.allowed;
+  const manageAccessAssignableRoles = canManageAccess ? await listAssignableRoles({ actor, tenant }) : [];
+
   const [{ members }, { invites: pendingInvites }, locale] = await Promise.all([
     listTenantMembers(tenant),
     invites.listInvites(tenant, { status: "PENDING" }),
     getLocale(),
   ]);
+
+  // One read per member — this tenant's member list is small in v1 (no
+  // pagination UI yet either); a bulk read is a future optimization, not a
+  // correctness requirement.
+  const memberRolesById = canManageAccess
+    ? new Map(
+        await Promise.all(
+          members.map(async (m) => [m.userId, await listMemberRoles({ actor, tenant, targetUserId: m.userId })] as const),
+        ),
+      )
+    : new Map();
 
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
@@ -118,6 +141,7 @@ export default async function WorkspaceMembersPage() {
                 <TableRow>
                   <TableHead>{tMembers("columnName")}</TableHead>
                   <TableHead>{tMembers("columnEmail")}</TableHead>
+                  {canManageAccess ? <TableHead className="text-right">{" "}</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -125,6 +149,15 @@ export default async function WorkspaceMembersPage() {
                   <TableRow key={member.userId}>
                     <TableCell className="font-medium">{member.name}</TableCell>
                     <TableCell className="text-muted-foreground">{member.email}</TableCell>
+                    {canManageAccess ? (
+                      <TableCell className="text-right">
+                        <ManageAccessSheet
+                          member={{ userId: member.userId, name: member.name }}
+                          currentRoles={memberRolesById.get(member.userId) ?? []}
+                          assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

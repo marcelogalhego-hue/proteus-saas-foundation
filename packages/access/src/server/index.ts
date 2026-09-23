@@ -24,7 +24,9 @@ export {
   assignRole,
   unassignRole,
   listAssignableRoles,
+  listMemberRoles,
   type AssignableRole,
+  type MemberRole,
 } from "./admin.js";
 
 export {

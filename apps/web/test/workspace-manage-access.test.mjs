@@ -1,0 +1,137 @@
+// Manage Member Access v1 (ADR-030) — extends the Members page with a
+// "Manage access" action. Source-level regex assertions only, mirroring
+// workspace-members.test.mjs's convention: the real authorization/
+// tenant-isolation/OWNER-protection BEHAVIOR is proven by the real-DB
+// suites in packages/access (test/manage-member-access.test.mjs); this file
+// verifies apps/web wires those capabilities correctly.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = (rel) => readFileSync(root + rel, "utf8");
+
+const PAGE = "app/workspace/members/page.tsx";
+const ACTIONS = "app/actions/tenant-members.ts";
+const SHEET = "components/workspace/manage-access-sheet.tsx";
+
+test("the Members page reads listMemberRoles from the canonical lib/permissions.ts seam — never @proteus/access/server directly", () => {
+  const src = read(PAGE);
+  assert.match(src, /import \{ listMemberRoles \} from "@\/lib\/permissions"/);
+  assert.doesNotMatch(src, /@proteus\/access\/server/);
+});
+
+test("Manage Access is gated by its OWN authorize() check for proteus.access.assignment.write — independent of canManageInvites", () => {
+  const src = read(PAGE);
+  assert.match(
+    src,
+    /const manageAccessDecision = await authorize\(\{ actor, tenant, permission: "proteus\.access\.assignment\.write" \}\);/,
+  );
+  assert.match(src, /const canManageAccess = manageAccessDecision\.allowed;/);
+  // NOT gated behind canManageInvites (unlike the invite-time assignDecision above it)
+  assert.doesNotMatch(src, /const manageAccessDecision = canManageInvites/);
+});
+
+test("the member table's \"Manage access\" column and sheet render only when canManageAccess is true", () => {
+  const src = read(PAGE);
+  assert.match(src, /\{canManageAccess \? <TableHead className="text-right">\{" "\}<\/TableHead> : null\}/);
+  assert.match(src, /\{canManageAccess \? \(\s*<TableCell className="text-right">\s*<ManageAccessSheet/);
+});
+
+test("each member row passes its own userId/name, current roles keyed by userId, and the shared assignable-roles list", () => {
+  const src = read(PAGE);
+  assert.match(src, /member=\{\{ userId: member\.userId, name: member\.name \}\}/);
+  assert.match(src, /currentRoles=\{memberRolesById\.get\(member\.userId\) \?\? \[\]\}/);
+  assert.match(src, /assignableRoles=\{manageAccessAssignableRoles\.map/);
+});
+
+test("memberRolesById is computed via listMemberRoles, one read per member, only when canManageAccess", () => {
+  const src = read(PAGE);
+  const idx = src.indexOf("const memberRolesById");
+  assert.ok(idx > 0);
+  const decl = src.slice(idx, src.indexOf(";", src.indexOf("new Map()", idx)) + 1);
+  assert.match(decl, /canManageAccess/);
+  assert.match(decl, /listMemberRoles\(\{ actor, tenant, targetUserId: m\.userId \}\)/);
+});
+
+test("tenant-members.ts: both actions re-establish the actor and TenantContext, and re-check proteus.access.assignment.write before mutating", () => {
+  const src = read(ACTIONS);
+  const occurrences = [...src.matchAll(/const actor = await getAuthenticatedActor\(headerList\)/g)];
+  assert.equal(occurrences.length, 2, "both actions must independently re-resolve the actor");
+  const permOccurrences = [...src.matchAll(/permission: "proteus\.access\.assignment\.write"/g)];
+  assert.equal(permOccurrences.length, 2);
+
+  const assignBody = src.slice(src.indexOf("export async function assignMemberRoleAction"), src.indexOf("export async function unassignMemberRoleAction"));
+  const unassignBody = src.slice(src.indexOf("export async function unassignMemberRoleAction"));
+  for (const [name, body] of [["assignMemberRoleAction", assignBody], ["unassignMemberRoleAction", unassignBody]]) {
+    const permIndex = body.indexOf('permission: "proteus.access.assignment.write"');
+    const mutateIndex = name === "assignMemberRoleAction" ? body.indexOf("await assignRole(") : body.indexOf("await unassignRole(");
+    assert.ok(permIndex > 0 && permIndex < mutateIndex, `${name} must check the permission before mutating`);
+  }
+});
+
+test("tenant-members.ts maps RoleNotAssignableError to the stable ROLE_NOT_ASSIGNABLE reason — no new bespoke error taxonomy, no silent crash", () => {
+  const src = read(ACTIONS);
+  assert.match(src, /import \{ AccessDeniedError, RoleNotAssignableError, type AccessDenyReason \} from "@proteus\/access"/);
+  const occurrences = [...src.matchAll(/err instanceof RoleNotAssignableError\) return \{ ok: false, reason: "ROLE_NOT_ASSIGNABLE" \}/g)];
+  assert.equal(occurrences.length, 2, "both actions must catch RoleNotAssignableError this way");
+});
+
+test("tenant-members.ts revalidates /workspace/members on every successful mutation", () => {
+  const src = read(ACTIONS);
+  const occurrences = [...src.matchAll(/revalidatePath\("\/workspace\/members"\)/g)];
+  assert.equal(occurrences.length, 2);
+});
+
+test("no route/component in this slice hardcodes a role check — authorization always goes through authorize()/requirePermission()", () => {
+  for (const rel of [PAGE, ACTIONS, SHEET]) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /role\s*===\s*["'`]OWNER["'`]/i, `${rel} must not hardcode a role check`);
+    assert.doesNotMatch(src, /accessBasis\s*===\s*["'`]PLATFORM_ADMIN_OVERRIDE["'`]/, `${rel} must not special-case the Platform Admin override`);
+  }
+});
+
+test("this slice never imports @prisma/client, better-auth, or an @proteus/database internal subpath directly, and no Product-specific naming appears", () => {
+  for (const rel of [PAGE, ACTIONS, SHEET]) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /@prisma\/client/, rel);
+    assert.doesNotMatch(src, /better-auth/, rel);
+    assert.doesNotMatch(src, /@proteus\/database\//, rel);
+    assert.doesNotMatch(src, /pilotapp/i, rel);
+  }
+});
+
+test("this slice creates and edits no role/permission definitions — no createRole/grantPermissionToRole/revokePermissionFromRole anywhere", () => {
+  for (const rel of [PAGE, ACTIONS, SHEET]) {
+    assert.doesNotMatch(read(rel), /createRole|grantPermissionToRole|revokePermissionFromRole/, `${rel}: no role editor in this slice`);
+  }
+});
+
+// --- the sheet itself: protected roles are never offered for removal -----
+
+test("the sheet renders a protected role (e.g. OWNER) as a plain badge with no toggle/remove control", () => {
+  const src = read(SHEET);
+  assert.match(src, /const protectedRoles = currentRoles\.filter\(\(r\) => r\.protected\);/);
+  const badgeBlock = src.slice(src.indexOf("{protectedRoles.map"), src.indexOf("{protectedRoles.map") + 200);
+  assert.match(badgeBlock, /<Badge/);
+  assert.doesNotMatch(badgeBlock, /onClick/, "a protected role's badge must carry no click handler");
+});
+
+test("the sheet computes assignedIds only from NON-protected current roles — a protected role can never be toggled off through this UI", () => {
+  const src = read(SHEET);
+  assert.match(src, /const assignedIds = new Set\(currentRoles\.filter\(\(r\) => !r\.protected\)\.map\(\(r\) => r\.id\)\);/);
+});
+
+test("the sheet toggles assign/unassign via the two server actions only, never a role editor", () => {
+  const src = read(SHEET);
+  assert.match(src, /import \{ assignMemberRoleAction, unassignMemberRoleAction \} from "@\/app\/actions\/tenant-members"/);
+  assert.match(src, /role\.assigned\s*\n?\s*\? await unassignMemberRoleAction\(member\.userId, role\.id\)\s*\n?\s*: await assignMemberRoleAction\(member\.userId, role\.id\)/);
+});
+
+test("the sheet shows an empty state for a role-less member (accepted an invite without a role) instead of erroring", () => {
+  const src = read(SHEET);
+  assert.match(src, /currentRoles\.length === 0/);
+  assert.match(src, /\{t\("noRoles"\)\}/);
+});

@@ -243,6 +243,25 @@
           "INVITE_NOT_REVOCABLE": "This invitation can no longer be revoked.",
           "PERMISSION_NOT_GRANTED": "You don't have permission to revoke invitations."
         }
+      },
+      "manageAccess": {
+        "trigger": "Manage access",
+        "title": "Manage access — {name}",
+        "description": "Assign or remove this member's roles in this workspace.",
+        "currentSectionTitle": "Current roles",
+        "assignableSectionTitle": "Assign a role",
+        "noAssignableRoles": "No assignable roles are available.",
+        "noRoles": "No role assigned yet.",
+        "assign": "Assign",
+        "remove": "Remove",
+        "updating": "Updating…",
+        "done": "Done",
+        "errors": {
+          "generic": "Could not update this member's access. Try again.",
+          "PERMISSION_NOT_GRANTED": "You don't have permission to manage member access.",
+          "ROLE_NOT_ASSIGNABLE": "This role can't be changed through this screen.",
+          "AUTH_REQUIRED": "Your session has expired. Sign in again."
+        }
       }
     }
   },
