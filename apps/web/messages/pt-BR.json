@@ -198,6 +198,7 @@
       "empty": "Nenhum membro ativo ainda.",
       "columnName": "Nome",
       "columnEmail": "Email",
+      "columnRoles": "Papéis",
       "inviteForm": {
         "trigger": "Convidar membro",
         "title": "Convidar um membro",
@@ -250,6 +251,7 @@
         "description": "Atribua ou remova os papéis deste membro neste workspace.",
         "currentSectionTitle": "Papéis atuais",
         "assignableSectionTitle": "Atribuir um papel",
+        "protectedMemberNote": "Este membro já tem acesso completo e não pode receber outros papéis por aqui.",
         "noAssignableRoles": "Nenhum papel atribuível disponível.",
         "noRoles": "Nenhum papel atribuído ainda.",
         "assign": "Atribuir",
@@ -262,7 +264,8 @@
           "ROLE_NOT_ASSIGNABLE": "Este papel não pode ser alterado por esta tela.",
           "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente."
         }
-      }
+      },
+      "noRolesBadge": "Sem papel"
     },
     "roles": {
       "title": "Papéis",

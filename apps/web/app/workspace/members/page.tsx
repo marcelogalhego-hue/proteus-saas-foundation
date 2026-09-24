@@ -106,7 +106,7 @@ export default async function WorkspaceMembersPage() {
   // One read per member — this tenant's member list is small in v1 (no
   // pagination UI yet either); a bulk read is a future optimization, not a
   // correctness requirement.
-  const memberRolesById = canManageAccess
+  const memberRolesById: Map<string, Awaited<ReturnType<typeof listMemberRoles>>> = canManageAccess
     ? new Map(
         await Promise.all(
           members.map(async (m) => [m.userId, await listMemberRoles({ actor, tenant, targetUserId: m.userId })] as const),
@@ -141,25 +141,44 @@ export default async function WorkspaceMembersPage() {
                 <TableRow>
                   <TableHead>{tMembers("columnName")}</TableHead>
                   <TableHead>{tMembers("columnEmail")}</TableHead>
+                  {canManageAccess ? <TableHead>{tMembers("columnRoles")}</TableHead> : null}
                   {canManageAccess ? <TableHead className="text-right">{" "}</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {members.map((member) => (
-                  <TableRow key={member.userId}>
-                    <TableCell className="font-medium">{member.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{member.email}</TableCell>
-                    {canManageAccess ? (
-                      <TableCell className="text-right">
-                        <ManageAccessSheet
-                          member={{ userId: member.userId, name: member.name }}
-                          currentRoles={memberRolesById.get(member.userId) ?? []}
-                          assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
-                        />
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
+                {members.map((member) => {
+                  const roles = memberRolesById.get(member.userId) ?? [];
+                  return (
+                    <TableRow key={member.userId}>
+                      <TableCell className="font-medium">{member.name}</TableCell>
+                      <TableCell className="text-muted-foreground">{member.email}</TableCell>
+                      {canManageAccess ? (
+                        <TableCell>
+                          {roles.length === 0 ? (
+                            <span className="text-sm text-muted-foreground">{tMembers("noRolesBadge")}</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {roles.map((role) => (
+                                <Badge key={role.id} variant={role.protected ? "secondary" : "outline"}>
+                                  {role.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                      ) : null}
+                      {canManageAccess ? (
+                        <TableCell className="text-right">
+                          <ManageAccessSheet
+                            member={{ userId: member.userId, name: member.name }}
+                            currentRoles={roles}
+                            assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
+                          />
+                        </TableCell>
+                      ) : null}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

@@ -42,9 +42,17 @@ test("the member table's \"Manage access\" column and sheet render only when can
 
 test("each member row passes its own userId/name, current roles keyed by userId, and the shared assignable-roles list", () => {
   const src = read(PAGE);
+  assert.match(src, /const roles = memberRolesById\.get\(member\.userId\) \?\? \[\];/);
   assert.match(src, /member=\{\{ userId: member\.userId, name: member\.name \}\}/);
-  assert.match(src, /currentRoles=\{memberRolesById\.get\(member\.userId\) \?\? \[\]\}/);
+  assert.match(src, /currentRoles=\{roles\}/);
   assert.match(src, /assignableRoles=\{manageAccessAssignableRoles\.map/);
+});
+
+test("the member table renders a Roles column with a badge per current role, styled by protected/ordinary, only when canManageAccess", () => {
+  const src = read(PAGE);
+  assert.match(src, /\{canManageAccess \? <TableHead>\{tMembers\("columnRoles"\)\}<\/TableHead> : null\}/);
+  assert.match(src, /variant=\{role\.protected \? "secondary" : "outline"\}/);
+  assert.match(src, /\{tMembers\("noRolesBadge"\)\}/);
 });
 
 test("memberRolesById is computed via listMemberRoles, one read per member, only when canManageAccess", () => {
@@ -109,19 +117,32 @@ test("this slice creates and edits no role/permission definitions — no createR
   }
 });
 
-// --- the sheet itself: protected roles are never offered for removal -----
+// --- the sheet itself: ALL current roles are shown; protected ones are
+// never offered for removal, and redundant assignment is never offered to a
+// member who already holds a protected role ------------------------------
 
-test("the sheet renders a protected role (e.g. OWNER) as a plain badge with no toggle/remove control", () => {
+test("the sheet's \"Current roles\" section renders EVERY held role (protected AND ordinary) as a plain badge, never a toggle/remove control", () => {
   const src = read(SHEET);
-  assert.match(src, /const protectedRoles = currentRoles\.filter\(\(r\) => r\.protected\);/);
-  const badgeBlock = src.slice(src.indexOf("{protectedRoles.map"), src.indexOf("{protectedRoles.map") + 200);
+  assert.match(src, /\{currentRoles\.map\(\(r\) => \(\s*<Badge key=\{r\.id\} variant=\{r\.protected \? "secondary" : "outline"\}>/);
+  const badgeBlock = src.slice(src.indexOf("{currentRoles.map"), src.indexOf("{currentRoles.map") + 200);
   assert.match(badgeBlock, /<Badge/);
-  assert.doesNotMatch(badgeBlock, /onClick/, "a protected role's badge must carry no click handler");
+  assert.doesNotMatch(badgeBlock, /onClick/, "a current-role badge must carry no click handler");
 });
 
 test("the sheet computes assignedIds only from NON-protected current roles — a protected role can never be toggled off through this UI", () => {
   const src = read(SHEET);
   assert.match(src, /const assignedIds = new Set\(currentRoles\.filter\(\(r\) => !r\.protected\)\.map\(\(r\) => r\.id\)\);/);
+});
+
+test("a member holding ANY protected role (e.g. OWNER) is never offered the assignable-roles toggle list — a note explains why instead", () => {
+  const src = read(SHEET);
+  assert.match(src, /const hasProtectedRole = currentRoles\.some\(\(r\) => r\.protected\);/);
+  assert.match(src, /\{hasProtectedRole \? \(\s*<p className="text-sm text-muted-foreground">\{t\("protectedMemberNote"\)\}<\/p>/);
+  // the toggle list only renders in the non-protected, non-empty branch
+  const assignSectionStart = src.indexOf('t("assignableSectionTitle")');
+  const toggleListIndex = src.indexOf("toggleableRoles.map((role)", assignSectionStart);
+  const hasProtectedIndex = src.indexOf("hasProtectedRole ?", assignSectionStart);
+  assert.ok(hasProtectedIndex > 0 && hasProtectedIndex < toggleListIndex, "hasProtectedRole must gate the toggle list");
 });
 
 test("the sheet toggles assign/unassign via the two server actions only, never a role editor", () => {

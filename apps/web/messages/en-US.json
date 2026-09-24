@@ -198,6 +198,7 @@
       "empty": "No active members yet.",
       "columnName": "Name",
       "columnEmail": "Email",
+      "columnRoles": "Roles",
       "inviteForm": {
         "trigger": "Invite member",
         "title": "Invite a member",
@@ -250,6 +251,7 @@
         "description": "Assign or remove this member's roles in this workspace.",
         "currentSectionTitle": "Current roles",
         "assignableSectionTitle": "Assign a role",
+        "protectedMemberNote": "This member already has full access and can't be assigned additional roles here.",
         "noAssignableRoles": "No assignable roles are available.",
         "noRoles": "No role assigned yet.",
         "assign": "Assign",
@@ -262,7 +264,8 @@
           "ROLE_NOT_ASSIGNABLE": "This role can't be changed through this screen.",
           "AUTH_REQUIRED": "Your session has expired. Sign in again."
         }
-      }
+      },
+      "noRolesBadge": "No role"
     },
     "roles": {
       "title": "Roles",

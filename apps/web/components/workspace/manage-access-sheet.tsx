@@ -15,11 +15,16 @@ import { Badge, Button, FormActions, FormContainer, Sheet, SheetClose, SheetCont
  * This component only decides what to render, never the enforcement (same
  * posture as `InviteMemberSheet`/`RevokeInviteButton`).
  *
- * `currentRoles` includes any role the member already holds, including a
- * `protected` one (OWNER, system, or grants-all) — shown as a plain badge,
- * with no remove control, so this screen can never offer an OWNER
- * assignment/removal/transfer. `assignableRoles` never contains a protected
- * role to begin with (`listAssignableRoles`), so "assign" never can either.
+ * `currentRoles` includes EVERY role the member already holds — both
+ * `protected` ones (OWNER, system, or grants-all) and ordinary ones
+ * (ADMIN/MEMBER/custom) — all shown as plain badges under "Current roles".
+ * A protected role never carries a remove control, so this screen can never
+ * offer an OWNER assignment/removal/transfer; `assignableRoles` never
+ * contains a protected role to begin with (`listAssignableRoles`), so
+ * "assign" never can either. When the member holds ANY protected role, the
+ * "Assign a role" toggle list is hidden entirely (a note explains why) —
+ * additional ordinary roles would be redundant for someone who already has
+ * full (OWNER) or otherwise-protected access, and are never offered.
  */
 export function ManageAccessSheet({
   member,
@@ -37,7 +42,7 @@ export function ManageAccessSheet({
   const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const protectedRoles = currentRoles.filter((r) => r.protected);
+  const hasProtectedRole = currentRoles.some((r) => r.protected);
   const assignedIds = new Set(currentRoles.filter((r) => !r.protected).map((r) => r.id));
   const toggleableRoles = assignableRoles.map((r) => ({ ...r, assigned: assignedIds.has(r.id) }));
 
@@ -88,8 +93,8 @@ export function ManageAccessSheet({
                 <p className="text-sm text-muted-foreground">{t("noRoles")}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {protectedRoles.map((r) => (
-                    <Badge key={r.id} variant="secondary">
+                  {currentRoles.map((r) => (
+                    <Badge key={r.id} variant={r.protected ? "secondary" : "outline"}>
                       {r.name}
                     </Badge>
                   ))}
@@ -99,7 +104,9 @@ export function ManageAccessSheet({
 
             <div className="flex flex-col gap-2">
               <h4 className="text-sm font-medium">{t("assignableSectionTitle")}</h4>
-              {toggleableRoles.length === 0 ? (
+              {hasProtectedRole ? (
+                <p className="text-sm text-muted-foreground">{t("protectedMemberNote")}</p>
+              ) : toggleableRoles.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("noAssignableRoles")}</p>
               ) : (
                 <ul className="flex flex-col gap-2">
