@@ -394,5 +394,9 @@
   },
   "poweredBy": {
     "label": "Powered by <link>Proteus</link>"
+  },
+  "accessDenied": {
+    "title": "Access denied",
+    "description": "You don't have permission to view this page. Contact an administrator of this workspace if you need access."
   }
 }

@@ -54,6 +54,16 @@ await requirePermission({
 ```
 Import `requirePermission` (and `authorize`) from `lib/permissions.ts` — the canonical Foundation + Product registry composition point `proteus create` scaffolds — never straight from `@proteus/access/server`. Importing it (even transitively) guarantees `ensureActivePermissionRegistry` has already run in that same server module graph; a single `instrumentation.ts` hook cannot guarantee that under Next.js's multi-module-graph execution (ADR-024). Declare the permission in `proteus.registry.mjs` (`productPermissions`) at the repo root, add it to the composed list in `lib/permissions.ts`, then `pnpm proteus permissions:sync`. Default is deny; hiding a control in the UI is **not** a substitute for this call.
 
+**Protected pages — use `requirePagePermission`, not a bare `requirePermission`.** An uncaught `AccessDeniedError` in a Server Component reaches the user as an HTTP 500. In a page, after the login redirect and tenant resolution:
+```tsx
+import { requirePagePermission } from "@/lib/permissions";
+import { AccessDenied } from "@/components/access/access-denied";
+
+const access = await requirePagePermission({ actor, tenant: tenantContext, permission: "<yourproduct>.<resource>.<action>" });
+if (!access.allowed) return <AppShell pageTitle={...} user={...}><AccessDenied /></AppShell>;
+```
+It catches **only** `AccessDeniedError`; deployment faults (`AccessError`), `redirect()`/`notFound()` and unexpected errors still propagate. Keep the order: no actor → `redirect("/login")`; tenant not resolved → your tenant-unavailable state; then this check. **Known limitation (first slice):** the access-denied page is served with **HTTP 200, not 403** — this is a rendering fix, not a complete HTTP authorization-response solution; proper 403 semantics are a follow-up. Server Actions keep returning `{ ok: false, reason }` (see `app/actions/tenant-members.ts`); there is no Route Handler helper yet.
+
 ### Audit event — `@proteus/audit/server` (ADR-013)
 ```ts
 import { withAuditTransaction } from "@proteus/audit/server";

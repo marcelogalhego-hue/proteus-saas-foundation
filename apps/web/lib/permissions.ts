@@ -14,7 +14,8 @@ import {
   unassignRole as baseUnassignRole,
   type AuthorizeInput,
 } from "@proteus/access/server";
-import { PROTEUS_ACCESS_PERMISSIONS } from "@proteus/access";
+import { AccessDeniedError, PROTEUS_ACCESS_PERMISSIONS } from "@proteus/access";
+import { toPagePermissionResult, type PagePermissionResult } from "./page-permission";
 import { PROTEUS_AUDIT_PERMISSIONS } from "@proteus/audit";
 import { PROTEUS_INVITE_PERMISSIONS } from "@proteus/invites";
 import { PROTEUS_DIRECTORY_PERMISSIONS } from "@proteus/directory";
@@ -74,4 +75,28 @@ export const unassignRole = baseUnassignRole;
 export const listTenantRoles = baseListTenantRoles;
 export const grantPermissionToRole = baseGrantPermissionToRole;
 export const revokePermissionFromRole = baseRevokePermissionFromRole;
-export type { AuthorizeInput };
+
+/**
+ * Page-level permission check for Server Components: same decision as
+ * `requirePermission`, but a normal denial (`AccessDeniedError`) is RETURNED
+ * as `{ allowed: false, reason, permission }` instead of thrown, so an
+ * authenticated user without the permission sees `<AccessDenied />` rather
+ * than an unhandled error (HTTP 500). Every other error is rethrown.
+ *
+ * Call it AFTER the login redirect and tenant resolution:
+ *
+ *   const access = await requirePagePermission({ actor, tenant, permission });
+ *   if (!access.allowed) return <AppShell ...><AccessDenied /></AppShell>;
+ *
+ * First slice: the denial page is served with HTTP 200, not 403. Correct 403
+ * semantics are a follow-up. Server Actions keep their `{ ok: false, reason }`
+ * result contract; this helper is for pages only.
+ */
+export function requirePagePermission(input: AuthorizeInput): Promise<PagePermissionResult<AccessDeniedError["reason"]>> {
+  return toPagePermissionResult(
+    () => baseRequirePermission(input),
+    (err): err is AccessDeniedError => err instanceof AccessDeniedError,
+  );
+}
+
+export type { AuthorizeInput, PagePermissionResult };
