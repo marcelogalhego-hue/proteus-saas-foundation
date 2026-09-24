@@ -8,7 +8,7 @@ import {
 
 import type { TenantContext } from "@proteus/tenancy";
 
-import { AccessError, RoleNotAssignableError } from "../errors.js";
+import { AccessError, RoleNotAssignableError, RolePermissionsNotEditableError } from "../errors.js";
 import { getActivePermissionRegistry } from "../registry.js";
 import { isReservedRoleKey, isValidRoleKey } from "../roles.js";
 import { logAccessMutation } from "./audit.js";
@@ -80,6 +80,16 @@ export async function grantPermissionToRole(
     permission: "proteus.access.role.write",
     correlationId: input.correlationId,
   });
+  const repo = createAccessRepository(input.tenant);
+  // Unconditional (ADR-031) — mirrors assignRole/unassignRole's guard on the
+  // SAME protected-role set: OWNER, any system role, and any grants-all role
+  // manage permissions implicitly via `grantsAllInTenant`, never through
+  // explicit `RolePermission` rows, so this generic surface can never edit
+  // them — regardless of the caller's own authority.
+  const role = await repo.findRoleById(input.roleId);
+  if (!roleIsAssignable(role)) {
+    throw new RolePermissionsNotEditableError(input.roleId);
+  }
   // registry (code) + catalog (DB) must both know it (ADR-012 §7, §13)
   if (!getActivePermissionRegistry().has(input.permission)) {
     throw new AccessError(
@@ -95,7 +105,7 @@ export async function grantPermissionToRole(
         `permission-registry sync for this deployment.`,
     );
   }
-  await createAccessRepository(input.tenant).grantPermission(input.roleId, input.permission);
+  await repo.grantPermission(input.roleId, input.permission);
   logAccessMutation({
     type: "access.role.permission.granted",
     actorUserId: actorId(input.actor),
@@ -114,10 +124,13 @@ export async function revokePermissionFromRole(
     permission: "proteus.access.role.write",
     correlationId: input.correlationId,
   });
-  const count = await createAccessRepository(input.tenant).revokePermission(
-    input.roleId,
-    input.permission,
-  );
+  const repo = createAccessRepository(input.tenant);
+  // Symmetric with grantPermissionToRole above — unconditional.
+  const role = await repo.findRoleById(input.roleId);
+  if (!roleIsAssignable(role)) {
+    throw new RolePermissionsNotEditableError(input.roleId);
+  }
+  const count = await repo.revokePermission(input.roleId, input.permission);
   logAccessMutation({
     type: "access.role.permission.revoked",
     actorUserId: actorId(input.actor),
@@ -261,4 +274,51 @@ export async function listMemberRoles(
     if (role) held.push(role);
   }
   return held.map((r) => ({ id: r.id, key: r.key, name: r.name, protected: !roleIsAssignable(r) }));
+}
+
+/**
+ * A tenant role with its own granted permissions, as shown back to an admin
+ * inspecting/editing the role's configuration (Manage Tenant Role
+ * Permissions v1, ADR-031). `protected` (never editable through
+ * `grantPermissionToRole`/`revokePermissionFromRole`, unconditionally) marks
+ * OWNER, any system role, or any grants-all role; `grantsAllInTenant` is
+ * surfaced too so the UI can show "grants every permission" instead of an
+ * empty, misleading permission list for such a role — it never holds
+ * explicit `RolePermission` rows by construction.
+ */
+export interface TenantRoleWithPermissions extends AssignableRole {
+  readonly protected: boolean;
+  readonly grantsAllInTenant: boolean;
+  readonly permissionIds: readonly string[];
+}
+
+/**
+ * EVERY role in this tenant (unlike `listAssignableRoles`, which filters out
+ * OWNER/system/grants-all) with its currently granted permission ids —
+ * Manage Tenant Role Permissions v1's read half of the
+ * grant/revokePermissionToRole pair. Gated by `proteus.access.role.write`,
+ * the SAME permission that gates the mutation itself: whoever may edit a
+ * role's permissions may see every role and what it currently grants.
+ * Tenant-scoped by construction (`createAccessRepository(tenant)`); no
+ * membership is fabricated for a Platform Admin override caller.
+ */
+export async function listTenantRoles(input: AdminBase): Promise<TenantRoleWithPermissions[]> {
+  await requirePermission({
+    actor: input.actor,
+    tenant: input.tenant,
+    permission: "proteus.access.role.write",
+    correlationId: input.correlationId,
+  });
+  const repo = createAccessRepository(input.tenant);
+  const roles = await repo.listRoles();
+  return Promise.all(
+    roles.map(async (r) => ({
+      id: r.id,
+      key: r.key,
+      name: r.name,
+      protected: !roleIsAssignable(r),
+      grantsAllInTenant: r.grantsAllInTenant,
+      permissionIds: await repo.listRolePermissions(r.id),
+    })),
+  );
 }

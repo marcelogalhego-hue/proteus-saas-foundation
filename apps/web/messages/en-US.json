@@ -263,6 +263,32 @@
           "AUTH_REQUIRED": "Your session has expired. Sign in again."
         }
       }
+    },
+    "roles": {
+      "title": "Roles",
+      "subtitle": "Configure which permissions each role grants in this workspace.",
+      "sectionTitle": "Tenant roles",
+      "empty": "No roles yet.",
+      "columnName": "Role",
+      "protectedBadge": "Protected",
+      "grantsAllBadge": "Grants all permissions",
+      "editPermissions": "Edit permissions",
+      "permissionsSheet": {
+        "title": "Edit permissions — {name}",
+        "description": "Grant or remove which registered permissions this role has in this workspace.",
+        "empty": "No permissions are registered yet.",
+        "grant": "Grant",
+        "remove": "Remove",
+        "updating": "Updating…",
+        "done": "Done",
+        "errors": {
+          "generic": "Could not update this role's permissions. Try again.",
+          "PERMISSION_NOT_GRANTED": "You don't have permission to edit role permissions.",
+          "ROLE_PERMISSIONS_NOT_EDITABLE": "This role's permissions can't be edited.",
+          "UNREGISTERED_PERMISSION": "This permission isn't registered on this deployment yet.",
+          "AUTH_REQUIRED": "Your session has expired. Sign in again."
+        }
+      }
     }
   },
   "invite": {

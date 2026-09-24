@@ -5,9 +5,12 @@ import {
   authorize as baseAuthorize,
   buildPermissionRegistry,
   ensureActivePermissionRegistry,
+  grantPermissionToRole as baseGrantPermissionToRole,
   listAssignableRoles as baseListAssignableRoles,
   listMemberRoles as baseListMemberRoles,
+  listTenantRoles as baseListTenantRoles,
   requirePermission as baseRequirePermission,
+  revokePermissionFromRole as baseRevokePermissionFromRole,
   unassignRole as baseUnassignRole,
   type AuthorizeInput,
 } from "@proteus/access/server";
@@ -64,4 +67,11 @@ export const listAssignableRoles = baseListAssignableRoles;
 export const listMemberRoles = baseListMemberRoles;
 export const assignRole = baseAssignRole;
 export const unassignRole = baseUnassignRole;
+// Manage Tenant Role Permissions v1 (ADR-031) — the read/mutate pair behind
+// the Roles page. All three self-gate on `proteus.access.role.write` and the
+// mutations refuse OWNER/system/grants-all unconditionally
+// (`RolePermissionsNotEditableError`) — never a separate permission system.
+export const listTenantRoles = baseListTenantRoles;
+export const grantPermissionToRole = baseGrantPermissionToRole;
+export const revokePermissionFromRole = baseRevokePermissionFromRole;
 export type { AuthorizeInput };

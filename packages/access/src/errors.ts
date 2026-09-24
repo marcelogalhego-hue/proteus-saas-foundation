@@ -50,6 +50,27 @@ export class RoleNotAssignableError extends Error {
 }
 
 /**
+ * Thrown by `grantPermissionToRole()`/`revokePermissionFromRole()` when
+ * `roleId` refers to the built-in OWNER role, a system role, or a role with
+ * `grantsAllInTenant` (ADR-031). UNCONDITIONAL, same posture as
+ * `RoleNotAssignableError`: OWNER (and any system/grants-all role) manages
+ * its permissions implicitly via `grantsAllInTenant`, never through explicit
+ * `RolePermission` rows, so this generic role-permission admin surface can
+ * never edit it — regardless of the caller's own authority. Reuses the exact
+ * same `roleIsAssignable` predicate `assignRole`/`unassignRole` already
+ * enforce for a different operation on the same protected-role set.
+ */
+export class RolePermissionsNotEditableError extends Error {
+  constructor(readonly roleId: string) {
+    super(
+      `Role "${roleId}"'s permissions cannot be edited through this operation — the built-in OWNER, a system ` +
+        `role, and a grants-all role manage permissions implicitly and are never editable here.`,
+    );
+    this.name = "RolePermissionsNotEditableError";
+  }
+}
+
+/**
  * Thrown by `requirePermission()` on a normal deny. Carries the stable
  * `reason` code and the permission that was checked — nothing sensitive.
  */

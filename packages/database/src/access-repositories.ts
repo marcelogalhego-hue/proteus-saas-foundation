@@ -99,6 +99,12 @@ export interface AccessRepository {
   grantPermission(roleId: string, permissionId: string): Promise<void>;
   /** Unlink a permission from a role. Returns rows affected (0 or 1). */
   revokePermission(roleId: string, permissionId: string): Promise<number>;
+  /**
+   * The explicit permission ids granted to a role. Always `[]` for a
+   * `grantsAllInTenant` role (OWNER) — it grants everything via that flag,
+   * never through explicit `RolePermission` rows.
+   */
+  listRolePermissions(roleId: string): Promise<string[]>;
   /** Assign a role to a user. Idempotent. */
   assignRole(userId: string, roleId: string): Promise<RoleAssignmentRow>;
   /**
@@ -218,12 +224,12 @@ export function createAccessRepository(scope: TenantScope): AccessRepository {
       await run(async () => {
         const role = await prisma.role.findFirst({
           where: { id: roleId },
-          select: { isSystem: true },
+          select: { isSystem: true, grantsAllInTenant: true },
         });
         if (!role) throw new Error(`Role ${roleId} not found in this tenant.`);
-        if (role.isSystem) {
+        if (role.isSystem || role.grantsAllInTenant) {
           throw new Error(
-            `Cannot modify permissions of a system role (${roleId}) — the OWNER ` +
+            `Cannot modify permissions of a system/grants-all role (${roleId}) — the OWNER ` +
               `role already grants all permissions in the tenant (ADR-012).`,
           );
         }
@@ -241,10 +247,30 @@ export function createAccessRepository(scope: TenantScope): AccessRepository {
     },
 
     async revokePermission(roleId, permissionId) {
-      const { count } = await run(() =>
-        prisma.rolePermission.deleteMany({ where: { roleId, permissionId } }),
-      );
-      return count;
+      return run(async () => {
+        const role = await prisma.role.findFirst({
+          where: { id: roleId },
+          select: { isSystem: true, grantsAllInTenant: true },
+        });
+        if (role && (role.isSystem || role.grantsAllInTenant)) {
+          throw new Error(
+            `Cannot modify permissions of a system/grants-all role (${roleId}) — the OWNER ` +
+              `role already grants all permissions in the tenant (ADR-012).`,
+          );
+        }
+        const { count } = await prisma.rolePermission.deleteMany({ where: { roleId, permissionId } });
+        return count;
+      });
+    },
+
+    listRolePermissions(roleId) {
+      return run(async () => {
+        const rows = await prisma.rolePermission.findMany({
+          where: { roleId },
+          select: { permissionId: true },
+        });
+        return rows.map((r) => r.permissionId);
+      });
     },
 
     async assignRole(userId, roleId) {

@@ -157,6 +157,31 @@ editor, or a Platform Administration UI.
 > Product operational roles. This extension is deferred and must not be
 > implemented in this task.
 
+**Addendum (ADR-031, 2026-09-24) — a constraint on this deferred extension's
+future contract:** a real permission editor for ordinary tenant roles now
+exists (`/workspace/roles`, ADR-031 — Manage Tenant Role Permissions v1).
+Whatever future canonical Product-owned configuration/bootstrap mechanism
+eventually reconciles a Product's initial role/permission policy against a
+tenant, **it must not silently restore a permission an authorized
+administrator has explicitly revoked** through that editor (or any other
+sanctioned admin surface). It must distinguish "never yet applied" from
+"deliberately revoked" — e.g. a tombstone/exception record, a strictly
+one-time bootstrap scope, or a version/generation marker consulted before
+reconciling — never blind reassertion of a default set on every pass. This
+is a hard requirement on that future mechanism's design, not a preference,
+and is unaffected by the still-deferred status of the mechanism itself.
+
+This is a DIFFERENT, narrower concern from §2's own default-permission
+reassertion for ADMIN's FOUNDATION-defined starting grant
+(`ensureDefaultTenantRoles`): that behavior is unchanged by ADR-031, remains
+a disclosed trade-off (§"Consequences" below), and is reachable only through
+an explicit, operator-run `tenant-roles:ensure` re-invocation — never
+continuous, never triggered by viewing or editing a role in
+`/workspace/roles`. Do not conflate the two; do not use this addendum to
+justify changing §2's behavior without a dedicated ADR that solves the
+underlying "was this revoked on purpose?" tracking problem for Foundation's
+own defaults too.
+
 ## Consequences
 
 - A new tenant is administratively usable from the moment it is created: the
