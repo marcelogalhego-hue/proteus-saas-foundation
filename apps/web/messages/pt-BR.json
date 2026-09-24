@@ -196,9 +196,9 @@
     "members": {
       "sectionTitle": "Membros ativos",
       "empty": "Nenhum membro ativo ainda.",
-      "columnName": "Nome",
-      "columnEmail": "Email",
+      "columnMember": "Membro",
       "columnRoles": "Papéis",
+      "columnActions": "Ações",
       "inviteForm": {
         "trigger": "Convidar membro",
         "title": "Convidar um membro",
@@ -247,15 +247,17 @@
       },
       "manageAccess": {
         "trigger": "Gerenciar acesso",
-        "title": "Gerenciar acesso — {name}",
+        "triggerLabel": "Gerenciar acesso de {name}",
+        "title": "Gerenciar acesso",
         "description": "Atribua ou remova os papéis deste membro neste workspace.",
         "currentSectionTitle": "Papéis atuais",
-        "assignableSectionTitle": "Atribuir um papel",
+        "assignableSectionTitle": "Papéis disponíveis",
         "protectedMemberNote": "Este membro já tem acesso completo e não pode receber outros papéis por aqui.",
         "noAssignableRoles": "Nenhum papel atribuível disponível.",
         "noRoles": "Nenhum papel atribuído ainda.",
         "assign": "Atribuir",
         "remove": "Remover",
+        "assignedStatus": "(atribuído)",
         "updating": "Atualizando…",
         "done": "Concluído",
         "errors": {

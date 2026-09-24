@@ -3,10 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ShieldCheck } from "lucide-react";
+import { CheckCircle2, Circle, Info, ShieldCheck } from "lucide-react";
 
 import { assignMemberRoleAction, unassignMemberRoleAction } from "@/app/actions/tenant-members";
-import { Badge, Button, FormActions, FormContainer, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@proteus/ui";
+import { Button, FormActions, FormContainer, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@proteus/ui";
+import { MemberIdentity } from "@/components/workspace/member-identity";
+import { RoleBadgeList } from "@/components/workspace/role-badge";
+import { cn } from "@/lib/utils";
 
 /**
  * Manage Member Access v1 (ADR-030) — assigns/removes this member's roles
@@ -17,12 +20,12 @@ import { Badge, Button, FormActions, FormContainer, Sheet, SheetClose, SheetCont
  *
  * `currentRoles` includes EVERY role the member already holds — both
  * `protected` ones (OWNER, system, or grants-all) and ordinary ones
- * (ADMIN/MEMBER/custom) — all shown as plain badges under "Current roles".
+ * (ADMIN/MEMBER/custom) — all shown as read-only badges under "Current roles".
  * A protected role never carries a remove control, so this screen can never
  * offer an OWNER assignment/removal/transfer; `assignableRoles` never
  * contains a protected role to begin with (`listAssignableRoles`), so
  * "assign" never can either. When the member holds ANY protected role, the
- * "Assign a role" toggle list is hidden entirely (a note explains why) —
+ * "Available roles" toggle list is hidden entirely (a note explains why) —
  * additional ordinary roles would be redundant for someone who already has
  * full (OWNER) or otherwise-protected access, and are never offered.
  */
@@ -31,8 +34,8 @@ export function ManageAccessSheet({
   currentRoles,
   assignableRoles,
 }: {
-  member: { userId: string; name: string };
-  currentRoles: ReadonlyArray<{ id: string; name: string; protected: boolean }>;
+  member: { userId: string; name: string; email: string };
+  currentRoles: ReadonlyArray<{ id: string; key?: string; name: string; protected: boolean }>;
   assignableRoles: ReadonlyArray<{ id: string; name: string }>;
 }) {
   const t = useTranslations("workspace.members.manageAccess");
@@ -73,47 +76,55 @@ export function ManageAccessSheet({
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm">
-          <ShieldCheck aria-hidden="true" className="size-4" />
-          {t("trigger")}
+        <Button variant="outline" size="sm" aria-label={t("triggerLabel", { name: member.name })}>
+          <ShieldCheck aria-hidden="true" />
+          {/* Icon-only on phones (the aria-label still names the member); labelled from sm up. */}
+          <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t("trigger")}</span>
         </Button>
       </SheetTrigger>
       {/* Header, error and footer stay fixed; only the role sections scroll.
           `gap-0` drops SheetContent's own gap so the three regions sit flush. */}
       <SheetContent className="gap-0">
-        <SheetHeader className="shrink-0 pr-12">
-          <SheetTitle>{t("title", { name: member.name })}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
+        <SheetHeader className="shrink-0 gap-4 border-b border-border pr-12">
+          <div className="flex flex-col gap-0.5">
+            <SheetTitle>
+              {t("title")}
+              <span className="sr-only"> — {member.name}</span>
+            </SheetTitle>
+            <SheetDescription>{t("description")}</SheetDescription>
+          </div>
+          <MemberIdentity name={member.name} email={member.email} size="lg" />
         </SheetHeader>
         {error ? (
-          <FormContainer width="narrow" className="shrink-0 px-4 pb-2">
+          <FormContainer width="narrow" className="shrink-0 px-4 pt-3">
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           </FormContainer>
         ) : null}
         <div data-slot="manage-access-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <FormContainer width="narrow" className="px-4 pb-4">
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <h4 className="text-sm font-medium">{t("currentSectionTitle")}</h4>
+          <FormContainer width="narrow" className="px-4 py-4">
+            <div className="flex flex-col gap-6">
+              <section aria-labelledby="manage-access-current" className="flex flex-col gap-2">
+                <h3 id="manage-access-current" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {t("currentSectionTitle")}
+                </h3>
                 {currentRoles.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t("noRoles")}</p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {currentRoles.map((r) => (
-                      <Badge key={r.id} variant={r.protected ? "secondary" : "outline"}>
-                        {r.name}
-                      </Badge>
-                    ))}
-                  </div>
+                  <RoleBadgeList roles={currentRoles} emptyLabel={t("noRoles")} />
                 )}
-              </div>
+              </section>
 
-              <div className="flex flex-col gap-2">
-                <h4 className="text-sm font-medium">{t("assignableSectionTitle")}</h4>
+              <section aria-labelledby="manage-access-available" className="flex flex-col gap-2">
+                <h3 id="manage-access-available" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {t("assignableSectionTitle")}
+                </h3>
                 {hasProtectedRole ? (
-                  <p className="text-sm text-muted-foreground">{t("protectedMemberNote")}</p>
+                  <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+                    <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <span>{t("protectedMemberNote")}</span>
+                  </p>
                 ) : toggleableRoles.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t("noAssignableRoles")}</p>
                 ) : (
@@ -121,9 +132,21 @@ export function ManageAccessSheet({
                     {toggleableRoles.map((role) => (
                       <li
                         key={role.id}
-                        className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
+                        data-assigned={role.assigned ? "true" : "false"}
+                        className={cn(
+                          "flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors",
+                          role.assigned ? "border-primary/40 bg-primary/5" : "border-border",
+                        )}
                       >
-                        <span className="min-w-0 text-sm break-words">{role.name}</span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {role.assigned ? (
+                            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                          ) : (
+                            <Circle aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="min-w-0 text-sm font-medium break-words">{role.name}</span>
+                          {role.assigned ? <span className="sr-only">{t("assignedStatus")}</span> : null}
+                        </div>
                         <Button
                           type="button"
                           size="sm"
@@ -142,7 +165,7 @@ export function ManageAccessSheet({
                     ))}
                   </ul>
                 )}
-              </div>
+              </section>
             </div>
           </FormContainer>
         </div>

@@ -12,6 +12,8 @@ import { listMemberRoles } from "@/lib/permissions";
 import { AppShell } from "@/components/shell/app-shell";
 import { InviteMemberSheet } from "@/components/workspace/invite-member-sheet";
 import { ManageAccessSheet } from "@/components/workspace/manage-access-sheet";
+import { MemberIdentity } from "@/components/workspace/member-identity";
+import { RoleBadgeList } from "@/components/workspace/role-badge";
 import { RevokeInviteButton } from "@/components/workspace/revoke-invite-button";
 import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
@@ -139,10 +141,13 @@ export default async function WorkspaceMembersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{tMembers("columnName")}</TableHead>
-                  <TableHead>{tMembers("columnEmail")}</TableHead>
-                  {canManageAccess ? <TableHead>{tMembers("columnRoles")}</TableHead> : null}
-                  {canManageAccess ? <TableHead className="text-right">{" "}</TableHead> : null}
+                  <TableHead className="pl-4">{tMembers("columnMember")}</TableHead>
+                  {canManageAccess ? <TableHead className="hidden sm:table-cell">{tMembers("columnRoles")}</TableHead> : null}
+                  {canManageAccess ? (
+                    <TableHead className="w-0 pr-4 text-right">
+                      <span className="sr-only">{tMembers("columnActions")}</span>
+                    </TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -150,27 +155,24 @@ export default async function WorkspaceMembersPage() {
                   const roles = memberRolesById.get(member.userId) ?? [];
                   return (
                     <TableRow key={member.userId}>
-                      <TableCell className="font-medium">{member.name}</TableCell>
-                      <TableCell className="text-muted-foreground">{member.email}</TableCell>
+                      <TableCell className="max-w-0 py-3 pl-4 whitespace-normal sm:max-w-none">
+                        <MemberIdentity name={member.name} email={member.email} />
+                        {/* On phones the Roles column is hidden; roles sit under the member instead. */}
+                        {canManageAccess ? (
+                          <div className="mt-2 pl-11 sm:hidden">
+                            <RoleBadgeList roles={roles} emptyLabel={tMembers("noRolesBadge")} />
+                          </div>
+                        ) : null}
+                      </TableCell>
                       {canManageAccess ? (
-                        <TableCell>
-                          {roles.length === 0 ? (
-                            <span className="text-sm text-muted-foreground">{tMembers("noRolesBadge")}</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {roles.map((role) => (
-                                <Badge key={role.id} variant={role.protected ? "secondary" : "outline"}>
-                                  {role.name}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
+                        <TableCell className="hidden py-3 whitespace-normal sm:table-cell">
+                          <RoleBadgeList roles={roles} emptyLabel={tMembers("noRolesBadge")} />
                         </TableCell>
                       ) : null}
                       {canManageAccess ? (
-                        <TableCell className="text-right">
+                        <TableCell className="w-0 py-3 pr-4 text-right">
                           <ManageAccessSheet
-                            member={{ userId: member.userId, name: member.name }}
+                            member={{ userId: member.userId, name: member.name, email: member.email }}
                             currentRoles={roles}
                             assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
                           />
@@ -194,16 +196,16 @@ export default async function WorkspaceMembersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{tMembers("invites.columnEmail")}</TableHead>
+                  <TableHead className="pl-4">{tMembers("invites.columnEmail")}</TableHead>
                   <TableHead>{tMembers("invites.columnStatus")}</TableHead>
-                  <TableHead>{tMembers("invites.columnExpires")}</TableHead>
-                  {canManageInvites ? <TableHead className="text-right">{" "}</TableHead> : null}
+                  <TableHead className="hidden sm:table-cell">{tMembers("invites.columnExpires")}</TableHead>
+                  {canManageInvites ? <TableHead className="pr-4 text-right">{" "}</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {pendingInvites.map((invite) => (
                   <TableRow key={invite.id}>
-                    <TableCell className="font-medium">{invite.emailOriginal}</TableCell>
+                    <TableCell className="pl-4 font-medium whitespace-normal wrap-anywhere">{invite.emailOriginal}</TableCell>
                     <TableCell>
                       {invite.isExpired ? (
                         <Badge variant="secondary">{tMembers("invites.statusExpired")}</Badge>
@@ -213,9 +215,9 @@ export default async function WorkspaceMembersPage() {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{dateFormatter.format(invite.expiresAt)}</TableCell>
+                    <TableCell className="hidden text-muted-foreground sm:table-cell">{dateFormatter.format(invite.expiresAt)}</TableCell>
                     {canManageInvites ? (
-                      <TableCell className="text-right">
+                      <TableCell className="pr-4 text-right">
                         <RevokeInviteButton inviteId={invite.id} />
                       </TableCell>
                     ) : null}

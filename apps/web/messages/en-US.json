@@ -196,9 +196,9 @@
     "members": {
       "sectionTitle": "Active members",
       "empty": "No active members yet.",
-      "columnName": "Name",
-      "columnEmail": "Email",
+      "columnMember": "Member",
       "columnRoles": "Roles",
+      "columnActions": "Actions",
       "inviteForm": {
         "trigger": "Invite member",
         "title": "Invite a member",
@@ -247,15 +247,17 @@
       },
       "manageAccess": {
         "trigger": "Manage access",
-        "title": "Manage access — {name}",
+        "triggerLabel": "Manage access for {name}",
+        "title": "Manage access",
         "description": "Assign or remove this member's roles in this workspace.",
         "currentSectionTitle": "Current roles",
-        "assignableSectionTitle": "Assign a role",
+        "assignableSectionTitle": "Available roles",
         "protectedMemberNote": "This member already has full access and can't be assigned additional roles here.",
         "noAssignableRoles": "No assignable roles are available.",
         "noRoles": "No role assigned yet.",
         "assign": "Assign",
         "remove": "Remove",
+        "assignedStatus": "(assigned)",
         "updating": "Updating…",
         "done": "Done",
         "errors": {

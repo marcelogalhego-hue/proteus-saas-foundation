@@ -36,23 +36,26 @@ test("Manage Access is gated by its OWN authorize() check for proteus.access.ass
 
 test("the member table's \"Manage access\" column and sheet render only when canManageAccess is true", () => {
   const src = read(PAGE);
-  assert.match(src, /\{canManageAccess \? <TableHead className="text-right">\{" "\}<\/TableHead> : null\}/);
-  assert.match(src, /\{canManageAccess \? \(\s*<TableCell className="text-right">\s*<ManageAccessSheet/);
+  assert.match(src, /\{canManageAccess \? \(\s*<TableHead className="w-0 pr-4 text-right">\s*<span className="sr-only">\{tMembers\("columnActions"\)\}<\/span>/);
+  assert.match(src, /\{canManageAccess \? \(\s*<TableCell className="w-0 py-3 pr-4 text-right">\s*<ManageAccessSheet/);
 });
 
-test("each member row passes its own userId/name, current roles keyed by userId, and the shared assignable-roles list", () => {
+test("each member row passes its own userId/name/email, current roles keyed by userId, and the shared assignable-roles list", () => {
   const src = read(PAGE);
   assert.match(src, /const roles = memberRolesById\.get\(member\.userId\) \?\? \[\];/);
-  assert.match(src, /member=\{\{ userId: member\.userId, name: member\.name \}\}/);
+  assert.match(src, /member=\{\{ userId: member\.userId, name: member\.name, email: member\.email \}\}/);
   assert.match(src, /currentRoles=\{roles\}/);
   assert.match(src, /assignableRoles=\{manageAccessAssignableRoles\.map/);
 });
 
-test("the member table renders a Roles column with a badge per current role, styled by protected/ordinary, only when canManageAccess", () => {
+test("the member table shows each member's roles via the shared RoleBadgeList — in a Roles column (sm+) and under the member on phones — only when canManageAccess", () => {
   const src = read(PAGE);
-  assert.match(src, /\{canManageAccess \? <TableHead>\{tMembers\("columnRoles"\)\}<\/TableHead> : null\}/);
-  assert.match(src, /variant=\{role\.protected \? "secondary" : "outline"\}/);
-  assert.match(src, /\{tMembers\("noRolesBadge"\)\}/);
+  assert.match(src, /\{canManageAccess \? <TableHead className="hidden sm:table-cell">\{tMembers\("columnRoles"\)\}<\/TableHead> : null\}/);
+  const lists = [...src.matchAll(/<RoleBadgeList roles=\{roles\} emptyLabel=\{tMembers\("noRolesBadge"\)\} \/>/g)];
+  assert.equal(lists.length, 2, "one list in the sm+ Roles column, one under the member on phones");
+  assert.match(src, /\{canManageAccess \? \(\s*<div className="mt-2 pl-11 sm:hidden">/);
+  assert.match(src, /\{canManageAccess \? \(\s*<TableCell className="hidden py-3 whitespace-normal sm:table-cell">/);
+  assert.match(src, /<MemberIdentity name=\{member\.name\} email=\{member\.email\} \/>/);
 });
 
 test("memberRolesById is computed via listMemberRoles, one read per member, only when canManageAccess", () => {
@@ -121,12 +124,15 @@ test("this slice creates and edits no role/permission definitions — no createR
 // never offered for removal, and redundant assignment is never offered to a
 // member who already holds a protected role ------------------------------
 
-test("the sheet's \"Current roles\" section renders EVERY held role (protected AND ordinary) as a plain badge, never a toggle/remove control", () => {
+test("the sheet's \"Current roles\" section renders EVERY held role (protected AND ordinary) as read-only badges, never a toggle/remove control", () => {
   const src = read(SHEET);
-  assert.match(src, /\{currentRoles\.map\(\(r\) => \(\s*<Badge key=\{r\.id\} variant=\{r\.protected \? "secondary" : "outline"\}>/);
-  const badgeBlock = src.slice(src.indexOf("{currentRoles.map"), src.indexOf("{currentRoles.map") + 200);
-  assert.match(badgeBlock, /<Badge/);
-  assert.doesNotMatch(badgeBlock, /onClick/, "a current-role badge must carry no click handler");
+  assert.match(src, /<RoleBadgeList roles=\{currentRoles\} emptyLabel=\{t\("noRoles"\)\} \/>/);
+  const section = src.slice(src.indexOf('id="manage-access-current"'), src.indexOf('aria-labelledby="manage-access-available"'));
+  assert.match(section, /RoleBadgeList/);
+  assert.doesNotMatch(section, /onClick|<Button/, "current-role badges carry no controls");
+  // the shared badge component renders no interactive control either
+  const badge = read("components/workspace/role-badge.tsx");
+  assert.doesNotMatch(badge, /onClick|<Button|<button/);
 });
 
 test("the sheet computes assignedIds only from NON-protected current roles — a protected role can never be toggled off through this UI", () => {
@@ -137,7 +143,7 @@ test("the sheet computes assignedIds only from NON-protected current roles — a
 test("a member holding ANY protected role (e.g. OWNER) is never offered the assignable-roles toggle list — a note explains why instead", () => {
   const src = read(SHEET);
   assert.match(src, /const hasProtectedRole = currentRoles\.some\(\(r\) => r\.protected\);/);
-  assert.match(src, /\{hasProtectedRole \? \(\s*<p className="text-sm text-muted-foreground">\{t\("protectedMemberNote"\)\}<\/p>/);
+  assert.match(src, /\{hasProtectedRole \? \(\s*<p className="[^"]*">\s*<Info aria-hidden="true"[^>]*\/>\s*<span>\{t\("protectedMemberNote"\)\}<\/span>/);
   // the toggle list only renders in the non-protected, non-empty branch
   const assignSectionStart = src.indexOf('t("assignableSectionTitle")');
   const toggleListIndex = src.indexOf("toggleableRoles.map((role)", assignSectionStart);
@@ -162,16 +168,17 @@ test("the sheet shows an empty state for a role-less member (accepted an invite 
 test("the Manage Access sheet scrolls only its role sections: fixed header + footer, a min-h-0 flex-1 overflow-y-auto region between them", () => {
   const src = read(SHEET);
   assert.match(src, /<SheetContent className="gap-0">/);
-  assert.match(src, /<SheetHeader className="shrink-0 pr-12">/, "header must not shrink, and must leave room for the close control");
+  assert.match(src, /<SheetHeader className="shrink-0 gap-4 border-b border-border pr-12">/, "header must not shrink, and must leave room for the close control");
   assert.match(src, /data-slot="manage-access-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain"/);
   assert.match(src, /<SheetFooter className="mt-0 shrink-0 border-t border-border">/);
 
   const headerIndex = src.indexOf("<SheetHeader");
+  const identityIndex = src.indexOf("<MemberIdentity");
   const scrollStart = src.indexOf('data-slot="manage-access-scroll"');
   const currentIndex = src.indexOf('t("currentSectionTitle")', scrollStart);
   const assignIndex = src.indexOf('t("assignableSectionTitle")', scrollStart);
   const footerIndex = src.indexOf("<SheetFooter");
-  assert.ok(headerIndex < scrollStart, "header sits above (outside) the scroll region");
+  assert.ok(headerIndex < identityIndex && identityIndex < scrollStart, "member identity sits in the fixed header, above the scroll region");
   assert.ok(scrollStart < currentIndex && currentIndex < assignIndex && assignIndex < footerIndex, "both role sections are inside the scroll region, before the footer");
 });
 
@@ -179,6 +186,7 @@ test("the Manage Access error stays visible outside the scroll region, and rows 
   const src = read(SHEET);
   const errorIndex = src.indexOf('<p role="alert" className="text-sm text-destructive">');
   assert.ok(errorIndex > 0 && errorIndex < src.indexOf('data-slot="manage-access-scroll"'));
-  assert.match(src, /<span className="min-w-0 text-sm break-words">\{role\.name\}<\/span>/);
+  assert.match(src, /<div className="flex min-w-0 items-center gap-2">/);
+  assert.match(src, /<span className="min-w-0 text-sm font-medium break-words">\{role\.name\}<\/span>/);
   assert.match(src, /className="shrink-0"\s*\n\s*variant=\{role\.assigned \? "outline" : "default"\}/);
 });
