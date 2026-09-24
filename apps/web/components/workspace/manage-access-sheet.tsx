@@ -78,74 +78,83 @@ export function ManageAccessSheet({
           {t("trigger")}
         </Button>
       </SheetTrigger>
-      <SheetContent>
-        <SheetHeader>
+      {/* Header, error and footer stay fixed; only the role sections scroll.
+          `gap-0` drops SheetContent's own gap so the three regions sit flush. */}
+      <SheetContent className="gap-0">
+        <SheetHeader className="shrink-0 pr-12">
           <SheetTitle>{t("title", { name: member.name })}</SheetTitle>
           <SheetDescription>{t("description")}</SheetDescription>
         </SheetHeader>
-        <FormContainer width="narrow" className="px-4">
-          <div className="flex flex-col gap-4">
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? (
+          <FormContainer width="narrow" className="shrink-0 px-4 pb-2">
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          </FormContainer>
+        ) : null}
+        <div data-slot="manage-access-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <FormContainer width="narrow" className="px-4 pb-4">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <h4 className="text-sm font-medium">{t("currentSectionTitle")}</h4>
+                {currentRoles.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("noRoles")}</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {currentRoles.map((r) => (
+                      <Badge key={r.id} variant={r.protected ? "secondary" : "outline"}>
+                        {r.name}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            <div className="flex flex-col gap-2">
-              <h4 className="text-sm font-medium">{t("currentSectionTitle")}</h4>
-              {currentRoles.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("noRoles")}</p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {currentRoles.map((r) => (
-                    <Badge key={r.id} variant={r.protected ? "secondary" : "outline"}>
-                      {r.name}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <h4 className="text-sm font-medium">{t("assignableSectionTitle")}</h4>
-              {hasProtectedRole ? (
-                <p className="text-sm text-muted-foreground">{t("protectedMemberNote")}</p>
-              ) : toggleableRoles.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("noAssignableRoles")}</p>
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {toggleableRoles.map((role) => (
-                    <li
-                      key={role.id}
-                      className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                    >
-                      <span className="text-sm">{role.name}</span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={role.assigned ? "outline" : "default"}
-                        disabled={isPending && pendingRoleId === role.id}
-                        onClick={() => handleToggle(role)}
+              <div className="flex flex-col gap-2">
+                <h4 className="text-sm font-medium">{t("assignableSectionTitle")}</h4>
+                {hasProtectedRole ? (
+                  <p className="text-sm text-muted-foreground">{t("protectedMemberNote")}</p>
+                ) : toggleableRoles.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("noAssignableRoles")}</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {toggleableRoles.map((role) => (
+                      <li
+                        key={role.id}
+                        className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
                       >
-                        {isPending && pendingRoleId === role.id
-                          ? t("updating")
-                          : role.assigned
-                            ? t("remove")
-                            : t("assign")}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                        <span className="min-w-0 text-sm break-words">{role.name}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0"
+                          variant={role.assigned ? "outline" : "default"}
+                          disabled={isPending && pendingRoleId === role.id}
+                          onClick={() => handleToggle(role)}
+                        >
+                          {isPending && pendingRoleId === role.id
+                            ? t("updating")
+                            : role.assigned
+                              ? t("remove")
+                              : t("assign")}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
-
-            <SheetFooter className="p-0">
-              <FormActions>
-                <SheetClose asChild>
-                  <Button type="button" variant="outline">
-                    {t("done")}
-                  </Button>
-                </SheetClose>
-              </FormActions>
-            </SheetFooter>
-          </div>
-        </FormContainer>
+          </FormContainer>
+        </div>
+        <SheetFooter className="mt-0 shrink-0 border-t border-border">
+          <FormActions>
+            <SheetClose asChild>
+              <Button type="button" variant="outline">
+                {t("done")}
+              </Button>
+            </SheetClose>
+          </FormActions>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

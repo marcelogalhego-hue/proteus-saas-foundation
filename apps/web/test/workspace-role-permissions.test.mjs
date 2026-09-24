@@ -125,3 +125,30 @@ test("the sheet shows an explicit empty state when no permissions are registered
   assert.match(src, /permissionsByNamespace\.length === 0/);
   assert.match(src, /\{t\("permissionsSheet\.empty"\)\}/);
 });
+
+// --- sheet layout: header/close/footer fixed, only the permission list scrolls ---
+
+test("the permission sheet scrolls only its list: fixed header + footer, a min-h-0 flex-1 overflow-y-auto region between them", () => {
+  const src = read(SHEET);
+  assert.match(src, /<SheetContent className="gap-0">/);
+  assert.match(src, /<SheetHeader className="shrink-0 pr-12">/, "header must not shrink, and must leave room for the close control");
+  assert.match(src, /data-slot="role-permissions-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain"/);
+  assert.match(src, /<SheetFooter className="mt-0 shrink-0 border-t border-border">/);
+
+  const scrollStart = src.indexOf('data-slot="role-permissions-scroll"');
+  const listIndex = src.indexOf("permissionsByNamespace.map(", scrollStart);
+  const footerIndex = src.indexOf("<SheetFooter");
+  const headerIndex = src.indexOf("<SheetHeader");
+  assert.ok(headerIndex < scrollStart, "header sits above (outside) the scroll region");
+  assert.ok(scrollStart < listIndex && listIndex < footerIndex, "the permission list is inside the scroll region");
+  // the footer (Done) is a sibling AFTER the scroll region closes — never inside it
+  const scrollClose = src.lastIndexOf("</div>", footerIndex);
+  assert.ok(scrollClose > listIndex, "scroll region closes before the footer");
+});
+
+test("the permission rows never push the toggle out on narrow screens (min-w-0 text, break-all id, shrink-0 button)", () => {
+  const src = read(SHEET);
+  assert.match(src, /<div className="flex min-w-0 flex-col">/);
+  assert.match(src, /className="text-sm font-medium break-all">\{permission\.id\}/);
+  assert.match(src, /className="shrink-0"\s*\n\s*variant=\{isGranted \? "outline" : "default"\}/);
+});

@@ -88,64 +88,73 @@ export function RolePermissionsSheet({
           {t("editPermissions")}
         </Button>
       </SheetTrigger>
-      <SheetContent>
-        <SheetHeader>
+      {/* Header, error and footer stay fixed; only the permission list scrolls.
+          `gap-0` drops SheetContent's own gap so the three regions sit flush. */}
+      <SheetContent className="gap-0">
+        <SheetHeader className="shrink-0 pr-12">
           <SheetTitle>{t("permissionsSheet.title", { name: role.name })}</SheetTitle>
           <SheetDescription>{t("permissionsSheet.description")}</SheetDescription>
         </SheetHeader>
-        <FormContainer width="narrow" className="px-4">
-          <div className="flex flex-col gap-6">
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-
-            {permissionsByNamespace.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("permissionsSheet.empty")}</p>
-            ) : (
-              permissionsByNamespace.map((group) => (
-                <FormSection key={group.namespace} heading={group.namespace}>
-                  <ul className="flex flex-col gap-2">
-                    {group.permissions.map((permission) => {
-                      const isGranted = granted.has(permission.id);
-                      return (
-                        <li
-                          key={permission.id}
-                          className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                        >
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium">{permission.id}</span>
-                            <span className="text-sm text-muted-foreground">{permission.description}</span>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={isGranted ? "outline" : "default"}
-                            disabled={isPending && pendingId === permission.id}
-                            onClick={() => handleToggle(permission.id, isGranted)}
+        {error ? (
+          <FormContainer width="narrow" className="shrink-0 px-4 pb-2">
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          </FormContainer>
+        ) : null}
+        <div data-slot="role-permissions-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <FormContainer width="narrow" className="px-4 pb-4">
+            <div className="flex flex-col gap-6">
+              {permissionsByNamespace.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("permissionsSheet.empty")}</p>
+              ) : (
+                permissionsByNamespace.map((group) => (
+                  <FormSection key={group.namespace} heading={group.namespace}>
+                    <ul className="flex flex-col gap-2">
+                      {group.permissions.map((permission) => {
+                        const isGranted = granted.has(permission.id);
+                        return (
+                          <li
+                            key={permission.id}
+                            className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
                           >
-                            {isPending && pendingId === permission.id
-                              ? t("permissionsSheet.updating")
-                              : isGranted
-                                ? t("permissionsSheet.remove")
-                                : t("permissionsSheet.grant")}
-                          </Button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </FormSection>
-              ))
-            )}
-
-            <SheetFooter className="p-0">
-              <FormActions>
-                <SheetClose asChild>
-                  <Button type="button" variant="outline">
-                    {t("permissionsSheet.done")}
-                  </Button>
-                </SheetClose>
-              </FormActions>
-            </SheetFooter>
-          </div>
-        </FormContainer>
+                            <div className="flex min-w-0 flex-col">
+                              <span className="text-sm font-medium break-all">{permission.id}</span>
+                              <span className="text-sm text-muted-foreground">{permission.description}</span>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="shrink-0"
+                              variant={isGranted ? "outline" : "default"}
+                              disabled={isPending && pendingId === permission.id}
+                              onClick={() => handleToggle(permission.id, isGranted)}
+                            >
+                              {isPending && pendingId === permission.id
+                                ? t("permissionsSheet.updating")
+                                : isGranted
+                                  ? t("permissionsSheet.remove")
+                                  : t("permissionsSheet.grant")}
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </FormSection>
+                ))
+              )}
+            </div>
+          </FormContainer>
+        </div>
+        <SheetFooter className="mt-0 shrink-0 border-t border-border">
+          <FormActions>
+            <SheetClose asChild>
+              <Button type="button" variant="outline">
+                {t("permissionsSheet.done")}
+              </Button>
+            </SheetClose>
+          </FormActions>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

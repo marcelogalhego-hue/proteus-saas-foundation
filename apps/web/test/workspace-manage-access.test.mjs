@@ -156,3 +156,29 @@ test("the sheet shows an empty state for a role-less member (accepted an invite 
   assert.match(src, /currentRoles\.length === 0/);
   assert.match(src, /\{t\("noRoles"\)\}/);
 });
+
+// --- sheet layout: header/close/footer fixed, only the role sections scroll ---
+
+test("the Manage Access sheet scrolls only its role sections: fixed header + footer, a min-h-0 flex-1 overflow-y-auto region between them", () => {
+  const src = read(SHEET);
+  assert.match(src, /<SheetContent className="gap-0">/);
+  assert.match(src, /<SheetHeader className="shrink-0 pr-12">/, "header must not shrink, and must leave room for the close control");
+  assert.match(src, /data-slot="manage-access-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain"/);
+  assert.match(src, /<SheetFooter className="mt-0 shrink-0 border-t border-border">/);
+
+  const headerIndex = src.indexOf("<SheetHeader");
+  const scrollStart = src.indexOf('data-slot="manage-access-scroll"');
+  const currentIndex = src.indexOf('t("currentSectionTitle")', scrollStart);
+  const assignIndex = src.indexOf('t("assignableSectionTitle")', scrollStart);
+  const footerIndex = src.indexOf("<SheetFooter");
+  assert.ok(headerIndex < scrollStart, "header sits above (outside) the scroll region");
+  assert.ok(scrollStart < currentIndex && currentIndex < assignIndex && assignIndex < footerIndex, "both role sections are inside the scroll region, before the footer");
+});
+
+test("the Manage Access error stays visible outside the scroll region, and rows never push the toggle out on narrow screens", () => {
+  const src = read(SHEET);
+  const errorIndex = src.indexOf('<p role="alert" className="text-sm text-destructive">');
+  assert.ok(errorIndex > 0 && errorIndex < src.indexOf('data-slot="manage-access-scroll"'));
+  assert.match(src, /<span className="min-w-0 text-sm break-words">\{role\.name\}<\/span>/);
+  assert.match(src, /className="shrink-0"\s*\n\s*variant=\{role\.assigned \? "outline" : "default"\}/);
+});
