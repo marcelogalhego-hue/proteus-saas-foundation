@@ -549,7 +549,7 @@ Foundation questions recorded here so architects and coding agents can find them
 and **not** improvise a solution. They are **separate** concerns — do not merge
 them, and do not resolve one as a side effect of unrelated work. §18.0,
 §18.1, and §18.1a are **resolved by ADR-020, ADR-018, and ADR-021
-respectively, and IMPLEMENTED**; §18.2 remains **open**.
+respectively, and IMPLEMENTED**; §18.2 and §18.3 remain **open**.
 
 ### 18.0 Product-Owned Code Root — RESOLVED by ADR-020, IMPLEMENTED
 
@@ -752,3 +752,55 @@ onto an existing provenance field without an architectural decision.
 **Landing:** this is an unresolved architectural lifecycle question, not a
 shipped capability — Proteus must not be described as supporting automatic
 derived-product updates.
+
+### 18.3 First-Run Setup — Unified Install + First Tenant + Platform Admin Bootstrap
+
+**Status: Backlog (open) — deferred. This is a proposal to evaluate later, not
+an approved change.** No code, installer, Auth, Tenancy, or RBAC behavior is
+altered by recording this item.
+
+**The proposal.** Evaluate, in a future ADR, unifying today's separate
+first-run steps into one guided flow:
+
+1. Configure the Proteus installation (today: `proteus install`, ADR-016).
+2. Create the first user and the first tenant.
+3. Automatically assign that user OWNER of that tenant (today: a separate,
+   explicit step — `proteus workspace:create` / `tenant:bootstrap`, ADR-016
+   §26 — never automatic).
+4. Require email verification and 2FA activation for that same user before
+   establishing them as Platform Admin (today: ADR-019's Platform Admin
+   eligibility rule, enforced independently of tenant/OWNER bootstrap).
+5. Only after that administrative bootstrap completes, release ordinary
+   sign-up and invitations (today: ADR-027's Platform Admin Bootstrap Gate
+   already blocks a second `User` — via sign-up, OAuth, or invite — until a
+   Platform Admin exists, but does **not** itself sequence steps 2–4 into one
+   flow; it gates around whatever order an operator/script actually performs
+   them in).
+
+**Why this is a real architectural question, not a small tweak.** Steps 1–5
+today span four independently-designed capabilities — Install (ADR-016),
+Tenancy/OWNER bootstrap (ADR-012 §4, ADR-016 §26), Platform Admin eligibility
+(ADR-019), and the Bootstrap Gate (ADR-027) — each with its own idempotency,
+audit, and failure-handling contract, deliberately kept separate so far.
+Unifying them raises questions a future ADR would need to answer, not this
+entry:
+
+- Whether first-tenant/OWNER creation should ever become part of `proteus
+  install` itself, or remain the deliberately separate, optional
+  `workspace:create` step ADR-016 §26 already chose (default OFF, "installer
+  bootstrap for the first workspace only, not ongoing customer onboarding").
+- How "require email verification and 2FA before Platform Admin" (already
+  ADR-019's live-checked eligibility rule) composes with an OWNER assignment
+  that today has no such precondition.
+- Whether "release ordinary sign-up/invites only after bootstrap completes"
+  changes anything, given ADR-027's `getInstallationReadiness()` already gates
+  every subsequent `User` on a `PlatformAdmin` row existing — the open
+  question is sequencing/UX of steps 2–4 into one flow, not the gate itself.
+- Interaction with the still-open §18.2 (no update/sync mechanism exists yet)
+  and with backlog item 5 in `docs/BACKLOG_BUYER_JOURNEY.md` ("Web /
+  first-run installer") — a related but distinct question (web UI vs. CLI for
+  first contact) that this item does not resolve or subsume.
+
+**Landing:** recorded for future evaluation only. Do not implement, partially
+implement, or reorder any existing Install/Auth/Tenancy/RBAC step as a result
+of this entry.
