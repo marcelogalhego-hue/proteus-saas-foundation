@@ -203,6 +203,8 @@
         "cancel": "Cancelar",
         "submit": "Enviar convite",
         "submitting": "Enviando…",
+        "successTitle": "Convite enviado",
+        "successDescription": "Enviamos um convite para {email}.",
         "errorInvalidEmail": "Informe um endereço de email válido.",
         "errors": {
           "generic": "Não foi possível enviar o convite. Tente novamente.",
@@ -405,5 +407,10 @@
   "accessDenied": {
     "title": "Acesso negado",
     "description": "Você não tem permissão para ver esta página. Fale com um administrador deste workspace se precisar de acesso."
+  },
+  "toast": {
+    "label": "Notificação",
+    "regionLabel": "Notificações",
+    "close": "Fechar notificação"
   }
 }

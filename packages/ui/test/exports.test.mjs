@@ -68,6 +68,16 @@ const EXPECTED_EXPORTS = [
   "TooltipContent",
   "TooltipProvider",
   "TooltipTrigger",
+  // transient feedback (toast)
+  "Toaster",
+  "Toast",
+  "ToastTitle",
+  "ToastDescription",
+  "ToastClose",
+  "ToastViewport",
+  "toast",
+  "dismissToast",
+  "MAX_TOASTS",
   // form-composition layer
   "FormContainer",
   "FORM_CONTAINER_WIDTH_CLASSES",

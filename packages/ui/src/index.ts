@@ -77,6 +77,16 @@ export {
   TableCaption,
 } from "./components/ui/table.js"
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip.js"
+// Transient feedback (Design System: toasts mounted once at the root layout).
+export { Toaster, Toast, ToastTitle, ToastDescription, ToastClose, ToastViewport } from "./components/ui/toast.js"
+export {
+  toast,
+  dismissToast,
+  MAX_TOASTS,
+  type ToastInput,
+  type ToastItem,
+  type ToastVariant,
+} from "./components/ui/toast-store.js"
 
 // Generic Foundation form-composition layer (ADR-025). Explicit React
 // composition only — no form-builder, no react-hook-form/zod, no date

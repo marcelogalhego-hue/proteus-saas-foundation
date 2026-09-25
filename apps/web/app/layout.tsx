@@ -10,7 +10,7 @@ import {
   Roboto,
 } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { parseProductThemeConfig } from "@proteus/config";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ import {
   resolveThemePreset,
 } from "@/components/theme/preset-constants";
 import { themePresetCatalogue } from "@/lib/theme-presets";
-import { TooltipProvider } from "@proteus/ui";
+import { Toaster, TooltipProvider } from "@proteus/ui";
 
 /**
  * Typography is now a per-preset trait (docs/design/PROTEUS_DESIGN_SYSTEM.md,
@@ -81,6 +81,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // the pre-hydration script and the interactive provider never disagree.
   const presetSelectorAvailable = canSelectPreset(productTheme.presetSelector, themePresetCatalogue.length);
 
+  const tToast = await getTranslations("toast");
+
   return (
     <html
       lang={locale}
@@ -116,6 +118,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <ColorModeProvider>
             <PresetProvider preset={activePreset} allowUserSelection={productTheme.presetSelector} catalogue={themePresetCatalogue}>
               <TooltipProvider>{children}</TooltipProvider>
+              {/* The one transient-feedback outlet (Design System: mounted once at the root, never per page). */}
+              <Toaster label={tToast("label")} regionLabel={tToast("regionLabel")} closeLabel={tToast("close")} />
             </PresetProvider>
           </ColorModeProvider>
         </NextIntlClientProvider>

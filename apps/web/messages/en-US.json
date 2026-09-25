@@ -203,6 +203,8 @@
         "cancel": "Cancel",
         "submit": "Send invitation",
         "submitting": "Sending…",
+        "successTitle": "Invitation sent",
+        "successDescription": "We emailed an invitation to {email}.",
         "errorInvalidEmail": "Enter a valid email address.",
         "errors": {
           "generic": "Could not send the invitation. Try again.",
@@ -405,5 +407,10 @@
   "accessDenied": {
     "title": "Access denied",
     "description": "You don't have permission to view this page. Contact an administrator of this workspace if you need access."
+  },
+  "toast": {
+    "label": "Notification",
+    "regionLabel": "Notifications",
+    "close": "Close notification"
   }
 }

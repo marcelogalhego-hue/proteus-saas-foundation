@@ -8,6 +8,7 @@ import { Check, CircleAlert, Copy, Loader2, Send, UserPlus } from "lucide-react"
 
 import { createTenantInviteAction } from "@/app/actions/tenant-invites";
 import {
+  toast,
   Button,
   FormActions,
   FormContainer,
@@ -83,6 +84,7 @@ export function InviteMemberSheet({
     }
     setFieldError(null);
     setFormError(null);
+    const invitedEmail = email;
     startTransition(async () => {
       const result = await createTenantInviteAction(email, roleId === NO_ROLE ? null : roleId);
       if (!result.ok) {
@@ -101,6 +103,13 @@ export function InviteMemberSheet({
       }
       handleOpenChange(false);
       router.refresh();
+      // Only here: the invite was created AND its email was delivered. Validation,
+      // authorization and delivery failures return earlier and never reach this.
+      toast({
+        variant: "success",
+        title: t("inviteForm.successTitle"),
+        description: t("inviteForm.successDescription", { email: invitedEmail }),
+      });
     });
   }
 
