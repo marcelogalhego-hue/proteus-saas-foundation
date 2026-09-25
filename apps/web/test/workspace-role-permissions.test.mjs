@@ -17,9 +17,9 @@ const PAGE = "app/workspace/roles/page.tsx";
 const ACTIONS = "app/actions/tenant-role-permissions.ts";
 const SHEET = "components/workspace/role-permissions-sheet.tsx";
 
-test("the Roles page reads listTenantRoles and permissionRegistry from the canonical lib/permissions.ts seam — never @proteus/access/server directly", () => {
+test("the Roles page reads listTenantRoles, permissionRegistry and foundationPermissionIds from the canonical lib/permissions.ts seam — never @proteus/access/server directly", () => {
   const src = read(PAGE);
-  assert.match(src, /import \{ listTenantRoles, permissionRegistry, requirePermission \} from "@\/lib\/permissions"/);
+  assert.match(src, /import \{ foundationPermissionIds, listTenantRoles, permissionRegistry, requirePermission \} from "@\/lib\/permissions"/);
   assert.doesNotMatch(src, /@proteus\/access\/server/);
 });
 
@@ -40,11 +40,13 @@ test("permissionsByNamespace is built generically from permissionRegistry.list()
   assert.doesNotMatch(src, /namespace\s*===\s*["'`]proteus["'`]/);
 });
 
-test("a protected role (OWNER or a system/grants-all role) renders a badge, never the edit-permissions sheet", () => {
+test("a protected role (OWNER or a system/grants-all role) shows a not-editable state, never the edit-permissions sheet", () => {
   const src = read(PAGE);
-  assert.match(src, /\{role\.protected \? \(\s*<Badge/);
-  assert.match(src, /\{role\.grantsAllInTenant \? t\("grantsAllBadge"\) : t\("protectedBadge"\)\}/);
+  assert.match(src, /\{role\.protected \? \(\s*<span className="inline-flex items-center gap-1\.5 text-sm text-muted-foreground">\s*<Lock aria-hidden="true"/);
+  assert.match(src, /\{t\("notEditable"\)\}/);
   assert.match(src, /\) : \(\s*<RolePermissionsSheet/);
+  // the summary still says why: grants-all vs protected vs a permission count
+  assert.match(src, /role\.grantsAllInTenant\s*\?\s*t\("grantsAllBadge"\)\s*:\s*role\.protected\s*\?\s*t\("protectedBadge"\)\s*:\s*t\("permissionCount", \{ count: role\.permissionIds\.length \}\)/);
 });
 
 test("tenant-role-permissions.ts: both actions re-establish the actor and TenantContext, and re-check proteus.access.role.write before mutating", () => {
@@ -131,7 +133,7 @@ test("the sheet shows an explicit empty state when no permissions are registered
 test("the permission sheet scrolls only its list: fixed header + footer, a min-h-0 flex-1 overflow-y-auto region between them", () => {
   const src = read(SHEET);
   assert.match(src, /<SheetContent className="gap-0">/);
-  assert.match(src, /<SheetHeader className="shrink-0 pr-12">/, "header must not shrink, and must leave room for the close control");
+  assert.match(src, /<SheetHeader className="shrink-0 gap-4 border-b border-border pr-12">/, "header must not shrink, and must leave room for the close control");
   assert.match(src, /data-slot="role-permissions-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain"/);
   assert.match(src, /<SheetFooter className="mt-0 shrink-0 border-t border-border">/);
 
@@ -148,7 +150,8 @@ test("the permission sheet scrolls only its list: fixed header + footer, a min-h
 
 test("the permission rows never push the toggle out on narrow screens (min-w-0 text, break-all id, shrink-0 button)", () => {
   const src = read(SHEET);
-  assert.match(src, /<div className="flex min-w-0 flex-col">/);
-  assert.match(src, /className="text-sm font-medium break-all">\{permission\.id\}/);
+  assert.match(src, /<div className="flex min-w-0 items-start gap-2">/);
+  assert.match(src, /<div className="flex min-w-0 flex-col gap-0\.5">/);
+  assert.match(src, /className="font-mono text-xs text-muted-foreground break-all">\{permission\.id\}/);
   assert.match(src, /className="shrink-0"\s*\n\s*variant=\{isGranted \? "outline" : "default"\}/);
 });

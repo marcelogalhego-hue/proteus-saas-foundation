@@ -5,10 +5,12 @@ import { getTranslations } from "next-intl/server";
 import { getAuthenticatedActor } from "@proteus/auth/server";
 import { resolveTenantContext, type TenantDenyReason } from "@proteus/tenancy";
 import { AccessDeniedError } from "@proteus/access";
-import { listTenantRoles, permissionRegistry, requirePermission } from "@/lib/permissions";
+import { foundationPermissionIds, listTenantRoles, permissionRegistry, requirePermission } from "@/lib/permissions";
 import { AppShell } from "@/components/shell/app-shell";
 import { RolePermissionsSheet } from "@/components/workspace/role-permissions-sheet";
-import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
+import { RoleBadge } from "@/components/workspace/role-badge";
+import { Lock } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
 /**
  * Manage Tenant Role Permissions v1 (ADR-031) — lists every role in this
@@ -70,6 +72,8 @@ export default async function WorkspaceRolesPage() {
 
   // Generic grouping by namespace, straight from the active registry —
   // Foundation and Product permissions alike, no namespace hardcoded here.
+  // A group's origin comes from `foundationPermissionIds` (the Foundation
+  // lists composed in lib/permissions.ts); Foundation groups are listed first.
   const permissionsByNamespace = Object.entries(
     permissionRegistry
       .list()
@@ -80,9 +84,10 @@ export default async function WorkspaceRolesPage() {
   )
     .map(([namespace, permissions]) => ({
       namespace,
+      origin: permissions.every((p) => foundationPermissionIds.has(p.id)) ? ("foundation" as const) : ("product" as const),
       permissions: permissions.slice().sort((a, b) => a.id.localeCompare(b.id)),
     }))
-    .sort((a, b) => a.namespace.localeCompare(b.namespace));
+    .sort((a, b) => (a.origin === b.origin ? a.namespace.localeCompare(b.namespace) : a.origin === "foundation" ? -1 : 1));
 
   return (
     <AppShell pageTitle={t("title")} user={shellUser}>
@@ -102,28 +107,44 @@ export default async function WorkspaceRolesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("columnName")}</TableHead>
-                  <TableHead className="text-right">{" "}</TableHead>
+                  <TableHead className="pl-4">{t("columnName")}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t("columnPermissions")}</TableHead>
+                  <TableHead className="w-0 pr-4 text-right">
+                    <span className="sr-only">{t("columnActions")}</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {roles.map((role) => (
-                  <TableRow key={role.id}>
-                    <TableCell className="font-medium">{role.name}</TableCell>
-                    <TableCell className="text-right">
-                      {role.protected ? (
-                        <Badge variant="secondary">
-                          {role.grantsAllInTenant ? t("grantsAllBadge") : t("protectedBadge")}
-                        </Badge>
-                      ) : (
-                        <RolePermissionsSheet
-                          role={{ id: role.id, name: role.name, permissionIds: role.permissionIds }}
-                          permissionsByNamespace={permissionsByNamespace}
-                        />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {roles.map((role) => {
+                  const summary = role.grantsAllInTenant
+                    ? t("grantsAllBadge")
+                    : role.protected
+                      ? t("protectedBadge")
+                      : t("permissionCount", { count: role.permissionIds.length });
+                  return (
+                    <TableRow key={role.id}>
+                      <TableCell className="max-w-0 py-3 pl-4 whitespace-normal sm:max-w-none">
+                        <RoleBadge role={{ key: role.key, name: role.name, protected: role.protected }} />
+                        {/* On phones the Permissions column is hidden; the summary sits under the role instead. */}
+                        <p className="mt-1 text-sm text-muted-foreground sm:hidden">{summary}</p>
+                      </TableCell>
+                      <TableCell className="hidden py-3 text-sm text-muted-foreground sm:table-cell">{summary}</TableCell>
+                      <TableCell className="w-0 py-3 pr-4 text-right">
+                        {role.protected ? (
+                          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                            <Lock aria-hidden="true" className="size-3.5" />
+                            <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t("notEditable")}</span>
+                          </span>
+                        ) : (
+                          <RolePermissionsSheet
+                            role={{ id: role.id, key: role.key, name: role.name, permissionIds: role.permissionIds }}
+                            permissionsByNamespace={permissionsByNamespace}
+                          />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

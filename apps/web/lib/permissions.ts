@@ -46,14 +46,28 @@ import { PROTEUS_DIRECTORY_PERMISSIONS } from "@proteus/directory";
  * import its `productPermissions` export here, and add it to the array below.
  * Do not invent a second, divergent way to declare product permissions.
  */
+const foundationPermissionLists = [
+  PROTEUS_ACCESS_PERMISSIONS,
+  PROTEUS_AUDIT_PERMISSIONS,
+  PROTEUS_INVITE_PERMISSIONS,
+  PROTEUS_DIRECTORY_PERMISSIONS,
+];
+
 export const permissionRegistry = ensureActivePermissionRegistry(
   buildPermissionRegistry([
-    PROTEUS_ACCESS_PERMISSIONS,
-    PROTEUS_AUDIT_PERMISSIONS,
-    PROTEUS_INVITE_PERMISSIONS,
-    PROTEUS_DIRECTORY_PERMISSIONS,
+    ...foundationPermissionLists,
     // productPermissions,
   ]),
+);
+
+/**
+ * Ids of the Foundation-owned permissions composed above — everything else in
+ * `permissionRegistry` came from the Product. Presentation only (e.g. the
+ * Roles page labels a permission "Foundation" or "Product"); never an
+ * authorization input.
+ */
+export const foundationPermissionIds: ReadonlySet<string> = new Set(
+  foundationPermissionLists.flatMap((list) => list.map((d) => d.id)),
 );
 
 export const requirePermission = baseRequirePermission;

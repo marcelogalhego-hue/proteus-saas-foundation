@@ -3,14 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { KeyRound } from "lucide-react";
+import { CheckCircle2, Circle, KeyRound, Layers, Package } from "lucide-react";
 
 import { grantRolePermissionAction, revokeRolePermissionAction } from "@/app/actions/tenant-role-permissions";
 import {
+  Badge,
   Button,
   FormActions,
   FormContainer,
-  FormSection,
   Sheet,
   SheetClose,
   SheetContent,
@@ -20,6 +20,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@proteus/ui";
+import { RoleBadge } from "@/components/workspace/role-badge";
+import { cn } from "@/lib/utils";
 
 /**
  * Manage Tenant Role Permissions v1 (ADR-031) — grants/removes a REGISTERED
@@ -30,16 +32,19 @@ import {
  *
  * `permissionsByNamespace` is computed page-side, generically, from the
  * active permission registry (`permissionRegistry.list()`) — Foundation and
- * Product permissions alike, grouped only by their namespace string. Nothing
- * here hardcodes a namespace, a permission id, or a Product domain.
+ * Product permissions alike, grouped only by their namespace string. Each
+ * group carries an `origin` ("foundation" | "product") derived page-side from
+ * `foundationPermissionIds`; it only picks a label/tone. Nothing here
+ * hardcodes a namespace, a permission id, or a Product domain.
  */
 export function RolePermissionsSheet({
   role,
   permissionsByNamespace,
 }: {
-  role: { id: string; name: string; permissionIds: readonly string[] };
+  role: { id: string; key?: string; name: string; permissionIds: readonly string[] };
   permissionsByNamespace: ReadonlyArray<{
     namespace: string;
+    origin: "foundation" | "product";
     permissions: ReadonlyArray<{ id: string; description: string }>;
   }>;
 }) {
@@ -51,6 +56,8 @@ export function RolePermissionsSheet({
   const [isPending, startTransition] = useTransition();
 
   const granted = new Set(role.permissionIds);
+  const total = permissionsByNamespace.reduce((n, g) => n + g.permissions.length, 0);
+  const grantedCount = permissionsByNamespace.reduce((n, g) => n + g.permissions.filter((p) => granted.has(p.id)).length, 0);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -83,65 +90,115 @@ export function RolePermissionsSheet({
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm">
-          <KeyRound aria-hidden="true" className="size-4" />
-          {t("editPermissions")}
+        <Button variant="outline" size="sm" aria-label={t("editPermissionsLabel", { name: role.name })}>
+          <KeyRound aria-hidden="true" />
+          {/* Icon-only on phones (the aria-label still names the role); labelled from sm up. */}
+          <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t("editPermissions")}</span>
         </Button>
       </SheetTrigger>
       {/* Header, error and footer stay fixed; only the permission list scrolls.
           `gap-0` drops SheetContent's own gap so the three regions sit flush. */}
       <SheetContent className="gap-0">
-        <SheetHeader className="shrink-0 pr-12">
-          <SheetTitle>{t("permissionsSheet.title", { name: role.name })}</SheetTitle>
-          <SheetDescription>{t("permissionsSheet.description")}</SheetDescription>
+        <SheetHeader className="shrink-0 gap-4 border-b border-border pr-12">
+          <div className="flex flex-col gap-0.5">
+            <SheetTitle>
+              {t("permissionsSheet.title")}
+              <span className="sr-only"> — {role.name}</span>
+            </SheetTitle>
+            <SheetDescription>{t("permissionsSheet.description")}</SheetDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <RoleBadge role={{ key: role.key, name: role.name, protected: false }} />
+            <span className="text-sm text-muted-foreground">
+              {t("permissionsSheet.summary", { granted: grantedCount, total })}
+            </span>
+          </div>
         </SheetHeader>
         {error ? (
-          <FormContainer width="narrow" className="shrink-0 px-4 pb-2">
+          <FormContainer width="narrow" className="shrink-0 px-4 pt-3">
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           </FormContainer>
         ) : null}
         <div data-slot="role-permissions-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <FormContainer width="narrow" className="px-4 pb-4">
+          <FormContainer width="narrow" className="px-4 py-4">
             <div className="flex flex-col gap-6">
               {permissionsByNamespace.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("permissionsSheet.empty")}</p>
               ) : (
-                permissionsByNamespace.map((group) => (
-                  <FormSection key={group.namespace} heading={group.namespace}>
-                    <ul className="flex flex-col gap-2">
-                      {group.permissions.map((permission) => {
-                        const isGranted = granted.has(permission.id);
-                        return (
-                          <li
-                            key={permission.id}
-                            className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
+                permissionsByNamespace.map((group) => {
+                  const headingId = `role-permissions-${group.namespace}`;
+                  const groupGranted = group.permissions.filter((p) => granted.has(p.id)).length;
+                  return (
+                    <section key={group.namespace} aria-labelledby={headingId} className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <h3 id={headingId} className="truncate font-mono text-xs font-medium text-muted-foreground">
+                            {group.namespace}
+                          </h3>
+                          <Badge
+                            data-origin={group.origin}
+                            variant={group.origin === "product" ? "outline" : "secondary"}
+                            className={group.origin === "product" ? "border-primary/40 bg-primary/10 text-foreground" : undefined}
                           >
-                            <div className="flex min-w-0 flex-col">
-                              <span className="text-sm font-medium break-all">{permission.id}</span>
-                              <span className="text-sm text-muted-foreground">{permission.description}</span>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="shrink-0"
-                              variant={isGranted ? "outline" : "default"}
-                              disabled={isPending && pendingId === permission.id}
-                              onClick={() => handleToggle(permission.id, isGranted)}
+                            {group.origin === "product" ? (
+                              <Package data-icon="inline-start" aria-hidden="true" className="text-primary" />
+                            ) : (
+                              <Layers data-icon="inline-start" aria-hidden="true" />
+                            )}
+                            {group.origin === "product" ? t("permissionsSheet.originProduct") : t("permissionsSheet.originFoundation")}
+                          </Badge>
+                        </div>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                          {groupGranted}/{group.permissions.length}
+                        </span>
+                      </div>
+                      <ul className="flex flex-col gap-2">
+                        {group.permissions.map((permission) => {
+                          const isGranted = granted.has(permission.id);
+                          return (
+                            <li
+                              key={permission.id}
+                              data-granted={isGranted ? "true" : "false"}
+                              className={cn(
+                                "flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors",
+                                isGranted ? "border-primary/40 bg-primary/5" : "border-border",
+                              )}
                             >
-                              {isPending && pendingId === permission.id
-                                ? t("permissionsSheet.updating")
-                                : isGranted
-                                  ? t("permissionsSheet.remove")
-                                  : t("permissionsSheet.grant")}
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </FormSection>
-                ))
+                              <div className="flex min-w-0 items-start gap-2">
+                                {isGranted ? (
+                                  <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                                ) : (
+                                  <Circle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                )}
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                  <span className="text-sm font-medium text-foreground">{permission.description}</span>
+                                  <span className="font-mono text-xs text-muted-foreground break-all">{permission.id}</span>
+                                  {isGranted ? <span className="sr-only">{t("permissionsSheet.grantedStatus")}</span> : null}
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="shrink-0"
+                                variant={isGranted ? "outline" : "default"}
+                                disabled={isPending && pendingId === permission.id}
+                                onClick={() => handleToggle(permission.id, isGranted)}
+                              >
+                                {isPending && pendingId === permission.id
+                                  ? t("permissionsSheet.updating")
+                                  : isGranted
+                                    ? t("permissionsSheet.remove")
+                                    : t("permissionsSheet.grant")}
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  );
+                })
               )}
             </div>
           </FormContainer>
