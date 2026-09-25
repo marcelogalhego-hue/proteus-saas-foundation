@@ -39,11 +39,11 @@ function PresetSwatch({ swatch }: { swatch: ThemePresetDescriptor["swatch"] }) {
   return (
     <span className="inline-flex items-center gap-1" aria-hidden="true">
       <span
-        className="size-2.5 rounded-full border border-black/10"
+        className="size-2.5 rounded-full border border-foreground/15"
         style={{ backgroundColor: swatch.neutral }}
       />
       <span
-        className="size-2.5 rounded-full border border-black/10"
+        className="size-2.5 rounded-full border border-foreground/15"
         style={{ backgroundColor: swatch.accent }}
       />
     </span>
@@ -73,9 +73,9 @@ export function AppearanceSelector() {
     <Popover>
       <PopoverTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="size-11"
+          className="size-11 text-muted-foreground hover:text-foreground aria-expanded:text-foreground md:size-9"
           aria-label={t("triggerAria")}
         >
           <Palette aria-hidden="true" />

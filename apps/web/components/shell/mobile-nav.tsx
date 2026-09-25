@@ -22,16 +22,17 @@ export function MobileNav() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="size-11 md:hidden"
+          className="size-11 text-muted-foreground hover:text-foreground md:hidden"
           aria-label={t("openNavigation")}
         >
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="w-72 bg-surface p-0">
-        <SheetHeader className="border-b border-border">
+        {/* Same h-14 brand row as the desktop sidebar and the top bar. */}
+        <SheetHeader className="h-14 shrink-0 justify-center border-b border-border px-4 py-0">
           <SheetTitle asChild>
             <div>
               <BrandMark />

@@ -31,11 +31,14 @@ export function LanguageSwitcher() {
   return (
     <Select value={locale} onValueChange={handleChange} disabled={isPending}>
       <SelectTrigger
-        className="h-11 w-auto gap-1.5 border-none bg-transparent px-2 shadow-none hover:bg-muted"
+        className="w-auto gap-1.5 rounded-lg border-none bg-transparent px-2.5 text-muted-foreground shadow-none! hover:bg-muted hover:text-foreground data-[size=default]:h-11 data-[state=open]:bg-muted md:data-[size=default]:h-9 dark:bg-transparent dark:hover:bg-muted"
         aria-label={t("label")}
       >
-        <Languages aria-hidden="true" className="size-4 text-muted-foreground" />
-        <SelectValue />
+        {/* Height via the primitive's own data-[size] variant (a plain h-* would lose to it); shadow-none! beats
+            globals.css's unlayered form-control shadow, which suits inputs but not a quiet top-bar control. */}
+        <Languages aria-hidden="true" className="size-4" />
+        {/* Icon-only on phones (the trigger keeps its "Language" label); the value shows from sm up. */}
+        <SelectValue className="max-sm:sr-only" />
       </SelectTrigger>
       <SelectContent align="end">
         {SUPPORTED_LOCALES.map((value) => (
