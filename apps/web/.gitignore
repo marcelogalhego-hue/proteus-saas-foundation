@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# visual regression harness output (visual-regression/run.mjs)
+/visual-regression/.output/
+
 # production
 /build
 

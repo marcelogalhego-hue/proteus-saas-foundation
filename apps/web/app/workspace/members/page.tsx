@@ -224,7 +224,7 @@ export default async function WorkspaceMembersPage() {
                     <TableCell className="hidden text-muted-foreground sm:table-cell">{dateFormatter.format(invite.expiresAt)}</TableCell>
                     {canManageInvites ? (
                       <TableCell className="pr-4 text-right">
-                        <RevokeInviteButton inviteId={invite.id} />
+                        <RevokeInviteButton inviteId={invite.id} email={invite.emailOriginal} />
                       </TableCell>
                     ) : null}
                   </TableRow>

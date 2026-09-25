@@ -130,10 +130,10 @@ test("row toggles and revoke show a spinner + aria-busy while pending", () => {
   assert.match(read(MANAGE), /\{isPending && pendingRoleId === role\.id \? <Loader2 aria-hidden="true" className="animate-spin" \/> : null\}/);
   assert.match(read(PERMS), /aria-busy=\{\(isPending && pendingId === permission\.id\) \|\| undefined\}/);
   assert.match(read(PERMS), /\{isPending && pendingId === permission\.id \? <Loader2 aria-hidden="true" className="animate-spin" \/> : null\}/);
+  // Stage 5: the revoke spinner lives on the AlertDialog's confirm action (see admin-feedback-ui.test.mjs).
   const revoke = read(REVOKE);
-  assert.match(revoke, /<Button variant="destructive" size="sm" onClick=\{handleClick\} disabled=\{isPending\} aria-busy=\{isPending \|\| undefined\}>/);
+  assert.match(revoke, /<AlertDialogAction\s*variant="destructive"\s*onClick=\{handleConfirm\}\s*disabled=\{isPending\}\s*aria-busy=\{isPending \|\| undefined\}\s*>/);
   assert.match(revoke, /\{isPending \? <Loader2 aria-hidden="true" className="animate-spin" \/> : <XCircle aria-hidden="true" \/>\}/);
-  assert.match(revoke, /if \(!window\.confirm\(t\("invites\.confirmRevoke"\)\)\) return;/, "revoke confirmation unchanged");
 });
 
 test("these screens use theme tokens only — no literal or raw palette colors", () => {

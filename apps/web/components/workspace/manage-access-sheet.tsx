@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { CheckCircle2, Circle, CircleAlert, Info, Loader2, ShieldCheck } from "lucide-react";
 
 import { assignMemberRoleAction, unassignMemberRoleAction } from "@/app/actions/tenant-members";
-import { Button, FormActions, FormContainer, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@proteus/ui";
+import { Button, FormActions, FormContainer, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger, toast } from "@proteus/ui";
 import { MemberIdentity } from "@/components/workspace/member-identity";
 import { RoleBadgeList } from "@/components/workspace/role-badge";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,7 @@ export function ManageAccessSheet({
     }
   }
 
-  function handleToggle(role: { id: string; assigned: boolean }) {
+  function handleToggle(role: { id: string; name: string; assigned: boolean }) {
     setError(null);
     setPendingRoleId(role.id);
     startTransition(async () => {
@@ -70,6 +70,14 @@ export function ManageAccessSheet({
         return;
       }
       router.refresh();
+      // Only after the server confirmed the change (result.ok).
+      toast({
+        variant: "success",
+        title: role.assigned ? t("removedTitle") : t("assignedTitle"),
+        description: role.assigned
+          ? t("removedDescription", { role: role.name, name: member.name })
+          : t("assignedDescription", { role: role.name, name: member.name }),
+      });
     });
   }
 

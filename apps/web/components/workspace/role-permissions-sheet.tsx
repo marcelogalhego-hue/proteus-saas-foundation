@@ -11,6 +11,7 @@ import {
   Button,
   FormActions,
   FormContainer,
+  toast,
   Sheet,
   SheetClose,
   SheetContent,
@@ -84,6 +85,14 @@ export function RolePermissionsSheet({
         return;
       }
       router.refresh();
+      // Only after the server confirmed the change (result.ok).
+      toast({
+        variant: "success",
+        title: isGranted ? t("permissionsSheet.revokedTitle") : t("permissionsSheet.grantedTitle"),
+        description: isGranted
+          ? t("permissionsSheet.revokedDescription", { permission: permissionId, role: role.name })
+          : t("permissionsSheet.grantedDescription", { permission: permissionId, role: role.name }),
+      });
     });
   }
 

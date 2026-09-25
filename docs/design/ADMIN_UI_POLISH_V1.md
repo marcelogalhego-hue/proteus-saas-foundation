@@ -39,10 +39,30 @@ navigation, general component refactors, and any RBAC change. The automatic
 ADMIN permission policy is a separate topic (see ADR-029's deferred
 Product-owned role policy).
 
-## Known follow-ups (not scheduled)
+## Future opportunities — NOT approved for implementation
 
-- Access-denied pages still respond with HTTP 200, not 403 (see
-  `apps/web/AGENTS.md`, "Protected pages").
-- The repeated error callout (three sheets) and page-state markup could
-  become small shared components; deliberately not done while
-  "no new generic components" applies.
+Recorded for later evaluation only. None of these is part of stage 5.
+
+- **Shared components.** The error callout is repeated in the three admin
+  sheets, and the page-state markup (`AccessDenied`, tenant unavailable,
+  empty states) follows one pattern in several places. Extract only when a
+  clear, reusable abstraction exists (stable props, more than one real
+  consumer beyond these screens) — not merely to remove duplication.
+- **Page loading.** Evaluate `loading.tsx` and skeletons for the workspace
+  routes, driven by the real navigation experience (measured latency on
+  a development deployment), not assumed.
+- **Workspace navigation.** Current state (verified): the sidebar item
+  "Workspace" links to `/workspace`, which redirects to `/workspace/members`;
+  **no link anywhere in the UI points to `/workspace/roles`** — it is only
+  reachable by typing the URL. That is a concrete discoverability gap to
+  evaluate. Do not presume a tabbed index page is the answer; any solution
+  must keep the existing access controls (Roles requires
+  `proteus.access.role.write`, and should only be offered to actors who hold
+  it).
+
+## Technical debt (separate, not in this stage)
+
+- **Access-denied pages respond with HTTP 200, not 403** (first slice of
+  `requirePagePermission` / `<AccessDenied />`, see `apps/web/AGENTS.md`,
+  "Protected pages"). Proper 403 semantics remain a follow-up; do not change
+  this behavior as part of the UI polish.

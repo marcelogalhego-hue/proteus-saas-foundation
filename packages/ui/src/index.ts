@@ -13,6 +13,19 @@
 
 // shadcn-generated primitives (migrated from apps/web/components/ui/**;
 // behavior and styling preserved byte-for-byte).
+export {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogPortal,
+  AlertDialogOverlay,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "./components/ui/alert-dialog.js"
 export { Badge, badgeVariants } from "./components/ui/badge.js"
 export { Button, buttonVariants } from "./components/ui/button.js"
 export {

@@ -9,6 +9,17 @@ import * as UI from "../dist/index.js";
 
 const EXPECTED_EXPORTS = [
   // shadcn primitives
+  "AlertDialog",
+  "AlertDialogTrigger",
+  "AlertDialogPortal",
+  "AlertDialogOverlay",
+  "AlertDialogContent",
+  "AlertDialogHeader",
+  "AlertDialogFooter",
+  "AlertDialogTitle",
+  "AlertDialogDescription",
+  "AlertDialogAction",
+  "AlertDialogCancel",
   "Badge",
   "badgeVariants",
   "Button",
