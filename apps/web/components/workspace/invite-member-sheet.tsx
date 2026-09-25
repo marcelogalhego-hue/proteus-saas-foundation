@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { UserPlus } from "lucide-react";
+import { Check, CircleAlert, Copy, Loader2, Send, UserPlus } from "lucide-react";
 
 import { createTenantInviteAction } from "@/app/actions/tenant-invites";
 import {
@@ -55,7 +55,10 @@ export function InviteMemberSheet({
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState<string>(NO_ROLE);
-  const [error, setError] = useState<string | null>(null);
+  // Field-level (email format) vs form-level (server/action) errors are shown
+  // separately, so only a genuinely invalid email marks the field invalid.
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [undeliveredAcceptUrl, setUndeliveredAcceptUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -65,7 +68,8 @@ export function InviteMemberSheet({
     if (!next) {
       setEmail("");
       setRoleId(NO_ROLE);
-      setError(null);
+      setFieldError(null);
+      setFormError(null);
       setUndeliveredAcceptUrl(null);
       setCopied(false);
     }
@@ -74,14 +78,15 @@ export function InviteMemberSheet({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!EMAIL_PATTERN.test(email)) {
-      setError(t("inviteForm.errorInvalidEmail"));
+      setFieldError(t("inviteForm.errorInvalidEmail"));
       return;
     }
-    setError(null);
+    setFieldError(null);
+    setFormError(null);
     startTransition(async () => {
       const result = await createTenantInviteAction(email, roleId === NO_ROLE ? null : roleId);
       if (!result.ok) {
-        setError(t.has(`inviteForm.errors.${result.reason}`) ? t(`inviteForm.errors.${result.reason}`) : t("inviteForm.errors.generic"));
+        setFormError(t.has(`inviteForm.errors.${result.reason}`) ? t(`inviteForm.errors.${result.reason}`) : t("inviteForm.errors.generic"));
         return;
       }
       if (!result.emailDelivered) {
@@ -117,87 +122,111 @@ export function InviteMemberSheet({
           {t("inviteForm.trigger")}
         </Button>
       </SheetTrigger>
-      <SheetContent>
+      {/* Same layout as the other admin sheets: fixed header + footer, scrolling body. */}
+      <SheetContent className="gap-0">
         {undeliveredAcceptUrl ? (
           <>
-            <SheetHeader>
+            <SheetHeader className="shrink-0 border-b border-border pr-12">
               <SheetTitle>{t("inviteForm.deliveryFailedTitle")}</SheetTitle>
               <SheetDescription>{t("inviteForm.deliveryFailedDescription")}</SheetDescription>
             </SheetHeader>
-            <FormContainer width="narrow" className="px-4">
-              <div className="flex flex-col gap-4">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <FormContainer width="narrow" className="px-4 py-4">
                 <FormFieldGroup label={t("inviteForm.acceptUrlLabel")}>
-                  <Input readOnly value={undeliveredAcceptUrl} onFocus={(e) => e.currentTarget.select()} />
-                </FormFieldGroup>
-                <SheetFooter className="p-0">
-                  <FormActions>
-                    <SheetClose asChild>
-                      <Button type="button" variant="outline">
-                        {t("inviteForm.done")}
-                      </Button>
-                    </SheetClose>
-                    <Button type="button" onClick={handleCopyLink}>
-                      {copied ? t("inviteForm.copied") : t("inviteForm.copyLink")}
-                    </Button>
-                  </FormActions>
-                </SheetFooter>
-              </div>
-            </FormContainer>
-          </>
-        ) : (
-          <>
-            <SheetHeader>
-              <SheetTitle>{t("inviteForm.title")}</SheetTitle>
-              <SheetDescription>{t("inviteForm.description")}</SheetDescription>
-            </SheetHeader>
-            <FormContainer width="narrow" className="px-4">
-              <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-                <FormFieldGroup label={t("inviteForm.emailLabel")} error={error ?? undefined}>
                   {(controlProps) => (
                     <Input
                       {...controlProps}
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      disabled={isPending}
-                      required
+                      readOnly
+                      value={undeliveredAcceptUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="font-mono text-xs"
                     />
                   )}
                 </FormFieldGroup>
-                {roles.length > 0 ? (
-                  <FormFieldGroup label={t("inviteForm.roleLabel")} description={t("inviteForm.roleDescription")}>
-                    {(controlProps) => (
-                      <Select value={roleId} onValueChange={setRoleId} disabled={isPending}>
-                        <SelectTrigger id={controlProps.id} aria-describedby={controlProps["aria-describedby"]}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NO_ROLE}>{t("inviteForm.noRole")}</SelectItem>
-                          {roles.map((role) => (
-                            <SelectItem key={role.id} value={role.id}>
-                              {role.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </FormFieldGroup>
-                ) : null}
-                <SheetFooter className="p-0">
-                  <FormActions>
-                    <SheetClose asChild>
-                      <Button type="button" variant="outline" disabled={isPending}>
-                        {t("inviteForm.cancel")}
-                      </Button>
-                    </SheetClose>
-                    <Button type="submit" disabled={isPending}>
-                      {isPending ? t("inviteForm.submitting") : t("inviteForm.submit")}
+              </FormContainer>
+            </div>
+            <SheetFooter className="mt-0 shrink-0 border-t border-border">
+              <FormActions>
+                <SheetClose asChild>
+                  <Button type="button" variant="outline">
+                    {t("inviteForm.done")}
+                  </Button>
+                </SheetClose>
+                <Button type="button" onClick={handleCopyLink}>
+                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                  {copied ? t("inviteForm.copied") : t("inviteForm.copyLink")}
+                </Button>
+              </FormActions>
+            </SheetFooter>
+          </>
+        ) : (
+          <>
+            <SheetHeader className="shrink-0 border-b border-border pr-12">
+              <SheetTitle>{t("inviteForm.title")}</SheetTitle>
+              <SheetDescription>{t("inviteForm.description")}</SheetDescription>
+            </SheetHeader>
+            <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <FormContainer width="narrow" className="px-4 py-4">
+                  <div className="flex flex-col gap-4">
+                    {formError ? (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-foreground"
+                      >
+                        <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+                        <span>{formError}</span>
+                      </div>
+                    ) : null}
+                    <FormFieldGroup label={t("inviteForm.emailLabel")} error={fieldError ?? undefined}>
+                      {(controlProps) => (
+                        <Input
+                          {...controlProps}
+                          type="email"
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          disabled={isPending}
+                          required
+                        />
+                      )}
+                    </FormFieldGroup>
+                    {roles.length > 0 ? (
+                      <FormFieldGroup label={t("inviteForm.roleLabel")} description={t("inviteForm.roleDescription")}>
+                        {(controlProps) => (
+                          <Select value={roleId} onValueChange={setRoleId} disabled={isPending}>
+                            <SelectTrigger id={controlProps.id} aria-describedby={controlProps["aria-describedby"]} className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NO_ROLE}>{t("inviteForm.noRole")}</SelectItem>
+                              {roles.map((role) => (
+                                <SelectItem key={role.id} value={role.id}>
+                                  {role.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </FormFieldGroup>
+                    ) : null}
+                  </div>
+                </FormContainer>
+              </div>
+              <SheetFooter className="mt-0 shrink-0 border-t border-border">
+                <FormActions>
+                  <SheetClose asChild>
+                    <Button type="button" variant="outline" disabled={isPending}>
+                      {t("inviteForm.cancel")}
                     </Button>
-                  </FormActions>
-                </SheetFooter>
-              </form>
-            </FormContainer>
+                  </SheetClose>
+                  <Button type="submit" disabled={isPending} aria-busy={isPending || undefined}>
+                    {isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
+                    {isPending ? t("inviteForm.submitting") : t("inviteForm.submit")}
+                  </Button>
+                </FormActions>
+              </SheetFooter>
+            </form>
           </>
         )}
       </SheetContent>

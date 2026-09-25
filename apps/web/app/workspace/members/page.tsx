@@ -10,6 +10,8 @@ import { AccessDeniedError } from "@proteus/access";
 import { authorize, listAssignableRoles, requirePermission } from "@/lib/permissions";
 import { listMemberRoles } from "@/lib/permissions";
 import { AppShell } from "@/components/shell/app-shell";
+import { AccessDenied } from "@/components/access/access-denied";
+import { Building2, Clock, Mail, Users } from "lucide-react";
 import { InviteMemberSheet } from "@/components/workspace/invite-member-sheet";
 import { ManageAccessSheet } from "@/components/workspace/manage-access-sheet";
 import { MemberIdentity } from "@/components/workspace/member-identity";
@@ -61,10 +63,7 @@ export default async function WorkspaceMembersPage() {
     if (err instanceof AccessDeniedError) {
       return (
         <AppShell pageTitle={t("title")} user={shellUser}>
-          <div className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10 text-center sm:px-6 lg:px-8">
-            <h2 className="text-lg font-semibold tracking-tight">{t("accessDenied.title")}</h2>
-            <p className="text-sm text-muted-foreground">{t("accessDenied.description")}</p>
-          </div>
+          <AccessDenied />
         </AppShell>
       );
     }
@@ -136,7 +135,10 @@ export default async function WorkspaceMembersPage() {
             <h3 className="text-sm font-medium">{tMembers("sectionTitle")}</h3>
           </div>
           {members.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">{tMembers("empty")}</p>
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <Users aria-hidden="true" className="size-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{tMembers("empty")}</p>
+            </div>
           ) : (
             <Table>
               <TableHeader>
@@ -191,7 +193,10 @@ export default async function WorkspaceMembersPage() {
             <h3 className="text-sm font-medium">{tMembers("invites.sectionTitle")}</h3>
           </div>
           {pendingInvites.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">{tMembers("invites.empty")}</p>
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <Mail aria-hidden="true" className="size-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{tMembers("invites.empty")}</p>
+            </div>
           ) : (
             <Table>
               <TableHeader>
@@ -210,7 +215,8 @@ export default async function WorkspaceMembersPage() {
                       {invite.isExpired ? (
                         <Badge variant="secondary">{tMembers("invites.statusExpired")}</Badge>
                       ) : (
-                        <Badge className="border-transparent bg-warning/15 text-warning">
+                        <Badge variant="outline" className="border-warning/40 bg-warning/15 text-foreground">
+                          <Clock data-icon="inline-start" aria-hidden="true" className="text-warning" />
                           {tMembers("invites.statusPending")}
                         </Badge>
                       )}
@@ -241,8 +247,12 @@ async function TenantUnavailableNotice({ reason }: { reason: TenantDenyReason })
         ? t("selectionRequired")
         : t("generic");
 
+  // Same page-level state treatment as <AccessDenied />.
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10 text-center sm:px-6 lg:px-8">
+    <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-16 text-center">
+      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Building2 className="size-6" />
+      </span>
       <h2 className="text-lg font-semibold tracking-tight">{t("title")}</h2>
       <p className="text-sm text-muted-foreground">{description}</p>
     </div>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Circle, KeyRound, Layers, Package } from "lucide-react";
+import { CheckCircle2, Circle, CircleAlert, KeyRound, Layers, Loader2, Package } from "lucide-react";
 
 import { grantRolePermissionAction, revokeRolePermissionAction } from "@/app/actions/tenant-role-permissions";
 import {
@@ -116,9 +116,13 @@ export function RolePermissionsSheet({
         </SheetHeader>
         {error ? (
           <FormContainer width="narrow" className="shrink-0 px-4 pt-3">
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-foreground"
+            >
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span>{error}</span>
+            </div>
           </FormContainer>
         ) : null}
         <div data-slot="role-permissions-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -184,8 +188,10 @@ export function RolePermissionsSheet({
                                 className="shrink-0"
                                 variant={isGranted ? "outline" : "default"}
                                 disabled={isPending && pendingId === permission.id}
+                                aria-busy={(isPending && pendingId === permission.id) || undefined}
                                 onClick={() => handleToggle(permission.id, isGranted)}
                               >
+                                {isPending && pendingId === permission.id ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                                 {isPending && pendingId === permission.id
                                   ? t("permissionsSheet.updating")
                                   : isGranted

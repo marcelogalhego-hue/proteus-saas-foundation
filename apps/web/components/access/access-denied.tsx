@@ -1,3 +1,4 @@
+import { ShieldX } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 /**
@@ -11,7 +12,10 @@ import { getTranslations } from "next-intl/server";
 export async function AccessDenied() {
   const t = await getTranslations("accessDenied");
   return (
-    <div role="alert" className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10 text-center sm:px-6 lg:px-8">
+    <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-16 text-center">
+      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <ShieldX className="size-6" />
+      </span>
       <h2 className="text-lg font-semibold tracking-tight">{t("title")}</h2>
       <p className="text-sm text-muted-foreground">{t("description")}</p>
     </div>

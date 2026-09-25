@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Circle, Info, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Circle, CircleAlert, Info, Loader2, ShieldCheck } from "lucide-react";
 
 import { assignMemberRoleAction, unassignMemberRoleAction } from "@/app/actions/tenant-members";
 import { Button, FormActions, FormContainer, Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@proteus/ui";
@@ -97,9 +97,13 @@ export function ManageAccessSheet({
         </SheetHeader>
         {error ? (
           <FormContainer width="narrow" className="shrink-0 px-4 pt-3">
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-foreground"
+            >
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span>{error}</span>
+            </div>
           </FormContainer>
         ) : null}
         <div data-slot="manage-access-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -153,8 +157,10 @@ export function ManageAccessSheet({
                           className="shrink-0"
                           variant={role.assigned ? "outline" : "default"}
                           disabled={isPending && pendingRoleId === role.id}
+                          aria-busy={(isPending && pendingRoleId === role.id) || undefined}
                           onClick={() => handleToggle(role)}
                         >
+                          {isPending && pendingRoleId === role.id ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                           {isPending && pendingRoleId === role.id
                             ? t("updating")
                             : role.assigned

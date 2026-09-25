@@ -184,7 +184,7 @@ test("the Manage Access sheet scrolls only its role sections: fixed header + foo
 
 test("the Manage Access error stays visible outside the scroll region, and rows never push the toggle out on narrow screens", () => {
   const src = read(SHEET);
-  const errorIndex = src.indexOf('<p role="alert" className="text-sm text-destructive">');
+  const errorIndex = src.indexOf('role="alert"');
   assert.ok(errorIndex > 0 && errorIndex < src.indexOf('data-slot="manage-access-scroll"'));
   assert.match(src, /<div className="flex min-w-0 items-center gap-2">/);
   assert.match(src, /<span className="min-w-0 text-sm font-medium break-words">\{role\.name\}<\/span>/);

@@ -183,10 +183,6 @@
   "workspace": {
     "title": "Members",
     "subtitle": "Manage who has access to this workspace.",
-    "accessDenied": {
-      "title": "Access denied",
-      "description": "You don't have permission to view this page."
-    },
     "tenantUnavailable": {
       "title": "No workspace selected",
       "noMembership": "You don't belong to any workspace yet.",

@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Loader2, XCircle } from "lucide-react";
 
 import { revokeTenantInviteAction } from "@/app/actions/tenant-invites";
 import { Button } from "@proteus/ui";
@@ -33,7 +34,9 @@ export function RevokeInviteButton({ inviteId }: { inviteId: string }) {
   }
 
   return (
-    <Button variant="ghost" size="sm" onClick={handleClick} disabled={isPending}>
+    // Destructive tint (theme token), compact like the other row actions.
+    <Button variant="destructive" size="sm" onClick={handleClick} disabled={isPending} aria-busy={isPending || undefined}>
+      {isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <XCircle aria-hidden="true" />}
       {isPending ? t("invites.revoking") : t("invites.revoke")}
     </Button>
   );

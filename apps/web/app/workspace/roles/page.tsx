@@ -9,7 +9,8 @@ import { foundationPermissionIds, listTenantRoles, permissionRegistry, requirePe
 import { AppShell } from "@/components/shell/app-shell";
 import { RolePermissionsSheet } from "@/components/workspace/role-permissions-sheet";
 import { RoleBadge } from "@/components/workspace/role-badge";
-import { Lock } from "lucide-react";
+import { Building2, KeyRound, Lock } from "lucide-react";
+import { AccessDenied } from "@/components/access/access-denied";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
 /**
@@ -35,7 +36,6 @@ export default async function WorkspaceRolesPage() {
   }
 
   const t = await getTranslations("workspace.roles");
-  const tCommon = await getTranslations("workspace");
   const shellUser = {
     name: actor.user.name,
     email: actor.user.email,
@@ -58,10 +58,7 @@ export default async function WorkspaceRolesPage() {
     if (err instanceof AccessDeniedError) {
       return (
         <AppShell pageTitle={t("title")} user={shellUser}>
-          <div className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10 text-center sm:px-6 lg:px-8">
-            <h2 className="text-lg font-semibold tracking-tight">{tCommon("accessDenied.title")}</h2>
-            <p className="text-sm text-muted-foreground">{tCommon("accessDenied.description")}</p>
-          </div>
+          <AccessDenied />
         </AppShell>
       );
     }
@@ -102,7 +99,10 @@ export default async function WorkspaceRolesPage() {
             <h3 className="text-sm font-medium">{t("sectionTitle")}</h3>
           </div>
           {roles.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">{t("empty")}</p>
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <KeyRound aria-hidden="true" className="size-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{t("empty")}</p>
+            </div>
           ) : (
             <Table>
               <TableHeader>
@@ -163,8 +163,12 @@ async function TenantUnavailableNotice({ reason }: { reason: TenantDenyReason })
         ? t("selectionRequired")
         : t("generic");
 
+  // Same page-level state treatment as <AccessDenied />.
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10 text-center sm:px-6 lg:px-8">
+    <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-16 text-center">
+      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Building2 className="size-6" />
+      </span>
       <h2 className="text-lg font-semibold tracking-tight">{t("title")}</h2>
       <p className="text-sm text-muted-foreground">{description}</p>
     </div>

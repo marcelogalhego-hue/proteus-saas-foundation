@@ -183,10 +183,6 @@
   "workspace": {
     "title": "Membros",
     "subtitle": "Gerencie quem tem acesso a este workspace.",
-    "accessDenied": {
-      "title": "Acesso negado",
-      "description": "Você não tem permissão para ver esta página."
-    },
     "tenantUnavailable": {
       "title": "Nenhum workspace selecionado",
       "noMembership": "Você ainda não pertence a nenhum workspace.",
