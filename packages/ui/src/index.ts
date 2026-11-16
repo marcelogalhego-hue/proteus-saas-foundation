@@ -89,6 +89,7 @@ export {
   TableCell,
   TableCaption,
 } from "./components/ui/table.js"
+export { Textarea } from "./components/ui/textarea.js"
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip.js"
 // Transient feedback (Design System: toasts mounted once at the root layout).
 export { Toaster, Toast, ToastTitle, ToastDescription, ToastClose, ToastViewport } from "./components/ui/toast.js"
@@ -110,3 +111,14 @@ export { FormSection } from "./form/form-section.js"
 export { FormGrid } from "./form/form-grid.js"
 export { FormFieldGroup, type FormFieldGroupControlProps } from "./form/form-field-group.js"
 export { FormActions } from "./form/form-actions.js"
+
+// Instants in the viewer's local time zone. The server cannot know that zone,
+// so local display and datetime-local conversion happen in the browser.
+export { LocalDateTime, type LocalDateTimeProps } from "./datetime/local-date-time.js"
+export {
+  toDateTimeLocalInputValue,
+  fromDateTimeLocalInputValue,
+  formatInstant,
+  type InstantInput,
+  type InstantFormatOptions,
+} from "./datetime/instant.js"

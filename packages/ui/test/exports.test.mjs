@@ -75,6 +75,7 @@ const EXPECTED_EXPORTS = [
   "TableRow",
   "TableCell",
   "TableCaption",
+  "Textarea",
   "Tooltip",
   "TooltipContent",
   "TooltipProvider",
@@ -89,6 +90,11 @@ const EXPECTED_EXPORTS = [
   "toast",
   "dismissToast",
   "MAX_TOASTS",
+  // instants in the viewer's time zone
+  "LocalDateTime",
+  "toDateTimeLocalInputValue",
+  "fromDateTimeLocalInputValue",
+  "formatInstant",
   // form-composition layer
   "FormContainer",
   "FORM_CONTAINER_WIDTH_CLASSES",

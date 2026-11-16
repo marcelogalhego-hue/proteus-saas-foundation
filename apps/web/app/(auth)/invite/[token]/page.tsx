@@ -7,7 +7,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthenticatedActor } from "@proteus/auth/server";
 import { createInviteService } from "@proteus/invites/server";
 import { emailsMatch } from "@proteus/invites";
-import { Button } from "@proteus/ui";
+import { Button, LocalDateTime } from "@proteus/ui";
 import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 import { AcceptInviteButton } from "@/components/invite/accept-invite-button";
 import { SwitchAccountButton } from "@/components/invite/switch-account-button";
@@ -69,10 +69,8 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     emailMatches: actor ? emailsMatch(actor.user.email, resolved.invitedEmail) : false,
   });
 
+  // The expiry is shown in the viewer's own time zone (the server only knows UTC).
   const locale = await getLocale();
-  const expires = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-    resolved.expiresAt,
-  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -86,7 +84,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         {resolved.roleName ? (
           <p className="text-sm text-muted-foreground">{t("roleLine", { role: resolved.roleName })}</p>
         ) : null}
-        <p className="text-sm text-muted-foreground">{t("expiresLine", { date: expires })}</p>
+        <p className="text-sm text-muted-foreground">{t.rich("expiresLine", { date: () => <LocalDateTime value={resolved.expiresAt} locale={locale} /> })}</p>
       </div>
 
       {state === "sign-in-required" ? (

@@ -323,7 +323,7 @@
     "joinTitle": "Participe de {tenantName}",
     "invitedAs": "Este convite foi enviado para {email}.",
     "roleLine": "Papel: {role}",
-    "expiresLine": "Expira em {date}.",
+    "expiresLine": "Expira em <date></date>.",
     "signInPrompt": "Entre, ou crie uma conta, com {email} para aceitar este convite.",
     "signIn": "Entrar",
     "createAccount": "Criar uma conta",

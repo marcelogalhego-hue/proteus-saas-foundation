@@ -17,7 +17,7 @@ import { ManageAccessSheet } from "@/components/workspace/manage-access-sheet";
 import { MemberIdentity } from "@/components/workspace/member-identity";
 import { RoleBadgeList } from "@/components/workspace/role-badge";
 import { RevokeInviteButton } from "@/components/workspace/revoke-invite-button";
-import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
+import { Badge, LocalDateTime, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
 const invites = createInviteService();
 
@@ -114,8 +114,6 @@ export default async function WorkspaceMembersPage() {
         ),
       )
     : new Map();
-
-  const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <AppShell pageTitle={t("title")} user={shellUser}>
@@ -221,7 +219,7 @@ export default async function WorkspaceMembersPage() {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground sm:table-cell">{dateFormatter.format(invite.expiresAt)}</TableCell>
+                    <TableCell className="hidden text-muted-foreground sm:table-cell"><LocalDateTime value={invite.expiresAt} locale={locale} /></TableCell>
                     {canManageInvites ? (
                       <TableCell className="pr-4 text-right">
                         <RevokeInviteButton inviteId={invite.id} email={invite.emailOriginal} />
