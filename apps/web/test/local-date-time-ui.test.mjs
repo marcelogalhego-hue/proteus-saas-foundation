@@ -20,10 +20,10 @@ function sourceFiles(dir) {
   });
 }
 
-test("no app page or component formats dates itself (use LocalDateTime / formatInstant from @proteus/ui)", () => {
+test("no app page or component formats dates itself (use LocalDateTime / formatInstant from @proteus/ui; number toLocaleString is fine)", () => {
   const offenders = ["app", "components", "lib"]
     .flatMap((d) => sourceFiles(root + d))
-    .filter((f) => /Intl\.DateTimeFormat|toLocale(Date|Time)?String\(/.test(read(f)));
+    .filter((f) => /Intl\.DateTimeFormat|toLocale(Date|Time)String\(/.test(read(f)));
   assert.deepEqual(offenders, []);
 });
 
