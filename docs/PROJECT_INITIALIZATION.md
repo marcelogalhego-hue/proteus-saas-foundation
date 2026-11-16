@@ -56,7 +56,7 @@ configured, running application instance
 
 - An **authorized local copy of the Proteus source** (private-repo clone, or an
   authorized artifact). See §M for the private-repo flow.
-- **Node.js ≥ 20** (`.nvmrc` says `20`). `git` is used read-only when the source
+- **Node.js 20 to 24** (`.nvmrc` says `24`, the recommended LTS). `git` is used read-only when the source
   is a repository, and is recommended but not strictly required.
 - **No `pnpm install` needed to run `create`** — the bootstrap entrypoint uses
   Node built-ins only.

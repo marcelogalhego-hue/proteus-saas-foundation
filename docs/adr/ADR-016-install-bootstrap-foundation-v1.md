@@ -1,6 +1,7 @@
 # ADR-016 — Install / Bootstrap Foundation v1
 
 Status: ACCEPTED
+Amended: 2026-11-16 (§7 — supported Node range widened to 20–24; see the note in §7)
 Date: 2026-09-08
 
 ## Context
@@ -79,7 +80,10 @@ migrations read it.
 
 ### 7. Preflight — read-only
 
-Node in `>=20 <21`; pnpm present; repo is Proteus-derived (`pnpm-workspace.yaml`,
+Node in `>=20 <25` (amended 2026-11-16, was `>=20 <21`: Node 20 reached
+end-of-life in April 2026 and Node 24 is the current LTS; the range lives in
+`tooling/installer/src/preflight.ts` and matches root `engines.node`; `.nvmrc`
+recommends 24); pnpm present; repo is Proteus-derived (`pnpm-workspace.yaml`,
 `package.json`, `packages/database/prisma/schema/` — the Prisma schema folder,
 per ADR-018); env dirs writable; app
 URL valid; storage-root shape valid; provider supported (`local` only). No

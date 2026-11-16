@@ -108,7 +108,7 @@ outlines.
 ## C. Prerequisites
 
 - The Proteus-derived repository checked out on the host.
-- A compatible Node.js (`>=20 <21`) and pnpm (`>=10 <11`).
+- A compatible Node.js (`>=20 <25`; **24 LTS recommended**) and pnpm (`>=10 <11`).
 - A **running, reachable PostgreSQL server** (the installer does not install it).
 - The application's public URL (e.g. `https://app.example.com`).
 - A filesystem location for local file storage — an **absolute** path **outside**

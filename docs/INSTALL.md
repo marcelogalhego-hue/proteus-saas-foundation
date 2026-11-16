@@ -74,8 +74,8 @@ should see.
 
 If something is missing:
 
-- **Node 20** — install [nvm](https://github.com/nvm-sh/nvm), then
-  `nvm install 20 && nvm use 20`. Or download from [nodejs.org](https://nodejs.org/).
+- **Node 24** (20 to 24 work; 24 is recommended) — install [nvm](https://github.com/nvm-sh/nvm), then
+  `nvm install 24 && nvm use 24`. Or download from [nodejs.org](https://nodejs.org/).
   *(Node is the runtime that runs the application.)*
 - **pnpm 10** — `npm install -g pnpm@10`.
   *(pnpm downloads and links the project's building blocks.)*

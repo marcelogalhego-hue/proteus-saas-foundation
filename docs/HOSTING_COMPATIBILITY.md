@@ -10,7 +10,7 @@ technical explanation. For that, see the links at the end of each section.
 
 - A **Linux server** (a VPS or a dedicated machine) you can log into and run
   commands on.
-- **Node.js 20** and **pnpm 10**.
+- **Node.js 20 to 24** (24 LTS recommended) and **pnpm 10**.
 - A **PostgreSQL** database (14 or newer), reachable from that server.
 - A **domain name**, if the app needs to be reachable on the public internet.
 - A **reverse proxy** (a web server sitting in front of the app) that forwards

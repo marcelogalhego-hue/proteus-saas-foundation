@@ -6,7 +6,7 @@ import { parseProxyCompatMode } from "@proteus/config";
 import { MIN_SECRET_LENGTH, validateAppUrl, validateInviteCooldownSeconds, validateInviteTtlHours } from "./config.js";
 import type { InstallerDb } from "./db-installer.js";
 import { parseEnv } from "./env.js";
-import { type Check, type CheckLevel } from "./preflight.js";
+import { type Check, type CheckLevel, isSupportedNodeVersion, NODE_MAJOR_MAX, NODE_MAJOR_MIN } from "./preflight.js";
 import { PROTEUS_CORE_PERMISSION_IDS } from "./permissions.js";
 import { inspectStorageRoot } from "./storage.js";
 import {
@@ -67,8 +67,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
 
   // node / pnpm
   const nv = (deps.nodeVersion ?? process.version).replace(/^v/, "");
-  const major = Number(nv.split(".")[0]);
-  add("node", major === 20 ? "PASS" : "FAIL", `Node ${nv} (need >=20 <21)`);
+  add("node", isSupportedNodeVersion(nv) ? "PASS" : "FAIL", `Node ${nv} (need ${NODE_MAJOR_MIN} to ${NODE_MAJOR_MAX})`);
   add("pnpm", deps.pnpmVersion === null ? "FAIL" : "PASS", deps.pnpmVersion ? `pnpm ${deps.pnpmVersion}` : "pnpm detected");
 
   // workspace

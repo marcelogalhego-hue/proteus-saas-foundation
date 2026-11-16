@@ -17,8 +17,16 @@ export interface Check {
   message: string;
 }
 
-const NODE_MAJOR_MIN = 20;
-const NODE_MAJOR_MAX = 20;
+/** Supported Node.js majors (root package.json `engines.node`: ">=20 <25"). 24 is the current LTS and recommended. */
+export const NODE_MAJOR_MIN = 20;
+export const NODE_MAJOR_MAX = 24;
+export const NODE_MAJOR_RECOMMENDED = 24;
+
+/** True when `version` (e.g. "v24.1.0" or "20.19.0") is a supported Node major. */
+export function isSupportedNodeVersion(version: string): boolean {
+  const major = Number(version.replace(/^v/, "").split(".")[0]);
+  return Number.isInteger(major) && major >= NODE_MAJOR_MIN && major <= NODE_MAJOR_MAX;
+}
 
 export interface PreflightInput {
   repoRoot: string;
@@ -36,13 +44,12 @@ export async function preflight(input: PreflightInput): Promise<Check[]> {
 
   // Node
   const nv = (input.nodeVersion ?? process.version).replace(/^v/, "");
-  const major = Number(nv.split(".")[0]);
-  if (!Number.isInteger(major) || major < NODE_MAJOR_MIN || major > NODE_MAJOR_MAX) {
+  if (!isSupportedNodeVersion(nv)) {
     add(
       "node",
       "FAIL",
-      `Node ${nv} is not supported. This Proteus version needs Node ${NODE_MAJOR_MIN}.x. ` +
-        `Install it (e.g. with nvm: \`nvm install ${NODE_MAJOR_MIN} && nvm use ${NODE_MAJOR_MIN}\`, or from https://nodejs.org/), ` +
+      `Node ${nv} is not supported. This Proteus version needs Node ${NODE_MAJOR_MIN} to ${NODE_MAJOR_MAX} (${NODE_MAJOR_RECOMMENDED} recommended). ` +
+        `Install it (e.g. with nvm: \`nvm install ${NODE_MAJOR_RECOMMENDED} && nvm use ${NODE_MAJOR_RECOMMENDED}\`, or from https://nodejs.org/), ` +
         `then re-run. Nothing was changed.`,
     );
   } else {
