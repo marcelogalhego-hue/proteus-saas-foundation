@@ -157,10 +157,17 @@ export function resolveCompatOrigin(
  * identical to `request` except its `Origin` header is the single genuine
  * value.
  *
- * The wrapped request is created with `new Request(request, { headers })`,
- * which transfers `request`'s body (stream or buffer) to the new request
- * without reading it — verified for both string and `ReadableStream` bodies.
- * Method, URL, and all other headers are preserved.
+ * The wrapped request is rebuilt from `request.url` plus an explicit init
+ * (method, headers, body stream, signal, redirect) rather than with
+ * `new Request(request, { headers })`. Passing the Request object itself as
+ * input only works when it is an instance of this realm's global `Request`
+ * class. Under `next start` on Node 24 the inbound request comes from a
+ * different fetch implementation, and the global constructor then throws
+ * ("Cannot read private member #state ..."), which turned every
+ * compat-normalized POST into an HTTP 500. Reading the public accessors
+ * (`url`, `method`, `headers`, `body`, `signal`, `redirect`) works for any
+ * spec-shaped Request. The body stream is transferred without being read, and
+ * the method, URL and all other headers are preserved.
  */
 export function normalizeProxyCompatRequest(
   request: Request,
@@ -171,5 +178,14 @@ export function normalizeProxyCompatRequest(
 
   const headers = new Headers(request.headers);
   headers.set("origin", replacement);
-  return new Request(request, { headers });
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+    body: hasBody ? request.body : null,
+    // Required by undici whenever `body` is a ReadableStream.
+    ...(hasBody && request.body ? { duplex: "half" } : {}),
+    signal: request.signal,
+    redirect: request.redirect,
+  } as RequestInit);
 }

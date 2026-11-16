@@ -211,6 +211,42 @@ test("normalizeProxyCompatRequest: mode enabled + identical duplicate -> body pr
   assert.equal(await out.text(), payload);
 });
 
+test("REGRESSION (Node 24 / next start): a Request from a DIFFERENT fetch implementation is normalized, not rejected", async () => {
+  // Under `next start` on Node 24 the inbound request is not an instance of
+  // this realm's global Request. `new Request(foreign, init)` then throws,
+  // which turned every compat-normalized auth POST into an HTTP 500.
+  // Simulated without a new dependency: a spec-shaped object that is not an
+  // instance of the global Request class.
+  const payload = JSON.stringify({ email: "a@b.example" });
+  const real = requestWithOrigins([HOST, HOST], { body: payload });
+  const foreign = {
+    url: real.url,
+    method: real.method,
+    headers: real.headers,
+    body: real.body,
+    signal: real.signal,
+    redirect: real.redirect,
+  };
+  assert.equal(foreign instanceof Request, false);
+  assert.throws(() => new Request(foreign, { headers: new Headers() }), "precondition: the old approach rejects a foreign request");
+
+  const out = normalizeProxyCompatRequest(foreign, MODE);
+  assert.ok(out instanceof Request);
+  assert.equal(out.headers.get("origin"), HOST);
+  assert.equal(out.headers.get("content-type"), "application/json");
+  assert.equal(out.method, "POST");
+  assert.equal(out.url, URL_ACTION);
+  assert.equal(await out.text(), payload);
+});
+
+test("normalizeProxyCompatRequest: a bodyless duplicate-Origin GET is normalized without a body", async () => {
+  const request = new Request(URL_ACTION, { method: "GET", headers: [["origin", HOST], ["origin", HOST]] });
+  const out = normalizeProxyCompatRequest(request, MODE);
+  assert.equal(out.headers.get("origin"), HOST);
+  assert.equal(out.method, "GET");
+  assert.equal(out.body, null);
+});
+
 // ---------------------------------------------------------------------------
 // Next.js Server Action origin-check regression (ADR-009 §item 4, A–G)
 //
