@@ -6,7 +6,7 @@ Read the root `AGENTS.md` first. This file only adds what is specific to this bo
 
 `@proteus/ui` is the single, canonical owner of Proteus's shadcn-generated UI primitives and its generic Foundation form-composition layer.
 
-- **`@proteus/ui`** (one safe barrel, `src/index.ts` — plain React components, no `server-only`): every shadcn primitive (`Button`, `Input`, `Label`, `Select*`, `Popover*`, `DropdownMenu*`, `Sheet*`, `Table*`, `Textarea`, `Tooltip*`, `Badge`, `Separator`) plus the form-composition layer (`FormContainer`, `FormSection`, `FormGrid`, `FormFieldGroup`, `FormActions`).
+- **`@proteus/ui`** (one safe barrel, `src/index.ts` — plain React components, no `server-only`): every shadcn primitive (`Button`, `Input`, `Label`, `Select*`, `Popover*`, `DropdownMenu*`, `Sheet*`, `Table*`, `Textarea`, `Toggle`, `ToggleGroup*`, `Tooltip*`, `Badge`, `Separator`) plus the form-composition layer (`FormContainer`, `FormSection`, `FormGrid`, `FormFieldGroup`, `FormActions`).
 - **Instants in the viewer's time zone** (`src/datetime/`): `<LocalDateTime value locale dateOnly?>` (first render in UTC, labelled, so hydration matches; the browser then shows its own zone) and the import-free helpers `toDateTimeLocalInputValue` / `fromDateTimeLocalInputValue` (instant ↔ `<input type="datetime-local">`) and `formatInstant`. Never format a date with `Intl` in a Server Component: it runs in the server's zone (UTC on a VPS).
 - No `/server` subpath — this package has no server/client split of its own. Individual files still carry their own `"use client"` directive where the underlying primitive needs one (unchanged from their `apps/web` origin).
 

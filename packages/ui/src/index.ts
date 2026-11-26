@@ -90,6 +90,8 @@ export {
   TableCaption,
 } from "./components/ui/table.js"
 export { Textarea } from "./components/ui/textarea.js"
+export { Toggle, toggleVariants } from "./components/ui/toggle.js"
+export { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group.js"
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip.js"
 // Transient feedback (Design System: toasts mounted once at the root layout).
 export { Toaster, Toast, ToastTitle, ToastDescription, ToastClose, ToastViewport } from "./components/ui/toast.js"
