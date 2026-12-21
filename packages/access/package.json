@@ -19,7 +19,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "pnpm run build && NODE_ENV=test node --test test/*.test.mjs"
+    "test": "pnpm run build && NODE_ENV=test node --test --test-concurrency=1 test/*.test.mjs"
   },
   "devDependencies": {
     "@proteus/eslint-config": "workspace:*",

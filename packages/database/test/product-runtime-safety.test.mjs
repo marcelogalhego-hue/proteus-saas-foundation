@@ -23,9 +23,10 @@
 // own under `prisma/schema/product/**`). These tests therefore stand one in:
 //   * `auditEvent` — a real Foundation tenant-owned model — for the delegate
 //     reinforcement proof (2)/(3)/(5);
-//   * `_test_tenant_scoped_record` — the raw-SQL fixture table from
-//     `test/fixtures/scoped-fixture.mjs` — for the product mutation inside the
-//     audit transaction (6)/(7). It is never in schema or any migration.
+//   * `_test_tenant_scoped_record_runtime_safety` — this file's own raw-SQL
+//     fixture table from `test/fixtures/scoped-fixture.mjs` — for the product
+//     mutation inside the audit transaction (6)/(7). It is never in schema or
+//     any migration, and no other test file creates or drops it.
 //
 // Integration: runs against the real dev Postgres.
 
@@ -63,7 +64,7 @@ const SYS = {
 };
 const sys = createSystemDataAccess(SYS);
 const base = getBasePrismaClient();
-const FIXTURE = "_test_tenant_scoped_record";
+const FIXTURE = "_test_tenant_scoped_record_runtime_safety";
 
 let userA, userB;
 let tenantA, tenantB;
@@ -91,7 +92,7 @@ async function seedAuditRow(tenantId, event) {
 }
 
 before(async () => {
-  await createFixtureTable();
+  await createFixtureTable(FIXTURE);
   userA = await createTestUser();
   userB = await createTestUser();
   const n = Date.now();
@@ -102,7 +103,7 @@ before(async () => {
 });
 
 after(async () => {
-  await dropFixtureTable();
+  await dropFixtureTable(FIXTURE);
   await deleteTestTenants(tenantA?.id, tenantB?.id); // cascades audit_event + fixture rows
   await deleteTestUser(userA?.id);
   await deleteTestUser(userB?.id);
@@ -206,7 +207,7 @@ test("(6) product mutation + Foundation AuditEvent in ONE withAuditTransaction b
     });
   });
 
-  const row = await getFixtureRowById(recId);
+  const row = await getFixtureRowById(recId, FIXTURE);
   assert.ok(row, "product row committed");
   assert.equal(row.tenantId, tenantA.id);
   const audits = await listAuditEventsForTenant(tenantA.id);
@@ -240,7 +241,7 @@ test("(7) a forced failure AFTER both writes rolls BOTH back (atomicity unchange
     /product-boom/,
   );
 
-  assert.equal(await getFixtureRowById(recId), null, "product row rolled back");
+  assert.equal(await getFixtureRowById(recId, FIXTURE), null, "product row rolled back");
   const audits = await listAuditEventsForTenant(tenantA.id);
   assert.ok(
     !audits.some((r) => r.event === "proteus.test.prt.product.shouldnotpersist"),

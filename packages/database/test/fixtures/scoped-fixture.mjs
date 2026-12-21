@@ -8,6 +8,10 @@
 //     word `test` => unmistakably not production), created and dropped by the
 //     test's before/after hooks. It is NEVER referenced by `schema.prisma` or
 //     by any migration, so it never reaches a deployment.
+//   * `node --test` runs test files concurrently against one database, so a
+//     file other than `isolation.test.mjs` passes its OWN table name (always
+//     `_test_tenant_scoped_record_<suffix>`): one file's after-hook DROP must
+//     never remove the table another file is still using.
 //   * `createFixtureRepository(scope)` mirrors the canonical tenant-scoped
 //     repository pattern this foundation documents: it takes a branded
 //     `TenantScope` (rejects a forged one), captures `scope.tenantId` in a
@@ -28,9 +32,22 @@ import {
   runWithTenantScope,
 } from "../../dist/tenant-scope.js";
 
-const TABLE = "_test_tenant_scoped_record";
+export const DEFAULT_FIXTURE_TABLE = "_test_tenant_scoped_record";
+const TABLE_NAME_RE = /^_test_tenant_scoped_record(?:_[a-z]+)*$/;
 
-export async function createFixtureTable() {
+/**
+ * Returns `table` after checking it is a test-only fixture table name, short
+ * enough that `<table>_tenant_id_label_key` fits PostgreSQL's 63-byte limit.
+ */
+export function fixtureTableName(table = DEFAULT_FIXTURE_TABLE) {
+  if (!TABLE_NAME_RE.test(table) || table.length > 43) {
+    throw new Error(`not a test fixture table name: ${JSON.stringify(table)}`);
+  }
+  return table;
+}
+
+export async function createFixtureTable(table = DEFAULT_FIXTURE_TABLE) {
+  const TABLE = fixtureTableName(table);
   const prisma = getBasePrismaClient();
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "${TABLE}" (
@@ -43,12 +60,14 @@ export async function createFixtureTable() {
   `);
 }
 
-export async function dropFixtureTable() {
+export async function dropFixtureTable(table = DEFAULT_FIXTURE_TABLE) {
+  const TABLE = fixtureTableName(table);
   await getBasePrismaClient().$executeRawUnsafe(`DROP TABLE IF EXISTS "${TABLE}";`);
 }
 
 /** Cross-tenant insert for test setup (stands in for SystemDataAccess). */
-export async function insertFixtureRow(tenantId, label) {
+export async function insertFixtureRow(tenantId, label, table = DEFAULT_FIXTURE_TABLE) {
+  const TABLE = fixtureTableName(table);
   const rows = await getBasePrismaClient().$queryRawUnsafe(
     `INSERT INTO "${TABLE}" ("id", "tenant_id", "label")
      VALUES ($1::uuid, $2::uuid, $3)
@@ -61,7 +80,8 @@ export async function insertFixtureRow(tenantId, label) {
 }
 
 /** Cross-tenant read for assertions (stands in for SystemDataAccess). */
-export async function getFixtureRowById(id) {
+export async function getFixtureRowById(id, table = DEFAULT_FIXTURE_TABLE) {
+  const TABLE = fixtureTableName(table);
   const rows = await getBasePrismaClient().$queryRawUnsafe(
     `SELECT "id", "tenant_id" AS "tenantId", "label" FROM "${TABLE}" WHERE "id" = $1::uuid;`,
     id,
@@ -73,8 +93,9 @@ export async function getFixtureRowById(id) {
  * The canonical tenant-scoped repository pattern, over the fixture table.
  * Mirrors what every real tenant-owned repository must do.
  */
-export function createFixtureRepository(scope) {
+export function createFixtureRepository(scope, table = DEFAULT_FIXTURE_TABLE) {
   assertTenantScope(scope); // rejects a forged / hand-built scope
+  const TABLE = fixtureTableName(table);
   const tenantId = scope.tenantId;
   const prisma = getBasePrismaClient();
   const run = (fn) => runWithTenantScope(scope, async () => await fn());

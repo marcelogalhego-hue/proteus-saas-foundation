@@ -97,6 +97,16 @@ marker. There is **no** fallback to `DATABASE_URL`, ever, at any layer.
   there is no way for Foundation to enforce this on a product's own
   package.json, so treat it as a required convention, not something this
   package's code can verify for you.
+- **`database` and `access` run their test FILES one at a time
+  (`node --test --test-concurrency=1`).** `node --test` otherwise runs files
+  concurrently against the one test database, and the permission catalog is
+  global: `syncPermissionRegistry` deactivates every row missing from the
+  caller's registry, and each file deletes the shared `proteus.access.*`
+  rows that another file's roles still reference. Per-file keys cannot avoid
+  that, so keep the flag. Raw-SQL fixture tables are also per file:
+  `isolation.test.mjs` owns `_test_tenant_scoped_record`, any other file
+  passes its own `_test_tenant_scoped_record_<suffix>` to
+  `test/fixtures/scoped-fixture.mjs`.
 - **The confirmed motivating risk, closed by isolation, not by a special
   case:** `user-access-lifecycle.test.mjs` assigns the SINGLETON
   `PlatformAdmin` row — against a real installation's database this would

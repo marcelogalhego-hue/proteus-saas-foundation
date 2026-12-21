@@ -100,7 +100,11 @@ const DB_PKG = path.resolve(HERE, "..");
 const LIVE_SCHEMA = path.join(DB_PKG, "prisma", "schema");
 const PRISMA_BIN = path.join(DB_PKG, "node_modules", ".bin", "prisma");
 const REAL_CLIENT_DTS = path.join(DB_PKG, "node_modules", ".prisma", "client", "index.d.ts");
-const FIXTURE = "_test_tenant_scoped_record";
+// This file's own raw-SQL fixture table (created and dropped by the suite
+// below). `node --test` runs test files concurrently against one database, so
+// it must not share `_test_tenant_scoped_record` with `isolation.test.mjs`,
+// whose after-hook DROP would remove it mid-run.
+const FIXTURE = "_test_tenant_scoped_record_clean_room";
 
 // A synthetic tenant-owned PRODUCT model — ADR-018 §5A shape: structural
 // tenancy reference, NO Prisma `Tenant` relation.
