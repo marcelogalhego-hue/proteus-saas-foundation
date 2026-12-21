@@ -36,6 +36,10 @@ function sh(cwd, args) {
   });
 }
 
+// A binary asset with NUL and high bytes (WOFF2 magic + every byte value), so a
+// create that decoded or re-encoded file contents as text would corrupt it.
+const FONT_FIXTURE = Buffer.concat([Buffer.from("wOF2", "latin1"), Buffer.from(Array.from({ length: 256 }, (_, i) => i))]);
+
 function w(root, rel, content) {
   const p = path.join(root, rel);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -69,6 +73,7 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "apps/web/AGENTS.md", "# web agents\n");
   w(root, "apps/web/.env.example", "BETTER_AUTH_URL=\"\"\n");
   w(root, "apps/web/app/page.tsx", "export default function Page() { return null; }\n");
+  w(root, "apps/web/app/fonts/example-latin-wght-normal.woff2", FONT_FIXTURE);
   // Canonical permission-registry composition point (ADR-024) — an ordinary
   // apps/web source file, inherited like any other; no new exclusion gate.
   w(root, "apps/web/lib/permissions.ts", "export const permissionRegistry = null;\n");
@@ -153,6 +158,24 @@ test("license and attribution files exist and are inherited by a derived product
   assert.ok(TEMPLATE_MANIFEST.roots.includes("docs"));
   assert.ok(!TEMPLATE_MANIFEST.reservedDocPrefixes.some((p) => "docs/licenses/".startsWith(p)));
   assert.ok(fs.readdirSync(path.join(REPO_ROOT, "docs/licenses")).length > 0);
+});
+
+test("the real repository's self-hosted fonts and their licenses are in the create copy plan", () => {
+  const fontDir = path.join(REPO_ROOT, "apps/web/app/fonts");
+  const fonts = fs.readdirSync(fontDir).filter((n) => n.endsWith(".woff2"));
+  const licenses = fs.readdirSync(path.join(REPO_ROOT, "docs/licenses")).filter((n) => n.startsWith("OFL-1.1-"));
+  assert.ok(fonts.length > 0, "apps/web/app/fonts must ship WOFF2 files");
+  assert.ok(licenses.length > 0, "docs/licenses must ship the OFL-1.1 font licenses");
+  const git = (args) => {
+    try {
+      return sh(REPO_ROOT, args);
+    } catch {
+      return null;
+    }
+  };
+  const rels = new Set(buildCopyPlan({ source: REPO_ROOT, git }).files.map((f) => f.rel));
+  for (const n of fonts) assert.ok(rels.has(`apps/web/app/fonts/${n}`), `create must copy apps/web/app/fonts/${n}`);
+  for (const n of licenses) assert.ok(rels.has(`docs/licenses/${n}`), `create must copy docs/licenses/${n}`);
 });
 
 test("manifest covers every workspace root and forbids sensitive paths", () => {
@@ -577,6 +600,8 @@ test("runCreate: real create is atomic, drops no .git, re-identifies package.jso
   assert.ok(fs.existsSync(path.join(dest, ".env.example")));
   assert.ok(fs.existsSync(path.join(dest, "docs/adr/ADR-001-monorepo-topology.md")));
   assert.ok(fs.existsSync(path.join(dest, "CLAUDE.md")));
+  // self-hosted font files (apps/web/app/fonts) are copied byte-for-byte
+  assert.deepEqual(fs.readFileSync(path.join(dest, "apps/web/app/fonts/example-latin-wght-normal.woff2")), FONT_FIXTURE);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(dest, "package.json"), "utf8"));
   assert.equal(pkg.name, "pilotapp");

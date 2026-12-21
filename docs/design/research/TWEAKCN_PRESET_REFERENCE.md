@@ -325,7 +325,7 @@ The table above is `theme-presets.ts`'s exported color/radius **data**; it says 
 | **font-mono** | **`Geist Mono, monospace`** | same |
 | shadow-opacity | `0` (no shadow at all) | — |
 
-**This is the single most important correction from Round 1.** The previous build interpreted "Mono" as "pure black-and-white, high contrast" — official Mono is actually defined by **the entire UI set in a monospace typeface**, a **neutral gray** (not black) primary, and a **literal `0rem` radius**. Proteus adopted all three directly: `Geist_Mono` loaded via `next/font/google` for the whole preset, primary shifted from black to neutral gray, radius set to exactly `0rem`. `ring` decoupled to a lighter gray in official — Proteus keeps `ring = var(--primary)` per its own invariant (Section 3); see Section 12/16 for the resulting Mono-specific contrast trade-off.
+**This is the single most important correction from Round 1.** The previous build interpreted "Mono" as "pure black-and-white, high contrast" — official Mono is actually defined by **the entire UI set in a monospace typeface**, a **neutral gray** (not black) primary, and a **literal `0rem` radius**. Proteus adopted all three directly: Geist Mono loaded via `next/font/google` (now `next/font/local`) for the whole preset, primary shifted from black to neutral gray, radius set to exactly `0rem`. `ring` decoupled to a lighter gray in official — Proteus keeps `ring = var(--primary)` per its own invariant (Section 3); see Section 12/16 for the resulting Mono-specific contrast trade-off.
 
 ### Starry Night (official — corrected from Round 1)
 
@@ -493,7 +493,7 @@ Identical to the Round 1 capture: `primary` `#7033ff` light / `#8c5cff` dark, `p
 | Northern Lights | **Plus Jakarta Sans, sans-serif** | **Yes** (shared with Violet Bloom) |
 | Supabase | **Outfit, sans-serif** | **Yes** |
 
-Six of ten presets now render in a genuinely distinct, self-hosted (via `next/font/google`) typeface from Proteus's Inter default — directly addressing the human review's complaint that presets "felt like palette swaps" because typography never changed. `font-serif`/`font-mono` values were captured for every preset above but are **not** wired into any Overview element this round, since nothing in the current Overview content uses serif or monospace treatment and the brief explicitly forbade redesigning it; wiring them is deferred until such content exists.
+Six of ten presets now render in a genuinely distinct, self-hosted (via `next/font/google` at the time of this round; now `next/font/local` with committed WOFF2 files, see `apps/web/app/layout.tsx`) typeface from Proteus's Inter default — directly addressing the human review's complaint that presets "felt like palette swaps" because typography never changed. `font-serif`/`font-mono` values were captured for every preset above but are **not** wired into any Overview element this round, since nothing in the current Overview content uses serif or monospace treatment and the brief explicitly forbade redesigning it; wiring them is deferred until such content exists.
 
 ## 12. What Round 2 changed about Round 1's "what NOT to bring in" conclusions
 

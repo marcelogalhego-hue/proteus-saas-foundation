@@ -1,14 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import {
-  DM_Sans,
-  Geist_Mono,
-  Inter,
-  Libre_Baskerville,
-  Outfit,
-  Plus_Jakarta_Sans,
-  Roboto,
-} from "next/font/google";
+import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { parseProductThemeConfig } from "@proteus/config";
@@ -29,28 +21,72 @@ import { Toaster, TooltipProvider } from "@proteus/ui";
  * Section 3/6/22): each Theme Preset may declare its own structural
  * typeface, matched to real research (docs/design/research/
  * TWEAKCN_PRESET_REFERENCE.md), not forced to Inter. All faces are loaded
- * upfront, self-hosted via next/font (no runtime Google Fonts request, no
- * FOUC on preset switch — see globals.css's `--font-sans` indirection per
+ * upfront, self-hosted via next/font/local from the WOFF2 files committed in
+ * ./fonts (no Google Fonts request at build time or at runtime, no FOUC on
+ * preset switch — see globals.css's `--font-sans` indirection per
  * `[data-theme]` block), at the cost of preloading faces for presets that
  * aren't currently active. Acceptable trade-off for this evaluation build;
  * a future iteration could lazy-load per preset.
+ *
+ * The files are the Latin subset (which covers Portuguese accents) from the
+ * Fontsource npm packages, SIL Open Font License 1.1 — see
+ * THIRD_PARTY_NOTICES.md and docs/licenses/. Variable families keep their
+ * full weight axis; static families keep exactly the weights listed below.
+ * `display: "swap"` and preloading match the previous next/font/google
+ * defaults; serif families fall back to Times New Roman metrics, the rest
+ * to Arial, as next/font/google did.
  */
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
-const libreBaskerville = Libre_Baskerville({
-  subsets: ["latin"],
-  weight: ["400", "700"],
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-sans",
+});
+const dmSans = localFont({
+  src: "./fonts/dm-sans-latin-wght-normal.woff2",
+  weight: "100 1000",
+  style: "normal",
+  display: "swap",
+  variable: "--font-dm-sans",
+});
+const geistMono = localFont({
+  src: "./fonts/geist-mono-latin-wght-normal.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-geist-mono",
+});
+const libreBaskerville = localFont({
+  src: [
+    { path: "./fonts/libre-baskerville-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/libre-baskerville-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  display: "swap",
+  adjustFontFallback: "Times New Roman",
   variable: "--font-libre-baskerville",
 });
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+const outfit = localFont({
+  src: "./fonts/outfit-latin-wght-normal.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-outfit",
+});
+const plusJakartaSans = localFont({
+  src: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2",
+  weight: "200 800",
+  style: "normal",
+  display: "swap",
   variable: "--font-plus-jakarta-sans",
 });
-const roboto = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
+const roboto = localFont({
+  src: [
+    { path: "./fonts/roboto-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/roboto-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/roboto-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  display: "swap",
   variable: "--font-roboto",
 });
 
