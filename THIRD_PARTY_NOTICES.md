@@ -1,8 +1,8 @@
 # Third-Party Notices
 
 Proteus includes material adapted from the third-party projects listed below.
-Each project keeps its own license. This file does not grant a license to
-Proteus itself.
+Each project keeps its own license. Proteus itself is licensed under the
+Apache License 2.0 (see `LICENSE` and `NOTICE`).
 
 ## tweakcn
 

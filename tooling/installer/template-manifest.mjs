@@ -42,6 +42,8 @@ export const TEMPLATE_MANIFEST = {
     "README.md",
     "ROADMAP.md",
     "THIRD_PARTY_NOTICES.md",
+    "LICENSE",
+    "NOTICE",
     "ARCHITECTURE.md",
     "AGENTS.md",
     "CLAUDE.md",

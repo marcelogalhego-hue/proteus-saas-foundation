@@ -124,7 +124,7 @@ leaves the destination absent/untouched.
 exclusion), the workspace root files (`package.json`, `pnpm-workspace.yaml`,
 `pnpm-lock.yaml`, `turbo.json`, `.gitignore`, `.editorconfig`, `.nvmrc`,
 `.env.example`, `proteus.registry.mjs.example`, `proteus.template.json`,
-`README.md`, `ROADMAP.md`, `THIRD_PARTY_NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`), every nested
+`README.md`, `ROADMAP.md`, `THIRD_PARTY_NOTICES.md`, `LICENSE`, `NOTICE`, `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`), every nested
 `AGENTS.md` / `CLAUDE.md` / `.gitignore` / `.env.example` inside those roots, and
 **all** of `docs/` — every ADR (the foundation contracts your product extends)
 plus the guides and design docs.

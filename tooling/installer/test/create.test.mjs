@@ -60,6 +60,8 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "README.md", "# proteus\n");
   w(root, "ROADMAP.md", "# roadmap\n");
   w(root, "THIRD_PARTY_NOTICES.md", "# notices\n");
+  w(root, "LICENSE", "Apache License\n");
+  w(root, "NOTICE", "notice\n");
   w(root, "ARCHITECTURE.md", "# architecture\n");
   w(root, "AGENTS.md", "# agents\n");
   w(root, "CLAUDE.md", "# claude bridge\n");
@@ -90,6 +92,7 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "docs/INSTALLATION.md", "# install\n");
   w(root, "docs/PROJECT_INITIALIZATION.md", "# project init\n");
   w(root, "docs/WORKING_WITH_AGENTS.md", "# working with agents\n");
+  w(root, "docs/licenses/Apache-2.0-example.txt", "license text\n");
 
   if (commit) {
     sh(root, ["init", "-q", "-b", "main"]);
@@ -138,6 +141,18 @@ test("proteus.template.json is byte-identical to the code-owned manifest", () =>
   assert.equal(onDisk, `${JSON.stringify(TEMPLATE_MANIFEST, null, 2)}\n`);
   assert.deepEqual(JSON.parse(onDisk), TEMPLATE_MANIFEST);
   assert.equal(TEMPLATE_MANIFEST.version, TEMPLATE_MANIFEST_VERSION);
+});
+
+test("license and attribution files exist and are inherited by a derived product", () => {
+  for (const f of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]) {
+    assert.ok(TEMPLATE_MANIFEST.files.includes(f), `manifest must copy ${f}`);
+    assert.ok(fs.existsSync(path.join(REPO_ROOT, f)), `repository must ship ${f}`);
+  }
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, "LICENSE"), "utf8"), /Apache License\s+Version 2\.0, January 2004/);
+  // docs/licenses/** is inherited through the `docs` root and is not reserved.
+  assert.ok(TEMPLATE_MANIFEST.roots.includes("docs"));
+  assert.ok(!TEMPLATE_MANIFEST.reservedDocPrefixes.some((p) => "docs/licenses/".startsWith(p)));
+  assert.ok(fs.readdirSync(path.join(REPO_ROOT, "docs/licenses")).length > 0);
 });
 
 test("manifest covers every workspace root and forbids sensitive paths", () => {
@@ -190,6 +205,8 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "README.md",
     "ROADMAP.md",
     "THIRD_PARTY_NOTICES.md",
+    "LICENSE",
+    "NOTICE",
     ".gitignore",
     ".env.example",
     "package.json",
@@ -210,6 +227,7 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "docs/adr/ADR-001-monorepo-topology.md",
     "docs/INSTALLATION.md",
     "docs/WORKING_WITH_AGENTS.md",
+    "docs/licenses/Apache-2.0-example.txt",
   ]) {
     assert.ok(rels.has(keep), `expected to copy ${keep}`);
   }

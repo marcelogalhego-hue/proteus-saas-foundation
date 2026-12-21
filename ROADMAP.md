@@ -4,7 +4,7 @@ This page shows the direction of Proteus. It is not a commitment: there are no d
 
 ## Now: make the foundation trustworthy
 
-- Run lint, type checks, and all tests automatically on every change, including the database suites
+- Keep continuous integration green: build, lint, type checks, and every package's tests, including the database suites, run on every push and pull request
 - Add automated tests for sign-in, password reset, and the two-factor flow
 - Bring the documentation back in line with the code
 - Publish a versioned release with a changelog

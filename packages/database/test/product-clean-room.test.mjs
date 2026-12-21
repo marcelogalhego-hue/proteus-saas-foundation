@@ -186,6 +186,8 @@ function makeProteusSource(root) {
   w(root, "README.md", "# proteus\n");
   w(root, "ROADMAP.md", "# roadmap\n");
   w(root, "THIRD_PARTY_NOTICES.md", "# notices\n");
+  w(root, "LICENSE", "Apache License\n");
+  w(root, "NOTICE", "notice\n");
   w(root, "ARCHITECTURE.md", "# architecture\n");
   w(root, "AGENTS.md", "# agents\n");
   w(root, "CLAUDE.md", "# claude bridge\n");

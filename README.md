@@ -36,7 +36,7 @@ Google and Microsoft sign-in are implemented, but have not yet been validated en
 **Not available yet:**
 
 - A way to bring foundation updates into products already created from Proteus
-- Continuous integration and container images
+- Container images
 - S3-compatible storage, background jobs, webhooks, and API keys
 - Billing, subscriptions, and entitlements
 - Backup and restore, metrics, and tracing
@@ -110,7 +110,8 @@ Each package has its own tests, for example `pnpm --filter @proteus/config test`
 - [Authentication methods](docs/AUTHENTICATION_METHODS.md)
 - [Internationalization](docs/I18N.md)
 - [Hosting compatibility](docs/HOSTING_COMPATIBILITY.md)
+- [Installer reference](docs/INSTALLATION.md): advanced and non-interactive installer options
 
 ## License
 
-No license has been selected yet. Until one is added, the source is available to read, but no permission to reuse it is granted.
+Proteus is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party material and its licenses.
