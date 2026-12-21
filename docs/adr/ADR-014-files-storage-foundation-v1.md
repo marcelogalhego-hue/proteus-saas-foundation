@@ -8,7 +8,7 @@ Date: 2026-09-08
 Proteus has Auth, Tenancy, Access, and Audit. Consuming products now need a
 generic way to store and retrieve binary files **without** their domain code
 depending on filesystem paths, S3 / R2 / MinIO APIs, VPS-specific directories,
-or public URLs. a pilot product will be the first validation scenario (mission
+or public URLs. A pilot product will be the first validation scenario (mission
 evidence, photos, documents, generated Mission Record PDFs) — but Proteus must
 contain **zero** pilot-product models, folders, categories, or business rules.
 

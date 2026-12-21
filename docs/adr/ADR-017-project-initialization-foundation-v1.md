@@ -11,15 +11,14 @@ consuming product — exposed the missing step **before** that:
 
 > **How does a new product project safely start from Proteus?**
 
-A licensed Proteus user has an *authorized* copy of the private Proteus source
-(GitHub private-repo access, a private artifact, or another licensed delivery
-mechanism — out of scope here). They need a deterministic, safe way to turn that
+A Proteus user has a local copy of the Proteus source (a Git clone or an
+archive — how it was obtained is out of scope here). They need a deterministic, safe way to turn that
 into a **clean, independent product source tree** that is ready for
 `pnpm install` and then `pnpm proteus install`, without inheriting Proteus's Git
 history, secrets, build output, caches, or local tooling state.
 
 This foundation is **not** a VPS provisioner, a Git host integration, a license
-server, or an upstream-sync / upgrade engine.
+or distribution server, or an upstream-sync / upgrade engine.
 
 ## Decision
 
@@ -40,7 +39,7 @@ the **filesystem and read-only `git` only** — no database, no network, no
 ### 2. Two entrypoints, one shared core (no duplicated safety logic)
 
 - **`tooling/installer/create.mjs`** — a **zero-dependency** bootstrap that runs
-  on a pristine authorized checkout: Node built-ins only, **no `pnpm install`,
+  on a pristine checkout: Node built-ins only, **no `pnpm install`,
   no build, no workspace dependencies**. This resolves the chicken-and-egg
   problem (the compiled `proteus` bin does not exist until the workspace is
   installed).
@@ -122,7 +121,7 @@ the future — `docs/internal/**` and `docs/commercial/**` (decision 6).
 A derived project inherits the **complete current `docs/`** tree — a consuming
 product must be able to see the foundation contracts (ADR-001..ADR-016+) it is
 extending. `docs/internal/**` and `docs/commercial/**` are **reserved** paths
-for future Proteus-maintainer / commercial-only material and are excluded by the
+for future Proteus-maintainer-only material and are excluded by the
 manifest whether or not they exist yet. Tracked governance —
 `AGENTS.md` (root + every package), `CLAUDE.md` (root + `apps/web`),
 `ARCHITECTURE.md`, `docs/adr/**` — **is** inherited.
@@ -256,7 +255,7 @@ writes **nothing**); `--json` for machine output on both dry-run and result.
 ### 18. Create / install boundary
 
 ```
-authorized Proteus source → proteus create → clean product source
+Proteus source → proteus create → clean product source
   → (operator-controlled) pnpm install → proteus install → configured instance
 ```
 
@@ -296,13 +295,13 @@ install` with no manual per-package build.
   it happens.
 - **F — Distribution / authentication is out of scope.** GitHub access,
   licensing, entitlement, payment, and delivery are deliberately **not** in this
-  ADR; `create` starts from an already-authorized local source.
+  ADR; `create` starts from an existing local source.
 
 ## Consequences
 
 ### Positive
 
-- One command turns an authorized Proteus source into a clean, independent
+- One command turns a Proteus source into a clean, independent
   product tree — deterministic, lightweight, safe to inspect (`--dry-run`).
 - Fail-closed by construction: an unknown or newly-added sensitive path is not
   copied; with Git, only tracked HEAD content ships.
@@ -357,9 +356,8 @@ install` with no manual per-package build.
   installer call to `create`. `--app-user` stays PLANNED.
 - Source provenance comes from live Git, never from `version.ts`. Do not relabel
   a commit as a release tag.
-- On the shared dev VPS: do not run a real `create` into a real destination
-  (including a real product) without explicit authorization; tests use fixture repos
-  and temp dirs only.
+- Do not run a real `create` into a real destination without explicit
+  authorization; tests use fixture repos and temp dirs only.
 
 ## Validation
 

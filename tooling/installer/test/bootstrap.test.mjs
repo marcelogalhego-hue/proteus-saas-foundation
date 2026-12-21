@@ -229,7 +229,7 @@ test("fresh tree: a real command compiles the closure once (quietly), then dispa
   assert.doesNotMatch(r2.stderr, /Preparing the Proteus installer/);
 });
 
-test("fresh tree: preparation failure exits non-zero with buyer-facing guidance (no maintainer commands by default)", (t) => {
+test("fresh tree: preparation failure exits non-zero with operator-facing guidance (no maintainer commands by default)", (t) => {
   const { bin } = freshTree(t);
   const r = runBin(bin, ["doctor"], { PROTEUS_PREPARE_CMD: "node -e process.exit(2)" });
   assert.equal(r.code, 1);

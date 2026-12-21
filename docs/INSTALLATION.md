@@ -1,7 +1,7 @@
 # Installer reference (advanced operators & automation)
 
 > **Just installing? Read [`docs/INSTALL.md`](INSTALL.md) instead.** That is the
-> short, linear buyer guide. This document is the deeper reference: every flag,
+> short, linear installation guide. This document is the deeper reference: every flag,
 > every environment variable, the non-interactive / CI path, the exact dry-run
 > contract, and the Mode A / Mode B internals. The architectural authority is
 > `docs/adr/ADR-016-install-bootstrap-foundation-v1.md`.
@@ -27,8 +27,8 @@ pnpm proteus prepare            # compile the installer once, up front
 ```
 
 > **Before you begin — create the project.** This guide assumes your product
-> source tree already exists. If you are starting a **new** product from an
-> authorized Proteus source, first run `proteus create` to produce a clean,
+> source tree already exists. If you are starting a **new** product from a
+> Proteus source, first run `proteus create` to produce a clean,
 > independent source tree, then `pnpm install` in it, then come back here. See
 > **[`docs/PROJECT_INITIALIZATION.md`](PROJECT_INITIALIZATION.md)** (architecture:
 > `docs/adr/ADR-017-project-initialization-foundation-v1.md`).

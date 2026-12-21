@@ -1,12 +1,12 @@
-# Backlog — PILOTAPP Buyer Journey Pilot
+# Backlog — Pilot Deployment
 
-Findings and backlog items identified during the first real Proteus buyer
-journey, using PILOTAPP as the pilot consuming product on a CyberPanel /
-OpenLiteSpeed VPS. This is a **product/architecture backlog and record**, not
+Findings and backlog items identified during the first real Proteus
+deployment, using a pilot consuming product on a CyberPanel /
+OpenLiteSpeed server. This is a **product/architecture backlog and record**, not
 an implementation plan — nothing here has been implemented, scheduled, or
 approved by this document alone.
 
-PILOTAPP is evidence from a consuming product's real deployment. It is a
+The pilot is evidence from a consuming product's real deployment. It is a
 **pilot/data point**, not a stakeholder with authority over Proteus's roadmap —
 every decision about whether/how to act on these items belongs to Proteus.
 
@@ -44,7 +44,7 @@ UID/GID, and never silently changes on-disk ownership.
 
 **Status: Backlog (open).**
 
-Building PILOTAPP (`next build`) on the pilot VPS (~3.6 GiB total memory)
+Building the pilot product (`next build`) on the pilot server (~3.6 GiB total memory)
 peaked at roughly **1.5 GB** in the `next-build` process plus **~338 MB** in
 the TypeScript compiler, pushing the machine into heavy memory/swap pressure
 when co-resident with other running services and development tooling.
@@ -62,7 +62,7 @@ a scoping item only.
 By design, `proteus install` does not create or restart a systemd service and
 does not touch OpenLiteSpeed/nginx/Caddy configuration (`ARCHITECTURE.md`:
 "Installer vs deployment — hard boundary"; `docs/deployment/README.md`). In
-this buyer journey, the operator had to manually create the systemd unit,
+this pilot deployment, the operator had to manually create the systemd unit,
 confirm the port Next.js was actually listening on, and adjust + restart
 OpenLiteSpeed for the vhost to reach it.
 
@@ -77,7 +77,7 @@ is deliberately revisited as its own decision).
 **Status: Backlog (open) — narrower UX gap already fixed separately.**
 
 Mode A (`--create-database`) requires a temporary PostgreSQL role with
-`CREATEDB`/`CREATEROLE`. The buyer journey surfaced a **UX gap** (a misleading
+`CREATEDB`/`CREATEROLE`. The pilot deployment surfaced a **UX gap** (a misleading
 default admin-role name, and a generic "wrong username or password" message
 when the role simply didn't exist yet) — that specific gap was already
 diagnosed, fixed, and tested separately (classification of "role does not
@@ -88,7 +88,7 @@ proactively and on failure; `tooling/installer/src/db.ts`,
 **Remaining, larger backlog item to evaluate later:** whether a more
 integrated local-PostgreSQL experience should exist at all — including the
 peer/Unix-socket-auth alternative — **without** the installer automatically
-invoking `sudo`/`psql`/peer-auth on the buyer's behalf, and respecting
+invoking `sudo`/`psql`/peer-auth on the operator's behalf, and respecting
 ADR-016 §31a's explicit "no peer-auth / `sudo` / `psql` auto-attempt" decision
 unless and until that decision is itself revisited.
 
@@ -98,7 +98,7 @@ unless and until that decision is itself revisited.
 
 Evaluate a first-run web experience similar to applications like WordPress:
 visiting an unconfigured installation could present a web-based setup /
-readiness flow instead of requiring the CLI for the buyer's first contact.
+readiness flow instead of requiring the CLI for the operator's first contact.
 
 **To evaluate later:** feasibility within Next.js/React, the security
 implications of a setup UI that can write configuration/secrets, what system
@@ -113,7 +113,7 @@ changes). No design is chosen here.
 
 A production installation can complete successfully with SMTP skipped. Several
 flows depend on email — sign-up verification, password reset, passwordless
-email sign-in, and others — and today the buyer only discovers the missing
+email sign-in, and others — and today the operator only discovers the missing
 SMTP configuration when one of those flows is actually exercised and fails.
 
 **To evaluate later:** an explicit "Setup required" / readiness gate state
@@ -132,7 +132,7 @@ fix is **not** part of this backlog item and should not be reopened here.
 **Status: Backlog (open).**
 
 Evaluate production support and UX for an `SMTP_USER` that differs from
-`SMTP_FROM`, and for a sender on the product's own domain — e.g. `PILOTAPP
+`SMTP_FROM`, and for a sender on the product's own domain — e.g. `Example Product
 <hello@example.com>` sent through a relay authenticated as a different
 account.
 
@@ -143,7 +143,7 @@ here.
 
 ---
 
-## Operational findings from the PILOTAPP pilot
+## Operational findings from the pilot
 
 Smaller observations from this same pilot that do not currently warrant their
 own backlog item.
@@ -160,15 +160,15 @@ own backlog item.
   behavior — not a bug.
 - **A `.env` change requires a process restart.** The Next.js/systemd process
   does not pick up a changed `.env` file until restarted. This was not
-  obvious during the buyer journey and is worth keeping in mind for future
-  buyer-facing docs, though it is standard behavior, not a defect.
+  obvious during the pilot deployment and is worth keeping in mind for future
+  operator-facing docs, though it is standard behavior, not a defect.
 - **Editing the installer's TypeScript source inside a derived product does not
   immediately change the running CLI.** `@proteus/installer` had to be
   rebuilt before a source change took effect. Recorded as an operational note
   about the sync/hotfix process for a derived product carrying its own copy of
-  the installer — not a buyer-facing defect.
+  the installer — not an operator-facing defect.
 - **OpenLiteSpeed vhost initially pointed at the wrong port.** The vhost was
-  configured for `127.0.0.1:3001` while PILOTAPP listened on `3000`,
+  configured for `127.0.0.1:3001` while the pilot product listened on `3000`,
   producing HTTP 503 until the port was corrected and OpenLiteSpeed restarted.
   Recorded as evidence supporting backlog item 3 (deployment/reverse-proxy
   guidance), not as a new separate item.
@@ -176,7 +176,7 @@ own backlog item.
   successful install.** This was a real defect, already diagnosed, fixed, and
   tested separately (`tooling/installer/src/commands.ts`'s `cmdTenantBootstrap`
   now resolves the installed `packages/database/.env` automatically), and
-  validated against the real PILOTAPP deployment. **Already fixed — not an
+  validated against the real pilot deployment. **Already fixed — not an
   open backlog item.**
 - **`workspace:create` idempotency was validated in production.** A second,
   identical invocation returned a clean no-op and did not duplicate the tenant
@@ -185,10 +185,10 @@ own backlog item.
 
 ---
 
-## Validated buyer journey
+## Validated pilot deployment
 
 The following end-to-end flow was actually carried out and confirmed working
-on the PILOTAPP / CyberPanel-OpenLiteSpeed pilot VPS (with the manual steps
+on the CyberPanel/OpenLiteSpeed pilot server (with the manual steps
 and gaps recorded above):
 
 ```
@@ -212,6 +212,6 @@ proteus create
 ```
 
 This confirms the foundation's core install/bootstrap contract works
-end-to-end against a real, unmodified buyer environment. The items above are
+end-to-end against a real, unmodified operator environment. The items above are
 what should be prioritized next — as Proteus decisions, informed by this
 pilot, not as commitments already made.

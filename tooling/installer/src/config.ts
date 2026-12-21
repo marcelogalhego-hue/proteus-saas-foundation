@@ -128,7 +128,7 @@ export interface InstallConfig {
   readonly inviteResendCooldownSeconds?: number;
   readonly bootstrapTenant?: BootstrapTenantConfig;
   readonly registryPath?: string;
-  /** ADR-009, opt-in only. Set only when the buyer explicitly confirmed it
+  /** ADR-009, opt-in only. Set only when the operator explicitly confirmed it
    *  (interactively, after CyberPanel was detected) or passed
    *  `--enable-cyberpanel-compat`. Never inferred or auto-enabled. */
   readonly proxyCompat?: ProxyCompatMode;
@@ -152,7 +152,7 @@ export interface RawInput {
   dbPassword?: string;
   sslmode?: string;
   adminDatabaseUrl?: string;
-  /** Mode A — semantic admin/bootstrap-role fields (the buyer never composes a URL). */
+  /** Mode A — semantic admin/bootstrap-role fields (the operator never composes a URL). */
   adminUser?: string;
   /** Mode A admin password — interactive/env only, NEVER a command-line flag. */
   adminPassword?: string;
@@ -180,7 +180,7 @@ export interface RawInput {
   registryPath?: string;
   /** `proteus create` — the Proteus source tree to copy from (default: cwd / this checkout). */
   source?: string;
-  /** Explicit buyer consent (interactive confirm, or `--enable-cyberpanel-compat`)
+  /** Explicit operator consent (interactive confirm, or `--enable-cyberpanel-compat`)
    *  to enable ADR-009's `PROTEUS_PROXY_COMPAT=cyberpanel-ols`. `undefined`/`false`
    *  -> not enabled (the opt-in default). */
   enableCyberPanelCompat?: boolean;
@@ -589,7 +589,7 @@ const OPTIONS = {
   email: { type: "string" },
   registry: { type: "string" },
   source: { type: "string" },
-  // ADR-009 buyer UX — explicit opt-in for non-interactive installs.
+  // ADR-009 operator UX — explicit opt-in for non-interactive installs.
   "enable-cyberpanel-compat": { type: "boolean" },
 } as const;
 

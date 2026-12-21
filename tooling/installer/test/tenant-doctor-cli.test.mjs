@@ -466,7 +466,7 @@ test("workspace:create / tenant:bootstrap: real wiring supplies the lookup (case
   assert.match(out.join("\n"), /provisioned/);
 });
 
-test("workspace:create: resolves DATABASE_URL from the installed packages/database/.env automatically — the buyer never needs to export it (UX defect fix)", async () => {
+test("workspace:create: resolves DATABASE_URL from the installed packages/database/.env automatically — the operator never needs to export it (UX defect fix)", async () => {
   const dir = await fixtureRepo();
   // Exactly what a successful `proteus install` leaves behind — no process
   // env var set at all, mirroring the real post-install shell.

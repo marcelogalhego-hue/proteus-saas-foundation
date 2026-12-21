@@ -1,6 +1,6 @@
 # Project Initialization — creating a Proteus-derived product
 
-This is the practical guide to `proteus create`: turning an **authorized Proteus
+This is the practical guide to `proteus create`: turning a **Proteus
 source tree** into a **clean, independent product source tree** that is ready for
 `pnpm install` and then `pnpm proteus install`.
 
@@ -11,7 +11,7 @@ this document is the operational guide.
 `proteus create` is one step in a three-step lifecycle:
 
 ```
-authorized Proteus source
+Proteus source
       │   pnpm proteus create <destination>      ← THIS GUIDE (ADR-017)
       ▼
 clean, independent product source
@@ -64,7 +64,7 @@ configured, running application instance
 
 ## D. Running it
 
-From inside the authorized Proteus source directory:
+From inside the Proteus source directory:
 
 ```bash
 # Pristine checkout (nothing installed yet) — zero-dependency bootstrap:
@@ -124,7 +124,7 @@ leaves the destination absent/untouched.
 exclusion), the workspace root files (`package.json`, `pnpm-workspace.yaml`,
 `pnpm-lock.yaml`, `turbo.json`, `.gitignore`, `.editorconfig`, `.nvmrc`,
 `.env.example`, `proteus.registry.mjs.example`, `proteus.template.json`,
-`README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`), every nested
+`README.md`, `ROADMAP.md`, `THIRD_PARTY_NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`), every nested
 `AGENTS.md` / `CLAUDE.md` / `.gitignore` / `.env.example` inside those roots, and
 **all** of `docs/` — every ADR (the foundation contracts your product extends)
 plus the guides and design docs.
@@ -137,8 +137,8 @@ re-identified root `package.json`.
 `*.tsbuildinfo` / `next-env.d.ts`, `.turbo/` / `coverage/` / `.cache/`,
 `.proteus/`, `apps/web/.dev-outbox/`, `.file-storage/` / `.storage/`,
 **`.claude/`** and **`skills-lock.json`**, `.vscode/` / `.idea/`, logs, key /
-credential files, any symlink, and (reserved for future Proteus-maintainer /
-commercial docs) `docs/internal/**` and `docs/commercial/**`.
+credential files, any symlink, and (reserved for future Proteus-maintainer-only
+docs) `docs/internal/**` and `docs/commercial/**`.
 
 > The template manifest is defined once in
 > `tooling/installer/template-manifest.mjs` and mirrored, byte-for-byte, in the
@@ -249,7 +249,7 @@ Add `--json` for a machine-readable plan.
 
 | Symptom | Cause / fix |
 |---|---|
-| `no Proteus source tree found …` | Run from inside an authorized Proteus checkout, or pass `--source <path>`. |
+| `no Proteus source tree found …` | Run from inside a Proteus checkout, or pass `--source <path>`. |
 | `source working tree is not clean` | Commit your changes, or pass `--allow-dirty` (uncommitted edits still won't be copied). |
 | `destination exists and is not empty` | Choose an empty or non-existent path. There is no merge/overwrite in v1. |
 | `destination is inside the Proteus source tree` (or vice versa) | Pick a destination outside the source. |
@@ -259,26 +259,25 @@ Add `--json` for a machine-readable plan.
 | `deny-listed file would be copied — exclusion-gate hole` | A tracked file matched a secret/key pattern. Stop and report — the manifest needs a fix. |
 | `symlink not permitted (no Git to verify it)` | A Git-less source contains a symlink; remove it or use a Git source. |
 | `WARNING: running as root` | Expected on a root shell — fix ownership before `pnpm install` (see §I). |
-| provenance is `"unknown"` | Source is not a Git repo; consider cloning the authorized repo instead of using an artifact. |
+| provenance is `"unknown"` | Source is not a Git repo; consider cloning the repository instead of using an archive. |
 
-## M. Private-source / customer flow (conceptual)
+## M. Typical flow
 
-Proteus is delivered privately. GitHub access, licensing, entitlement, and
-payment are **out of scope** for `create` — it begins once you have the source.
-A typical flow:
+Obtaining the source is **out of scope** for `create` — it begins once you
+have a local copy of the repository. A typical flow:
 
 ```
-1. You receive authorized access to the private Proteus source.
-2. You obtain the source (e.g. `git clone <authorized private repo>`).
-3. cd into the Proteus source directory.
-4. node tooling/installer/create.mjs /path/to/new-product --name "My Product"
+1. Clone the repository:
+     git clone https://github.com/marcelogalhego-hue/proteus-saas-foundation.git
+2. cd into the Proteus source directory.
+3. node tooling/installer/create.mjs /path/to/new-product --name "My Product"
      (no `pnpm install` needed for this step)
-5. cd /path/to/new-product
-6. pnpm install
-7. pnpm proteus install --dry-run   →   pnpm proteus install
+4. cd /path/to/new-product
+5. pnpm install
+6. pnpm proteus install --dry-run   →   pnpm proteus install
 ```
 
-If you received a non-Git artifact instead of a clone, `create` still works but
+If you use a non-Git archive instead of a clone, `create` still works but
 records `provenanceSource: "unknown"`; a Git clone gives you truthful
 provenance and the tracked-file safety cross-check.
 

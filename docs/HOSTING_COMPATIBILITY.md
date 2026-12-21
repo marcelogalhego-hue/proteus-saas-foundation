@@ -1,7 +1,7 @@
 # Hosting & Reverse-Proxy Compatibility
 
 This page helps you decide **where to host** a Proteus application, before you
-install it. It is written for a buyer choosing infrastructure — not a deep
+install it. It is written for an operator choosing infrastructure — not a deep
 technical explanation. For that, see the links at the end of each section.
 
 ---

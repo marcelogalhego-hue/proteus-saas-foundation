@@ -2,7 +2,7 @@ import type { InstallConfig } from "./config.js";
 import type { DetectedState, Step } from "./plan.js";
 
 /**
- * The Review screen (Buyer Installation Experience V1). Rendered from the actual
+ * The Review screen (Operator Installation Experience V1). Rendered from the actual
  * config + detected state + plan, BEFORE any mutation. No secrets. No internal
  * implementation vocabulary (Prisma, Turbo, package paths, DATABASE_URL, env-file
  * names). Ends with a single consent handled by the caller.
@@ -17,7 +17,7 @@ function localeLabel(code: string): string {
   return LOCALE_NAMES[code] ?? code;
 }
 
-/** Map a plan step to a buyer-facing action line, or null to omit it. */
+/** Map a plan step to an operator-facing action line, or null to omit it. */
 function actionFor(step: Step, config: InstallConfig): string | null {
   switch (step.id) {
     case "database":

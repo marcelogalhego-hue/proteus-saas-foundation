@@ -170,7 +170,7 @@ export async function cmdInstall(env: Env, cli: ParsedCli): Promise<number> {
   const detected = await detectState(env, config, pg, runner);
   if (detected.dbError && !dryRun) {
     // A real run stops before any mutation. A dry run keeps going so the
-    // buyer still gets the preview (the database may not be up yet).
+    // operator still gets the preview (the database may not be up yet).
     log(env, `\n${detected.dbError}`);
     return FAIL;
   }
@@ -505,7 +505,7 @@ export function applyDerived(raw: RawInput, d: DerivedDefaults): RawInput {
     r.dbRole ??= d.appDatabaseRole;
     r.adminUser ??= d.bootstrapDatabaseRole;
   } else if (r.dbUser || r.dbName || r.dbPassword) {
-    // only when the buyer is clearly using the split-field form
+    // only when the operator is clearly using the split-field form
     r.dbName ??= d.appDatabaseName;
     r.dbUser ??= d.appDatabaseRole;
   }
@@ -914,7 +914,7 @@ export async function cmdTenantBootstrap(env: Env, cli: ParsedCli): Promise<numb
   // `assembleConfig` (shared with `install`) can validate the `db` shape it
   // always requires. Resolve it from the SAME canonical installed source
   // `doctor`/`install`'s resume path use — an explicit flag or env var still
-  // wins, but the buyer must never need to `export DATABASE_URL` by hand
+  // wins, but the operator must never need to `export DATABASE_URL` by hand
   // after a successful install.
   const databaseUrl =
     cli.raw.databaseUrl ?? env.env.DATABASE_URL ?? (await readDatabaseUrlFromEnv(env.repoRoot));

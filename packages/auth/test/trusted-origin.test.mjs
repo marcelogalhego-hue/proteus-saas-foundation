@@ -97,7 +97,7 @@ async function signUpOriginOutcome(origin) {
         ["cookie", "better-auth.session=x"], // makes Better Auth run its origin check
         ...(origin != null ? [["origin", origin]] : []),
       ],
-      body: JSON.stringify({ email: "new-buyer@example.com", password: "whatever-12345678", name: "New Buyer" }),
+      body: JSON.stringify({ email: "new-user@example.com", password: "whatever-12345678", name: "New User" }),
     }),
   );
   let code;
@@ -143,7 +143,7 @@ test("5. same-origin request with no Origin header and no cookie is not blocked 
     new Request(URL_SIGN_UP, {
       method: "POST",
       headers: [["content-type", "application/json"]],
-      body: JSON.stringify({ email: "another-buyer@example.com", password: "whatever-12345678", name: "Another Buyer" }),
+      body: JSON.stringify({ email: "another-user@example.com", password: "whatever-12345678", name: "Another User" }),
     }),
   );
   assert.notEqual(res.status, 403);

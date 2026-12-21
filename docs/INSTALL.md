@@ -258,7 +258,7 @@ re-run (it is).
 ### 5/5 · First workspace & owner
 - **Create the first workspace and owner now?** — optional, and it needs a
   person who has **already signed up and verified their email in the running
-  app** — which isn't possible yet if the app isn't running. Most buyers skip
+  app** — which isn't possible yet if the app isn't running. Most operators skip
   this here and do it after the app is live (§14 / §8).
 
 ### Review & confirm
@@ -659,7 +659,7 @@ Re-run any installer command with `--verbose` for full diagnostic output.
 
 ---
 
-*This is the buyer guide. [`docs/deployment/README.md`](deployment/README.md) is
+*This is the installation guide. [`docs/deployment/README.md`](deployment/README.md) is
 the generic Linux deployment recipe. [`docs/INSTALLATION.md`](INSTALLATION.md) is
 a deeper reference for advanced operators and automation. `docs/adr/ADR-016` and
 `docs/adr/ADR-017` are architecture records for people extending Proteus, not

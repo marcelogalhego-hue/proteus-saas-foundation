@@ -4,6 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import process from "node:process";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {

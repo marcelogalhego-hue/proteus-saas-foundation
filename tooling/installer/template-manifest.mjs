@@ -1,7 +1,7 @@
 /**
  * Project Initialization Foundation v1 (ADR-017) — the CODE-OWNED template
  * manifest. This is the single source of truth for what `proteus create` copies
- * out of an authorized Proteus source tree into a new derived product.
+ * out of a Proteus source tree into a new derived product.
  *
  * A committed, human-reviewable copy of this exact data lives at the repo root
  * as `proteus.template.json`. `tooling/installer/test/create.test.mjs` asserts
@@ -40,6 +40,8 @@ export const TEMPLATE_MANIFEST = {
     "proteus.registry.mjs.example",
     "proteus.template.json",
     "README.md",
+    "ROADMAP.md",
+    "THIRD_PARTY_NOTICES.md",
     "ARCHITECTURE.md",
     "AGENTS.md",
     "CLAUDE.md",
@@ -75,7 +77,7 @@ export const TEMPLATE_MANIFEST = {
 
   /**
    * Reserved documentation path prefixes (relative to the repo root). Present or
-   * not today, these are Proteus-maintainer / commercial-only and must NEVER be
+   * not today, these are Proteus-maintainer-only and must NEVER be
    * copied into a consuming product (ADR-017 decision 6).
    */
   reservedDocPrefixes: ["docs/internal/", "docs/commercial/"],

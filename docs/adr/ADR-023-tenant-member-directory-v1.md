@@ -23,7 +23,7 @@ product (a) list the Users with ACTIVE access to the resolved Tenant, or (b)
 resolve one active member by userId into safe display information — so a
 product can enforce the relationship but cannot offer a proper member
 selector without asking for and displaying raw User IDs. This is a generic
-Foundation gap, not an pilot-specific one: any multi-tenant product
+Foundation gap, not a pilot-specific one: any multi-tenant product
 eventually needs a member picker.
 
 ## Decision

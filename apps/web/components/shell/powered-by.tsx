@@ -8,7 +8,7 @@ import { getTranslations } from "next-intl/server";
  * `@proteus/config`'s `parseProductThemeConfig` (`PROTEUS_POWERED_BY` /
  * `PROTEUS_POWERED_BY_URL`) — the defaults and parsing live there, in ONE
  * place; no hard-coded URL or flag lives in any component. Enabled by default;
- * a white-label / licensed product turns it off with `PROTEUS_POWERED_BY=false`.
+ * a white-label product turns it off with `PROTEUS_POWERED_BY=false`.
  * Runtime `process.env` read (Server Component) — no rebuild to change it.
  *
  * Deliberately secondary to the product brand: muted, extra-small, centered, a

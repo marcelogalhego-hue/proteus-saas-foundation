@@ -1,5 +1,7 @@
 # TweakCN Preset Reference — Research Notes
 
+> **Licenses.** Values quoted from `jnsahaj/tweakcn` are under the Apache License 2.0; values quoted from `BankkRoll/tweakcn-theme-picker` are under the MIT License (Copyright (c) 2026 Bankk). See [`THIRD_PARTY_NOTICES.md`](../../../THIRD_PARTY_NOTICES.md).
+
 **Status: research only.** Nothing in this document is authoritative for Proteus. Proteus owns its token architecture (`docs/design/PROTEUS_DESIGN_SYSTEM.md`); these are third-party values captured for visual/technical comparison while designing Proteus presets. No code, token, or component in the Proteus repository was changed to produce this document.
 
 **Two research rounds are recorded here, kept clearly separate:**

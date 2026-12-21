@@ -48,3 +48,7 @@ skills-lock.json
 .DS_Store
 *.log
 .pnpm-debug.log*
+
+# Machine-local agent rules (host limits, local services). Loaded by Claude Code;
+# never committed. Repository-wide rules belong in AGENTS.md.
+CLAUDE.local.md

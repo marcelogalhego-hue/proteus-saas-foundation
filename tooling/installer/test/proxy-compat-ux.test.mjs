@@ -1,4 +1,4 @@
-// ADR-009 buyer UX — CyberPanel detection/consent in `proteus install` +
+// ADR-009 operator UX — CyberPanel detection/consent in `proteus install` +
 // the 3-scenario `proteus doctor` check (fully mocked — no real DB/Prisma/pg,
 // no real filesystem CyberPanel marker; `pathExists` is always injected).
 

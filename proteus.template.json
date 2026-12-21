@@ -19,6 +19,8 @@
     "proteus.registry.mjs.example",
     "proteus.template.json",
     "README.md",
+    "ROADMAP.md",
+    "THIRD_PARTY_NOTICES.md",
     "ARCHITECTURE.md",
     "AGENTS.md",
     "CLAUDE.md"

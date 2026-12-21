@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { validateStorageRoot } from "./config.js";
 
 /**
- * Derived defaults (Buyer Installation Experience V1). The installer should
+ * Derived defaults (Operator Installation Experience V1). The installer should
  * ASK ONCE, DERIVE WHEN SAFE, ALLOW OVERRIDE. Everything here comes from what
  * `proteus create` already recorded (`proteus.source.json`, `package.json`);
  * nothing here prompts, connects, or mutates.

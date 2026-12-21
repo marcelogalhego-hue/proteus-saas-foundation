@@ -30,7 +30,7 @@ export const ROOT_DOCTOR_STORAGE_NOTE =
   "here. Verify ownership/permissions for that user.";
 
 /**
- * CyberPanel / OpenLiteSpeed detection (ADR-009 buyer UX). CyberPanel's own
+ * CyberPanel / OpenLiteSpeed detection (ADR-009 operator UX). CyberPanel's own
  * install directory — NOT `/usr/local/lsws` alone, since stock/plain
  * OpenLiteSpeed also installs there and does NOT carry the Origin-header
  * duplication patch (see `docs/PROXY_COMPATIBILITY.md`'s explicit warning

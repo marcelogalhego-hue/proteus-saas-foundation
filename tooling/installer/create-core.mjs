@@ -2,7 +2,7 @@
  * Project Initialization Foundation v1 (ADR-017) — the SHARED create core.
  *
  * `proteus create <destination>` produces a clean, independent Proteus-derived
- * product source tree from an authorized Proteus source. This module holds ALL
+ * product source tree from a Proteus source. This module holds ALL
  * of the security / path / copy / provenance logic. Both entrypoints use it and
  * neither duplicates it:
  *
@@ -259,7 +259,7 @@ export function buildCopyPlan({ source, git = null, fs = nodeFs }) {
       }
       // gate 2c — reserved documentation prefix
       if (m.reservedDocPrefixes.some((p) => `${rel}/`.startsWith(p) || rel.startsWith(p))) {
-        note("reserved doc path (maintainer/commercial-only)", rel);
+        note("reserved doc path (maintainer-only)", rel);
         continue;
       }
       // gate 2d — consuming-product PERSISTENCE artifacts (ADR-018). When

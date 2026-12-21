@@ -82,7 +82,7 @@ Full guide: docs/INSTALL.md`;
 
 /**
  * Compile the installer's package closure. Quiet on success (two lines);
- * on failure prints buyer-facing guidance and — only when verbose — the raw
+ * on failure prints operator-facing guidance and — only when verbose — the raw
  * build output. Returns `{ ok, output }`.
  */
 export function runPreparation({

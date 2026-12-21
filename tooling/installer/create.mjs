@@ -5,7 +5,7 @@
  *
  *   node tooling/installer/create.mjs <destination> [flags]
  *
- * Runs on a pristine authorized Proteus checkout with NO `pnpm install`, NO
+ * Runs on a pristine Proteus checkout with NO `pnpm install`, NO
  * build, NO workspace dependencies — Node built-ins only. It shares 100% of its
  * security / copy / provenance logic with the installed `proteus create`
  * subcommand via `./create-core.mjs`; this file only parses argv and wires

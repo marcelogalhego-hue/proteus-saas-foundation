@@ -156,8 +156,7 @@ Product development is expected to surface real foundation gaps. When a product 
 3. Decide: **this product** (→ app layer) or the **reusable foundation** (→ a `@proteus/*` change)?
 4. If foundation: preserve existing public contracts and invariants; smallest coherent, scoped change.
 5. Update that package's scoped `AGENTS.md` and tests; for a material architectural change, write/amend an **ADR** (ADR-008 — a material change needs an ADR, not just a note).
-6. Apply the **Public Landing Synchronization Rule** (below) — record LANDING UPDATE REQUIRED / NOT REQUIRED.
-7. Update `docs/PRODUCT_CAPABILITIES.md` if a capability's status changed.
+6. Update `docs/PRODUCT_CAPABILITIES.md` (and `README.md` / `ROADMAP.md` if a public claim changes) if a capability's status changed.
 
 **`ARCHITECTURE.md` §18 tracks the derived-product foundation questions — keep them separate:**
 - **§18.0 — Product-owned code root:** **RESOLVED and IMPLEMENTED by [ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md)** (ACCEPTED; IMPLEMENTED). `product/<product-name>/` is the reserved top-level workspace root for a product's own domain/application/repository/UI code; Foundation does not define its internal structure. See "Where should this code go?" above.
@@ -170,6 +169,8 @@ Product development is expected to surface real foundation gaps. When a product 
 ## Fundamental Rule
 
 > Proteus must never know Acme CRM. Acme CRM may depend on Proteus.
+
+"Acme CRM" stands for any product built on Proteus.
 
 Proteus is a reusable foundation. Never introduce product-specific business logic, terminology, models, routes, UI, or assumptions into the foundation.
 
@@ -314,8 +315,8 @@ Do not replace core technologies without an explicit architectural decision (new
 ## Install / Bootstrap (ADR-016)
 
 - `@proteus/installer` (`tooling/installer`, CLI bin `proteus`) is **operator/dev tooling** — it orchestrates existing public/server APIs and is **never a runtime dependency of `apps/web`** or any feature package. Use `pnpm proteus install` / `pnpm proteus doctor` / `pnpm proteus permissions:sync` / `pnpm proteus tenant:bootstrap`; do not re-implement its steps ad hoc.
-- **`bin.proteus` is the committed, dependency-free `bin/proteus.mjs`** (never `dist/cli.js` — `dist/**` is git-ignored + excluded by `proteus create`, so a fresh derived tree has no compiled CLI and `pnpm install` could not link it). It is a **pure entry point** — no `process.argv[1]`/main-module guard (that broke `pnpm proteus` under pnpm's symlinked `.bin` shim); helpers live in `bin/bootstrap-lib.mjs`. It answers `create` / `--version` / `--help` / `prepare` build-free and, for any other command, compiles the installer's `@proteus` closure **once** via `turbo run build --filter=@proteus/installer...` (order from the workspace graph — do NOT hard-code a package build list), then dispatches. Preparation is **quiet** (`✓ Installer ready`) unless `--verbose` / `PROTEUS_VERBOSE=1`; a failure prints buyer guidance, never a maintainer build command by default. Keep these `.mjs` `node:*`-only, no `@proteus/*` imports, no DB. `@proteus/database`'s `build` runs `prisma generate` **before** `tsc`; that generate is schema-only codegen — the fail-closed *instance* `prisma generate` (ADR-016 §22) is unchanged.
-- **Buyer Installation Experience (ADR-016 §31, §31a–c):** `proteus install` interactive asks **semantic** questions only (app URL, DB host/port/login/password, storage folder, email, first workspace) — **never** a `postgresql://…` URL, SSL-mode jargon, or internal paths — seeds defaults from `proteus.source.json`/`package.json`, shows one secret-free **Review screen**, then **one** `Proceed?`; after which no per-step prompts. `--advanced` unhides technical prompts; flags/env always work. Mode A uses a buyer-created `<slug>_installer` bootstrap login (`CREATEDB CREATEROLE NOSUPERUSER`) — Proteus never runs `sudo`/`psql`/`pg_hba`. Privilege + reachability are checked **before** any mutation; a Mode-A generated password is persisted immediately so a re-run resumes. Every buyer error states what failed / what to do next / safe-to-re-run. Buyer guide: `docs/INSTALL.md` (not the ADRs).
+- **`bin.proteus` is the committed, dependency-free `bin/proteus.mjs`** (never `dist/cli.js` — `dist/**` is git-ignored + excluded by `proteus create`, so a fresh derived tree has no compiled CLI and `pnpm install` could not link it). It is a **pure entry point** — no `process.argv[1]`/main-module guard (that broke `pnpm proteus` under pnpm's symlinked `.bin` shim); helpers live in `bin/bootstrap-lib.mjs`. It answers `create` / `--version` / `--help` / `prepare` build-free and, for any other command, compiles the installer's `@proteus` closure **once** via `turbo run build --filter=@proteus/installer...` (order from the workspace graph — do NOT hard-code a package build list), then dispatches. Preparation is **quiet** (`✓ Installer ready`) unless `--verbose` / `PROTEUS_VERBOSE=1`; a failure prints operator guidance, never a maintainer build command by default. Keep these `.mjs` `node:*`-only, no `@proteus/*` imports, no DB. `@proteus/database`'s `build` runs `prisma generate` **before** `tsc`; that generate is schema-only codegen — the fail-closed *instance* `prisma generate` (ADR-016 §22) is unchanged.
+- **Operator Installation Experience (ADR-016 §31, §31a–c):** `proteus install` interactive asks **semantic** questions only (app URL, DB host/port/login/password, storage folder, email, first workspace) — **never** a `postgresql://…` URL, SSL-mode jargon, or internal paths — seeds defaults from `proteus.source.json`/`package.json`, shows one secret-free **Review screen**, then **one** `Proceed?`; after which no per-step prompts. `--advanced` unhides technical prompts; flags/env always work. Mode A uses an operator-created `<slug>_installer` bootstrap login (`CREATEDB CREATEROLE NOSUPERUSER`) — Proteus never runs `sudo`/`psql`/`pg_hba`. Privilege + reachability are checked **before** any mutation; a Mode-A generated password is persisted immediately so a re-run resumes. Every operator error states what failed / what to do next / safe-to-re-run. Operator guide: `docs/INSTALL.md` (not the ADRs).
 - **Installer vs deployment is a hard boundary.** The installer prepares the *application* (env, secrets, DB connectivity, optional non-destructive app role/db creation, `migrate deploy`, `generate`, permission sync, local storage, structural mail validation, optional first Tenant/OWNER, health checks). It does **nothing** with DNS, Cloudflare, CyberPanel/OpenLiteSpeed / any reverse proxy, systemd, TLS, firewall, Linux packages, the PostgreSQL server, Node install, Docker, OS hardening, backups, or CI/CD. Deployment recipes are documentation (`docs/deployment/`), per environment — never automated inside the installer.
 - **DB-admin DDL and `pg` stay out of the runtime graph.** `CREATE ROLE` / `CREATE DATABASE` live only in `@proteus/installer` (via `pg`, an installer-scoped optional dependency); `pg` and `@proteus/database/installer` are lint-allowlisted to `tooling/installer` only. Never add DB-admin to `@proteus/database`. Mode A is opt-in and **non-destructive** — it never `DROP`s / `ALTER`s an existing role's password / recreates a database / `TRUNCATE`s; an existing role/database is preserved.
 - The installer runs only `prisma migrate deploy` / `migrate status` / `generate` (argv arrays, never a shell string). **Never** `migrate dev` / `db push` / `migrate reset` / `migrate resolve --force`. `drift-or-failed` status → STOP (raw redacted output). A `deploy` failure → STOP for idempotent forward recovery; **no destructive rollback**. **`prisma generate` is fail-closed** — a failure STOPS the install unless the operator explicitly passed `--skip-generate`.
@@ -325,11 +326,11 @@ Do not replace core technologies without an explicit architectural decision (new
 - **First Tenant / OWNER is optional (default OFF).** Canonical command `proteus workspace:create` (`tenant:bootstrap` is the technical alias). The installer **never** creates a Better Auth user, **never** issues an OWNER invite, and **never** weakens Invites' OWNER restrictions. The operator signs up + verifies email through normal Auth; then `proteus workspace:create --owner-email …` attaches OWNER to that existing verified user via the audited `SystemDataAccess` control plane. Idempotent via the real `findTenantBootstrapState` lookup (ADR-016 §26): absent → provision; this user already has valid OWNER access (ACTIVE membership + OWNER role, not a Role row alone) → clean no-op; ownerless → confirm, then restore complete OWNER access atomically; a different user already owns it → explicit conflict, never an automatic owner change. Installer ≠ customer onboarding.
 - **Permission-catalog sync** is an explicit installer/deploy step (`syncPermissionRegistry`), **never** on app boot. The installer composes the three Proteus-core descriptor lists plus an optional project `proteus.registry.mjs` (`productPermissions`) — no product permission strings live in installer source.
 - Idempotency is decided from real system state, not `.proteus/instance.json` (provenance is advisory, secret-free, gitignored). No install-state journal. **`--dry-run` writes nothing anywhere.** Central `redact()` over all output including child-process errors. Install Foundation v1 makes **no Prisma schema change** and adds **no migration** or install-state table.
-- **On this shared dev VPS:** do not run the installer's real `prisma` / `pg` / first-tenant / permission-write / end-to-end paths without explicit per-command authorization; unit tests mock every one of them (ADR-016 §22, and "Resource-Constrained Environment" below).
+- **Without explicit per-command authorization**, do not run the installer's real `prisma` / `pg` / first-tenant / permission-write / end-to-end paths without explicit per-command authorization; unit tests mock every one of them (ADR-016 §22, and "Resource-Constrained Environments" below).
 
 ## Project Initialization — `proteus create` (ADR-017)
 
-- **`proteus create <destination>` is the step BEFORE `proteus install`:** it turns an authorized Proteus source tree into a clean, independent product source tree, ready for `pnpm install` then `pnpm proteus install`. Same `proteus` lifecycle CLI (`tooling/installer`). Full detail: [ADR-017](docs/adr/ADR-017-project-initialization-foundation-v1.md); operator guide: [docs/PROJECT_INITIALIZATION.md](docs/PROJECT_INITIALIZATION.md).
+- **`proteus create <destination>` is the step BEFORE `proteus install`:** it turns a Proteus source tree into a clean, independent product source tree, ready for `pnpm install` then `pnpm proteus install`. Same `proteus` lifecycle CLI (`tooling/installer`). Full detail: [ADR-017](docs/adr/ADR-017-project-initialization-foundation-v1.md); operator guide: [docs/PROJECT_INITIALIZATION.md](docs/PROJECT_INITIALIZATION.md).
 - **Two entrypoints, one shared core.** `node tooling/installer/create.mjs <dest>` (zero-dependency bootstrap — runs on a pristine checkout, `node:*` only, no `pnpm install`/build), `pnpm proteus create <dest>` (installed CLI), and `pnpm create-project <dest>` all delegate to `tooling/installer/create-core.mjs`. Never duplicate the copy/safety logic; never make those three `.mjs` files import anything but `node:*` + each other.
 - **Fail-closed allowlist.** An entry not covered by the template manifest is **not copied**. When the source is a Git repo, every copied file must be tracked at HEAD and its **committed** bytes are written (an uncommitted edit is never silently included). Symlinks are never followed. Edit BOTH `template-manifest.mjs` (truth) and `proteus.template.json` (byte-identical mirror) — a test enforces parity. No second denylist.
 - **Never copied:** `.git/`, `.env*` (≠ `.env.example`), `node_modules/`, build output, `.turbo/`, `.proteus/`, `.dev-outbox/`, storage roots, **`.claude/`**, **`skills-lock.json`**, editor state, keys/logs, symlinks, and `docs/internal/**` + `docs/commercial/**` (reserved for future maintainer/commercial docs). **Inherited:** all `AGENTS.md` / `CLAUDE.md` / `ARCHITECTURE.md` / `docs/**` including every ADR.
@@ -338,7 +339,7 @@ Do not replace core technologies without an explicit architectural decision (new
 - **Root:** WARN (injected `getuid` seam); **never `chown`**. `--app-user` PLANNED.
 - **Provenance — three distinct records, never conflated** (ADR-016 §28, ADR-017 §11): **source** = `proteus.source.json` (authoritative, committed; `proteus create` writes it from live read-only Git — full HEAD SHA always, release tag only when HEAD is exactly that tag, never relabelled); **installer identity** = `tooling/installer/src/version.ts` `INSTALLER_VERSION` (what `proteus --version` prints) + `INSTALLER_BUILD_RELEASE`/`INSTALLER_BUILD_COMMIT` (the installer package build `proteus-v0.1.0`/`3951a53` — values preserved, renamed from `PROTEUS_RELEASE`/`PROTEUS_COMMIT`); **runtime** = `.proteus/instance.json` (`schemaVersion 2`), where `proteus install` copies source provenance into a `source` block via `resolveSourceProvenance()`. Installer build constants are NEVER written as a product's `proteusCommit`/`proteusRelease`; a malformed `proteus.source.json` → `origin:"unknown"` + WARN, never invented.
 - **Boundary:** `create` never runs `pnpm install` / the installer / Prisma / a DB or service op / Docker / a Git write. Non-Git distribution + baked provenance are DEFERRED / PLANNED.
-- **VPS rule:** do not run a real `create` into a real destination (including a real product) without explicit authorization; tests use fixture repos + temp dirs.
+- **Safety rule:** do not run a real `create` into a real destination without explicit authorization; tests use fixture repos + temp dirs.
 
 ## External Providers
 
@@ -399,22 +400,16 @@ When a high-risk package is created — `packages/database`, `packages/auth`, `p
 - Use `pnpm` as the package manager. Do not introduce npm, Yarn, or Bun lockfiles.
 - Prefer repository-defined scripts over ad-hoc commands.
 
-## Resource-Constrained Environment (Shared VPS)
+## Resource-Constrained Environments
 
-Active development may happen directly on a resource-limited VPS (~4 GB RAM, ~2 GB swap) shared with other running services. Earlier sessions caused VPS lockups through memory pressure during remote development. **Stability and low resource consumption take priority over exhaustive local validation.**
+Proteus is often developed on small servers. Keep validation proportionate:
 
-Without explicit authorization from the human operator, for the specific command:
+- Prefer the **smallest check scoped to the files or package you changed** — e.g. `tsc --noEmit` on the one touched package, `node --test test/<one-file>.mjs`, `eslint <changed-paths>`. Full builds and repo-wide lint/typecheck/test runs belong in CI (`.github/workflows/ci.yml`).
+- Never run more than one heavy CPU/memory process at a time.
+- Never leave Node, Next, `tsc`, test runners, watchers, or dev servers running in the background after a task.
+- Never restart infrastructure services (database, web server, reverse proxy, containers) without explicit authorization from the human operator.
 
-- Never run a full build — `pnpm build`, `npm run build`, `next build`, `turbo build`, or any repo-wide or app-wide build.
-- Never run repo-wide `lint`, `typecheck`, or test runs, nor Turborepo/pnpm fan-out over many packages (`turbo run ...` across the workspace, `pnpm -r ...`, broad `pnpm --filter ...` sweeps).
-- Never run more than one heavy CPU/memory process at a time, and never such processes in parallel.
-- Never leave Node, Next, `tsc`, test runners, watchers, or dev servers running in the background after a task; verify nothing was left running when the task ends.
-- Never run global cache-clean/prune or other bulk/destructive commands.
-- Never restart VPS infrastructure — OpenLiteSpeed, CyberPanel, Docker, PostgreSQL, or other services (see also "Destructive / Forbidden Operations").
-
-To validate a change, always prefer the **smallest possible check scoped to the files or package actually modified** — e.g. `tsc --noEmit` on the one touched package, `node --test test/<one-file>.mjs`, `eslint <changed-paths>`.
-
-Before running any command that could be heavy on CPU or memory, stop, state the exact command, and wait for authorization. When a change is finished, report which light validations were run; if a full build/typecheck/test seems warranted, recommend the exact command — do not run it.
+Machine-specific rules (hardware limits, local service names, stricter authorization requirements) belong in an untracked `CLAUDE.local.md` or equivalent local agent file, never in this file.
 
 ## Destructive / Forbidden Operations
 
@@ -435,28 +430,7 @@ Never perform, without explicit authorization from the human operator:
 
 - Architectural decisions that materially change Proteus require an ADR, not just a note in `ARCHITECTURE.md` or this file.
 - Keep documentation synchronized with implementation; when a contract changes, update the relevant ADR/architecture doc in the same change set.
-- When a commercially relevant Proteus capability is completed, removed, or materially changed, update `docs/PRODUCT_CAPABILITIES.md` in the same change set. Planned capabilities must never be described there (or anywhere else) as already implemented.
-
-## Public Landing Synchronization Rule
-
-Material product capability changes require an explicit landing-review decision.
-Whenever a material capability changes status or behavior, contributors and coding
-agents must evaluate whether the public landing requires an update. This includes
-Planned → Implemented, deprecation/removal, new capabilities, limitations added or
-removed, installation/deployment behavior, supported stack/runtime, authentication,
-tenancy/access/invites/audit, and developer/agent workflows affecting public claims.
-
-Record one of the following in the change report or PR description:
-
-- **LANDING UPDATE REQUIRED** — identify affected public claims and the update needed.
-- **LANDING UPDATE NOT REQUIRED** — provide a brief reason.
-
-This does not require a landing change for every code change. Verify claims against
-implementation and accepted ADRs; preserve configuration and deployment limitations.
-The public landing is a separate project outside this
-repository; do not implement it inside the foundation.
-If an update is required but outside the authorized scope, report the outstanding
-landing update explicitly rather than silently leaving the public claims stale.
+- When a user-visible Proteus capability is completed, removed, or materially changed, update `docs/PRODUCT_CAPABILITIES.md` in the same change set. Planned capabilities must never be described there (or anywhere else) as already implemented.
 
 ## Decision Priority
 

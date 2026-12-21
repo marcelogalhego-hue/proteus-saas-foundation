@@ -8,7 +8,7 @@ automation — Proteus ships no deployment tooling.
 Assumes you have already followed [`../INSTALL.md`](../INSTALL.md) through
 `pnpm proteus install` and `pnpm proteus doctor` shows no failures.
 [`../INSTALL.md`](../INSTALL.md) §10–§14 walk the same ground in plain language
-for a less technical buyer; this page is the terser operator recipe. Not sure
+for a less technical operator; this page is the terser operator recipe. Not sure
 which reverse proxy to use? See
 [`../HOSTING_COMPATIBILITY.md`](../HOSTING_COMPATIBILITY.md) for the
 compatibility matrix.

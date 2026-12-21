@@ -19,7 +19,7 @@ Implemented: 2026-09-13
 
 ## Context
 
-The pilot product (`docs/BACKLOG_BUYER_JOURNEY.md`) surfaced a Foundation
+The pilot product (`docs/BACKLOG_PILOT_DEPLOYMENT.md`) surfaced a Foundation
 need unrelated to that pilot's own domain: Proteus has no installation-wide
 identity above tenant RBAC. `Tenant` / `TenantMembership` / `RoleAssignment`
 (ADR-011, ADR-012) are all **tenant-scoped** — nothing in the Foundation can
@@ -375,5 +375,5 @@ fails closed the moment 2FA is off, for any reason.
   taxonomy, "do not bypass Access in a route/action")
 - ADR-016 (Install/Bootstrap Foundation v1 §25 — the first-OWNER bootstrap
   shape `platform-admin:set` mirrors)
-- `docs/BACKLOG_BUYER_JOURNEY.md` (the pilot product context this
+- `docs/BACKLOG_PILOT_DEPLOYMENT.md` (the pilot product context this
   Foundation need was identified from)

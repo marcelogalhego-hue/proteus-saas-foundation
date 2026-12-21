@@ -2,12 +2,12 @@ import { isLocalHost, type RawInput } from "./config.js";
 import type { DerivedDefaults } from "./derive.js";
 
 /**
- * Thin interactive prompt layer (ADR-016 §5, Buyer Installation Experience V1).
+ * Thin interactive prompt layer (ADR-016 §5, Operator Installation Experience V1).
  * It ONLY gathers a `RawInput` — no validation or business logic here (that
  * lives in `config.assembleConfig`, the one shared path). Injectable IO so tests
  * never touch a real TTY.
  *
- * The default flow asks SEMANTIC questions about the buyer's application and
+ * The default flow asks SEMANTIC questions about the operator's application and
  * infrastructure — never a `postgresql://…` URL, never SSL-mode jargon, never
  * internal file paths. Technical controls live behind `--advanced`.
  */
@@ -73,7 +73,7 @@ export async function realPromptIO(): Promise<PromptIO> {
 export interface CollectOptions {
   advanced?: boolean;
   derived?: DerivedDefaults;
-  /** True when `/usr/local/CyberCP` was detected on this host (ADR-009 buyer UX). */
+  /** True when `/usr/local/CyberCP` was detected on this host (ADR-009 operator UX). */
   cyberPanelDetected?: boolean;
 }
 

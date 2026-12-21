@@ -129,7 +129,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   }
 
   // reverse-proxy compatibility (ADR-009) — CyberPanel-specific and silent
-  // otherwise: a buyer on any other proxy must see no check and no noise.
+  // otherwise: an operator on any other proxy must see no check and no noise.
   if (await detectCyberPanel(deps.pathExists)) {
     let mode: ReturnType<typeof parseProxyCompatMode> = null;
     try {

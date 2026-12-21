@@ -1,10 +1,9 @@
 # Proteus Product Capabilities Catalog
 
-This document answers one question: **what does a customer actually get when
-they use or purchase Proteus, today?** It is the factual source of truth for
-product positioning, launch planning, landing-page copy, feature comparison,
-commercial documentation, and marketplace listings — so those materials
-don't have to rediscover what the repository implements each time.
+This document answers one question: **what does Proteus actually deliver
+today?** It is the factual inventory of what the repository implements, so the
+README, the roadmap, and any other description of Proteus do not have to
+rediscover it each time.
 
 It is not marketing copy, an architecture document, a changelog, or a
 roadmap. For architecture, read `ARCHITECTURE.md` and `docs/adr/`. For
@@ -711,11 +710,19 @@ permission vocabulary without changing Proteus.
 
 **Included**
 - **Tenant-scoped roles.** A role is a named bundle of permissions within one
-  tenant (`key` immutable, display name editable). Proteus ships exactly one
+  tenant (`key` immutable, display name editable). Proteus ships one
   built-in role — **Owner** — created for every tenant at provisioning, holding
   all permissions in its tenant through an explicit, explainable grant;
-  undeletable; its last holder cannot be removed. Products define any other
-  roles.
+  undeletable; its last holder cannot be removed. Every new tenant also gets
+  two ordinary default roles: **Admin** (member directory, invitations, and
+  assigning non-owner roles — not editing what roles grant) and **Member** (no
+  permissions by default). Products define any other roles.
+- **Members and Roles pages** in the reference application
+  (`/workspace/members`, `/workspace/roles`): list members and their roles,
+  invite and revoke invitations, assign and remove a member's roles, and grant
+  or revoke the permissions of non-protected roles. Each action is gated by its
+  own server-side permission check; the Owner role and system roles cannot be
+  edited.
 - **Product-agnostic permissions.** A permission is a canonical namespaced
   string (`proteus.access.role.write`, `acme.invoice.approve`). Proteus ships
   only its own `proteus.access.*` management vocabulary; a consuming product
@@ -763,9 +770,18 @@ No end-user configuration. The permission-catalog reconciliation is an
 operator deployment step, run when the code permission registry changes — not
 on every application start.
 
+**Known limitations**
+- A page the user may not open renders a translated "access denied" view with
+  **HTTP 200, not 403**.
+- The Roles page is not linked from the navigation; it is reached by URL.
+
 **Implementation evidence**
-`docs/adr/ADR-012-access-rbac-foundation-v1.md`; `packages/access/AGENTS.md`;
-`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 8.
+`docs/adr/ADR-012-access-rbac-foundation-v1.md`;
+`docs/adr/ADR-029-tenant-roles-v1.md`;
+`docs/adr/ADR-030-manage-member-access-v1.md`;
+`docs/adr/ADR-031-manage-tenant-role-permissions-v1.md`;
+`packages/access/AGENTS.md`; `packages/database/AGENTS.md`;
+`ARCHITECTURE.md` Section 8.
 
 ---
 
@@ -955,6 +971,13 @@ Auth "organization" invitation, and organizations are not involved.
   view, revoke, resend. Invitation tokens are never exposed in any response.
 - **Account-enumeration-safe** public errors — the acceptance flow never reveals
   whether an email address already has an account.
+- A **ready-made acceptance page** (`/invite/[token]`) that composes the
+  existing sign-in / sign-up pages and returns the user to the invitation
+  afterwards, plus an invite form and revoke action on the Members page.
+- **Product mail branding**: application name, logo, support address, and
+  footer text for transactional and invitation email, set through
+  `PROTEUS_APP_NAME`, `PROTEUS_MAIL_LOGO_URL`, `PROTEUS_MAIL_SUPPORT_EMAIL`,
+  and `PROTEUS_MAIL_FOOTER_TEXT`.
 
 **Not included (do not describe these as implemented, in progress, or
 imminent):**
@@ -971,8 +994,6 @@ imminent):**
   be resent. There is no background worker.
 - **SCIM, enterprise directory sync, SSO-driven provisioning.**
 - **A general rate-limiting platform** — only the per-address cooldown exists.
-- **A ready-made acceptance web page / UI** — a product builds its own
-  acceptance screen against the documented flow.
 - **Multiple initial roles per invitation.**
 - **PostgreSQL Row-Level Security** — the invitation records are RLS-ready but
   RLS is not enabled or configurable.
@@ -986,8 +1007,100 @@ and `PROTEUS_INVITE_RESEND_COOLDOWN_SECONDS` (default 60, range 0–3600). No
 secrets, no client-visible setting.
 
 **Implementation evidence**
-`docs/adr/ADR-015-invites-foundation-v1.md`; `packages/invites/AGENTS.md`;
-`packages/database/AGENTS.md`; `ARCHITECTURE.md` Section 9c.
+`docs/adr/ADR-015-invites-foundation-v1.md`;
+`docs/adr/ADR-028-tenant-invite-acceptance-web-flow-and-mail-branding-v1.md`;
+`packages/invites/AGENTS.md`; `packages/database/AGENTS.md`;
+`ARCHITECTURE.md` Section 9c.
+
+---
+
+### Platform Admin, User Access Scope, and Bootstrap Gate
+
+**Status:** IMPLEMENTED (command line and server API only — no web interface)
+
+**Customer value**
+A fresh installation cannot be taken over by whoever signs up second: only one
+bootstrap user may register until a Platform Admin exists, and that Platform
+Admin must have a verified email and two-factor authentication enabled.
+
+**Included**
+- **One Platform Admin per installation**, enforced by the database schema,
+  separate from tenant roles. Eligibility (verified email, 2FA enabled) is
+  re-checked live on every use. Assigned with
+  `pnpm proteus platform-admin:set`.
+- **Platform Admin tenant access**: an eligible Platform Admin can act in an
+  ACTIVE tenant they explicitly select, without a membership; the tenant
+  resolver and the authorization decision share the same eligibility check.
+- **User access scope**: each user is `SINGLE_TENANT` (default — at most one
+  active membership) or `MULTI_TENANT`. Changing the scope is a server API
+  (`setUserAccessScope`) restricted to the Platform Admin; there is no command
+  or page for it yet.
+- **Bootstrap gate**: until a Platform Admin is assigned, a second user cannot
+  be created through sign-up, social sign-in, or an invitation.
+
+**Not included**
+- A platform-administration web interface (user list, tenant list, tenant
+  creation, scope changes).
+- More than one Platform Admin, or delegated platform roles.
+
+**Implementation evidence**
+`docs/adr/ADR-019-user-access-lifecycle-platform-admin-v1.md`;
+`docs/adr/ADR-027-platform-admin-bootstrap-gate-v1.md`;
+`packages/access/src/server/platform-admin.ts`;
+`packages/auth/src/server/bootstrap-gate.ts`.
+
+---
+
+### Tenant Member Directory
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A product can list the people in the current tenant (for an assignee picker,
+for example) without reading identity tables directly.
+
+**Included**
+- `listTenantMembers(tenantContext, page?)` and
+  `getTenantMember(tenantContext, userId)` from `@proteus/directory/server`,
+  returning safe display fields only (user id, name, email) for ACTIVE
+  members, gated by `proteus.directory.read`.
+
+**Implementation evidence**
+`docs/adr/ADR-023-tenant-member-directory-v1.md`;
+`packages/directory/`.
+
+---
+
+### Product Development Contracts
+
+**Status:** IMPLEMENTED
+
+**Customer value**
+A team (or a coding agent) building a product on Proteus has named places and
+entry points for its own code, UI, permissions, and tests, so product work does
+not require editing foundation internals.
+
+**Included**
+- **Product-owned code root**: `product/<product-name>/` is a reserved
+  workspace root, empty in this repository and never inherited by
+  `proteus create` from a derived product (ADR-020).
+- **Shared UI package**: `@proteus/ui` owns the shadcn-based primitives and a
+  form-composition layer used by both `apps/web` and product packages
+  (ADR-025).
+- **Permission registry runtime contract**: `ensureActivePermissionRegistry`
+  activates the Foundation + product permission set idempotently in each
+  server module graph (ADR-024).
+- **Product test support**: test-only entry points create a disposable user,
+  tenant, and membership for negative cross-tenant tests, and an audit context
+  for testing audited mutations (ADR-021, ADR-022). They refuse to run unless
+  `NODE_ENV === "test"`.
+- **Test database safety**: database-writing tests run only against an
+  explicit `TEST_DATABASE_URL` that is distinct from `DATABASE_URL` and was
+  stamped by `pnpm proteus test-db:init` (ADR-026).
+
+**Implementation evidence**
+`docs/adr/ADR-020` … `ADR-022`, `ADR-024` … `ADR-026`; `product/README.md`;
+`packages/ui/AGENTS.md`; `packages/database/src/test-database-safety.ts`.
 
 ---
 
@@ -1071,7 +1184,7 @@ mode and keep strict origin validation intact on both paths.
 configured to forward a single `Origin`; when the backend already receives
 one `Origin`. This is a compatibility shim for a known vendor defect, not
 general "OpenLiteSpeed support." See
-[`docs/HOSTING_COMPATIBILITY.md`](HOSTING_COMPATIBILITY.md) for the buyer-facing
+[`docs/HOSTING_COMPATIBILITY.md`](HOSTING_COMPATIBILITY.md) for the operator-facing
 hosting compatibility matrix (CyberPanel/OpenLiteSpeed is the first validated
 environment).
 
@@ -1115,7 +1228,7 @@ secrets, Git history, or build artifacts leak into the new project.
   `ARCHITECTURE.md`, and the full `docs/` tree (every architectural decision
   record) come across so the new project can safely extend the foundation.
   Reserved `docs/internal/` and `docs/commercial/` paths are held back for
-  future maintainer / commercial-only material.
+  future maintainer-only material.
 - **Destination protection** — refuses a non-absolute, system, shallow, or
   symlinked destination; a destination inside the source (or the source inside
   it); and any **non-empty** destination. There is no merge, overwrite, or
@@ -1262,7 +1375,7 @@ the application runtime.
 
 The following are part of Proteus's longer-term direction but have **not
 started** in this repository. They must not be described as implemented,
-in progress, configurable, or imminent in any commercial material:
+in progress, configurable, or imminent in any description of Proteus:
 
 - **Organizations / organization membership** — a separate, **optional**
   capability (`docs/adr/ADR-011` and `docs/adr/ADR-012` make it explicitly not
@@ -1297,8 +1410,8 @@ in progress, configurable, or imminent in any commercial material:
   "Tenant-Scoped Durable Audit" above) is implemented, but it records history;
   it is not a message bus, and Audit export / retention / anonymization /
   IP-user-agent capture / database-level immutability are not built.
-- **Billing, subscriptions, credits, API keys, admin tooling, background
-  jobs** — all explicitly listed as deferred, not-yet-scaffolded capabilities
+- **Billing, subscriptions, credits, API keys, webhooks, background jobs, and
+  a platform-administration web interface** — all explicitly listed as deferred, not-yet-scaffolded capabilities
   in `ARCHITECTURE.md` Section 5; none exist in this repository in any form.
   (File storage is now implemented as a foundation — see "Tenant-Scoped File
   Storage" above — with the exclusions listed there.)
@@ -1313,82 +1426,25 @@ in progress, configurable, or imminent in any commercial material:
 
 ---
 
-## Launch / Marketing Notes
+## Known gaps
 
-Factual material for future landing-page and positioning work — not final
-copy, and not a source of claims by itself.
+Verified gaps that matter when evaluating Proteus today:
 
-**Strongest currently verified differentiators**
-- Method-independent two-factor enforcement (Google/Microsoft/passwordless
-  email sign-in all honor 2FA once enabled, not just the password form) —
-  implemented as a real, centrally enforced server-side invariant, tested
-  end-to-end for every method that doesn't require external credentials.
-- International-first architecture verified working end-to-end, including
-  localized transactional email — not just UI strings.
-- A real ten-preset design system with genuine per-preset visual
-  distinction (typography, shape, and color — not just a recolored
-  template), with a documented (not yet built) path to full product brand
-  customization.
-- Self-hostable by construction: PostgreSQL, SMTP, and no mandatory
-  third-party SaaS dependency for any currently implemented capability.
-
-**Capabilities that require external configuration before they do
-anything customer-visible**
-- Google OAuth, Microsoft OAuth (client credentials).
-- Production email delivery (SMTP relay credentials).
-
-**Claims that must NOT yet be made**
-- Any claim of Google/Microsoft OAuth being tested end-to-end with real
-  provider credentials — it has not been, in this repository.
-- Any claim of a finished, customer-facing appearance/branding settings
-  screen — the current Appearance Selector is a development/evaluation
-  tool, and Product Theme (real brand override) is architecture only, not
-  implemented.
-- Any claim involving Organizations, organization membership/invitations,
-  tenant billing/entitlements, PostgreSQL RLS, an ABAC/policy engine, an event
-  bus / outbox, or admin UI — none exist yet. The multi-tenant **isolation
-  foundation**, **tenant-scoped role/permission authorization** (RBAC,
-  default-deny, server-enforced, one built-in Owner role), and **tenant-scoped
-  durable audit** are implemented and may be described as such, but only within
-  the precise scope in their entries above — not as enterprise IAM, not as an
-  ABAC/policy engine, not as multi-tenant SaaS product-readiness, not with any
-  tenant-facing UI.
-- Any claim that the durable audit is tamper-proof / database-immutable / WORM /
-  cryptographically verifiable / compliant / legal evidence, or an event bus /
-  SIEM / analytics — it is append-only by API contract only, records history
-  (does not deliver messages), and has no export / retention / IP-user-agent
-  capability.
-- "Enterprise-grade," "production-ready," pricing, customer counts,
-  testimonials, uptime, performance, or compliance/security-certification
-  claims — none are established or defensible from this repository as it
-  stands today.
-
-**Useful for future screenshots/demos**
-- The ten Theme Presets side by side, light and dark.
-- The two-factor enable flow (QR code + backup codes) and the challenge
-  screen.
-- The language switcher changing the UI live, including a localized
-  transactional email.
-
-**Implementation gaps that could materially affect commercial
-positioning**
-- No finished settings UI exists for either appearance or account
-  preferences beyond the two-factor panel — a real "Settings" experience
-  doesn't exist yet.
-- OAuth's real-provider path is unverified end-to-end; a design partner or
-  early customer relying on Google/Microsoft sign-in should have that
-  path validated with real credentials before launch.
-- The multi-tenant **isolation foundation**, **tenant-scoped RBAC
-  authorization**, and **tenant-scoped durable audit** exist (tenant model,
-  fail-closed `TenantContext`, layered enforcement; default-deny
-  `authorize`/`requirePermission`, one built-in Owner role, code+catalog
-  permission registry; append-only-by-API audit with atomic-with-the-change
-  recording and a permission-gated read), but there is still no organization
-  model, no ABAC/policy engine, no direct-grant path, no tenant
-  billing/entitlements, no PostgreSQL RLS, no event bus / outbox, no audit
-  export/retention/immutability, and no tenant/role/audit management UI —
-  positioning that implies a complete multi-tenant SaaS product or enterprise
-  IAM would be inaccurate until those ship.
+- **Google and Microsoft sign-in** are implemented but have not been validated
+  end to end with real provider credentials.
+- **Sign-in, password reset, and the two-factor gate have no automated
+  end-to-end tests**; the two-factor gate was verified manually
+  (`packages/auth/AGENTS.md`).
+- **Account settings** are limited to the two-factor panel: no password,
+  email, or profile change, and no account deletion.
+- **No platform-administration web interface**; Platform Admin and first-tenant
+  setup are command-line steps.
+- **Tenant isolation is enforced in the application layer only**; PostgreSQL
+  row-level security is planned.
+- **No update mechanism** for products already created from Proteus
+  (`ARCHITECTURE.md` §18.2).
+- **Not production-hardened**: no backup/restore tooling, metrics, tracing,
+  queued email, or container images.
 
 ---
 
@@ -1415,5 +1471,12 @@ the source, in a dedicated documentation-consistency cleanup:
    customer-facing settings feature — no design decision or historical
    content in either section was altered.
 
-No other disagreement between documentation and implementation has been
-found for the capabilities recorded in this catalog.
+3. ~~This catalog omitting the capabilities delivered by ADR-019 through
+   ADR-031 (Platform Admin, bootstrap gate, member directory, default tenant
+   roles, the Members / Roles / invite-acceptance pages, mail branding, and
+   the product development contracts), and describing invitations as having
+   no acceptance page.~~ **Resolved** in the public-release preparation, by
+   checking each entry against the code.
+
+No other disagreement between documentation and implementation is currently
+known for the capabilities recorded in this catalog.

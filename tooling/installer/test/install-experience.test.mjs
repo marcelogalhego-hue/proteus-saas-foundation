@@ -1,4 +1,4 @@
-// Buyer Installation Experience V1 — focused, fully mocked (no real DB/Prisma/pg).
+// Operator Installation Experience V1 — focused, fully mocked (no real DB/Prisma/pg).
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -208,7 +208,7 @@ function reviewFor(overrides = {}) {
   return renderReview({ appName: "PILOTAPP", config, detected, plan, dryRun: overrides.dryRun ?? false }).join("\n");
 }
 
-test("renderReview: shows the buyer sections, contains NO secrets and NO internal vocabulary", () => {
+test("renderReview: shows the operator sections, contains NO secrets and NO internal vocabulary", () => {
   const text = reviewFor();
   assert.match(text, /Application\n\s+Name\s+PILOTAPP/);
   assert.match(text, /URL\s+https:\/\/app\.example\.com/);
@@ -251,7 +251,7 @@ test("renderReview: configured email shows host:port, unaffected by the skipped-
 // cmdInstall: pre-mutation privilege failure (no mutation), one consent, resume
 // ---------------------------------------------------------------------------
 
-test("cmdInstall: Mode A — admin login without CREATEDB/CREATEROLE fails BEFORE any mutation, with buyer guidance", async () => {
+test("cmdInstall: Mode A — admin login without CREATEDB/CREATEROLE fails BEFORE any mutation, with operator guidance", async () => {
   const dir = await fixtureRepo();
   const applied = [];
   const { env, out } = installEnv(dir, {
@@ -472,7 +472,7 @@ test("cmdInstall: Mode A dead-end (role exists, no saved password) — leads wit
     text.search(/Recover or reset the password/i) < text.search(/disposable/i),
     "password-reset guidance must come before the destructive alternative",
   );
-  assert.doesNotMatch(text, /\bDROP ROLE\b/); // no copy-paste DROP command in the buyer message
+  assert.doesNotMatch(text, /\bDROP ROLE\b/); // no copy-paste DROP command in the operator message
   assert.match(text, /Proteus will NOT change or remove the login/i);
   assert.match(text, /Safe to re-run: yes/i);
 
@@ -481,11 +481,11 @@ test("cmdInstall: Mode A dead-end (role exists, no saved password) — leads wit
 });
 
 // ---------------------------------------------------------------------------
-// CLEAN-ROOM V1 regressions — real buyer flow: localhost, port 5432, admin
+// CLEAN-ROOM V1 regressions — real operator flow: localhost, port 5432, admin
 // database "postgres", SSL mode auto — and dry-run / DATABASE_URL.
 // ---------------------------------------------------------------------------
 
-test("cmdInstall: Mode A — real buyer scenario (localhost:5432, admin db postgres, SSL auto) never requests TLS from the admin connection (defect 1 regression)", async () => {
+test("cmdInstall: Mode A — real operator scenario (localhost:5432, admin db postgres, SSL auto) never requests TLS from the admin connection (defect 1 regression)", async () => {
   const dir = await fixtureRepo();
   const sp = await mkdtemp(join(tmpdir(), "bx-ssl-"));
   const connectedUrls = [];

@@ -26,6 +26,12 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * Third-party attribution: several Theme Presets below are based on values from
+ * tweakcn (https://github.com/jnsahaj/tweakcn, Apache License 2.0) and were
+ * modified by Proteus. See THIRD_PARTY_NOTICES.md at the repository root.
+ */
+
+/*
  * Proteus Design System — token cascade (docs/design/PROTEUS_DESIGN_SYSTEM.md, Section 4/5).
  *
  * Foundation tokens -> Semantic tokens -> Theme preset -> Color mode -> Product accent override -> Components

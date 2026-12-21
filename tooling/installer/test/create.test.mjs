@@ -58,6 +58,8 @@ function makeSource(t, { commit = true } = {}) {
   w(root, "proteus.registry.mjs.example", "export const productPermissions = [];\n");
   w(root, "proteus.template.json", `${JSON.stringify(TEMPLATE_MANIFEST, null, 2)}\n`);
   w(root, "README.md", "# proteus\n");
+  w(root, "ROADMAP.md", "# roadmap\n");
+  w(root, "THIRD_PARTY_NOTICES.md", "# notices\n");
   w(root, "ARCHITECTURE.md", "# architecture\n");
   w(root, "AGENTS.md", "# agents\n");
   w(root, "CLAUDE.md", "# claude bridge\n");
@@ -186,6 +188,8 @@ test("buildCopyPlan: allowlist copies foundation source, excludes everything els
     "CLAUDE.md",
     "ARCHITECTURE.md",
     "README.md",
+    "ROADMAP.md",
+    "THIRD_PARTY_NOTICES.md",
     ".gitignore",
     ".env.example",
     "package.json",

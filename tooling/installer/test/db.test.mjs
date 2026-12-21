@@ -147,7 +147,7 @@ test("applyModeA: emits only CREATE/REVOKE/GRANT; the redacted plan never carrie
 // NOT confer this, and creating a role never makes the creator a member of
 // it. `applyModeA` now brackets the one statement that needs it with a
 // self-GRANT/REVOKE of that membership (see the comment in `db.ts`), never
-// requiring SUPERUSER and never asking the buyer to do it by hand.
+// requiring SUPERUSER and never asking the operator to do it by hand.
 // ---------------------------------------------------------------------------
 
 /**
@@ -274,7 +274,7 @@ test("5. no SUPERUSER requirement: the fix never issues or relies on a SUPERUSER
   assert.doesNotMatch(texts, /\bSUPERUSER\b/); // NOSUPERUSER survives — no word boundary before "SUPERUSER" in it
 });
 
-test("6. no buyer-facing instruction ever mentions SET ROLE or a manual role-membership workaround", async () => {
+test("6. no operator-facing instruction ever mentions SET ROLE or a manual role-membership workaround", async () => {
   const { readFile } = await import("node:fs/promises");
   const commandsSrc = await readFile(new URL("../src/commands.ts", import.meta.url), "utf8");
   assert.doesNotMatch(commandsSrc, /SET ROLE/i);

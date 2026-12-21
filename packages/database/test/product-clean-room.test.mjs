@@ -1,7 +1,7 @@
 // ADR-018 Product Persistence Foundation v1 — Stage 8 CLEAN-ROOM CONSUMER
 // SIMULATION (release gate), re-run after the §5A architectural correction.
 //
-// Simulates the whole lifecycle a real buyer / product agent performs, in
+// Simulates the whole lifecycle a real operator / product agent performs, in
 // scratch, with NO destructive operation against proteus_dev and NO change to
 // the live schema folder:
 //
@@ -184,6 +184,8 @@ function makeProteusSource(root) {
   w(root, "proteus.registry.mjs.example", "export const productPermissions = [];\n");
   w(root, "proteus.template.json", `${JSON.stringify(TEMPLATE_MANIFEST, null, 2)}\n`);
   w(root, "README.md", "# proteus\n");
+  w(root, "ROADMAP.md", "# roadmap\n");
+  w(root, "THIRD_PARTY_NOTICES.md", "# notices\n");
   w(root, "ARCHITECTURE.md", "# architecture\n");
   w(root, "AGENTS.md", "# agents\n");
   w(root, "CLAUDE.md", "# claude bridge\n");

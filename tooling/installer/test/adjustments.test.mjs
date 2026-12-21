@@ -492,7 +492,7 @@ test("cmdInstall: --skip-generate skips generate without failing", async () => {
 // 4. README discoverability
 // ---------------------------------------------------------------------------
 
-test("README.md points a new user to docs/INSTALLATION.md", async () => {
+test("README.md points a new user to the installation guide", async () => {
   const readme = await readFile(new URL("../../../README.md", import.meta.url), "utf8");
-  assert.match(readme, /docs\/INSTALLATION\.md/);
+  assert.match(readme, /docs\/INSTALL(ATION)?\.md/);
 });
