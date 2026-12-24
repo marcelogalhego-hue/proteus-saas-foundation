@@ -108,7 +108,7 @@ Where a consuming product's tenant-owned models / migrations / repositories live
 - **Repository:** lives here in `apps/web/` (or a product package), built on **`@proteus/database/product`** — `import { newId, withProductTenantDb } from "@proteus/database/product"`. Never the base client, `tenantScopeExtension`, or other `@proteus/database` internals (lint-enforced via `eslint.restricted-imports.mjs`). Inject `tenantId` into every `where` / `data`; no method takes a `tenantId`; mutations via `updateMany` / `deleteMany` with `{ id, tenantId }`.
 - **Tests:** every product tenant-owned model ships its own negative cross-tenant test (ADR-011 §14).
 
-ADR-018 is an **explicitly transitional bridge** with v2 exit criteria (§9); its single shared migration history is a known pressure point and an input to `ARCHITECTURE.md` §18.2 (Derived Product Foundation Updates, still open — there is no update/sync of an already-derived product).
+ADR-018 is an **explicitly transitional bridge** with v2 exit criteria (§9); its single shared migration history is a known pressure point and an input to `ARCHITECTURE.md` §18.2 (Derived Product Foundation Updates — strategy accepted in ADR-032, not implemented or validated; there is no update/sync tooling for an already-derived product).
 
 ## Tests for a product feature
 

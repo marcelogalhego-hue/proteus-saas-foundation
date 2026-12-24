@@ -32,7 +32,7 @@ No flags or explicit mode names are required — read the intent.
 
 See "Safe foundation evolution" below for the mechanics. The unresolved product-persistence question (in "Where should this code go?") is this checkpoint's first likely trigger — surface it, do not resolve it in passing.
 
-**Reporting after substantial work.** A useful report for someone who did not edit the code covers, as relevant: implementation summary · files changed · architectural compliance (which ADRs / invariants apply and how they were honored) · schema / migrations · permissions & security implications · tests / checks run and results · deviations from the approved plan · issues discovered · decisions needing architect / user input · `git diff` / status · commit / push status. Relevant sections only — no report bureaucracy for small changes. The architect → coder spec and coder → architect report checklists live in `docs/WORKING_WITH_AGENTS.md`; natural-language prompts remain valid and no mega-prompt is required (the repository carries the stable architecture).
+**Reporting after substantial work.** A useful report for someone who did not edit the code covers, as relevant: implementation summary · files changed · architectural compliance (which ADRs / invariants apply and how they were honored) · schema / migrations · permissions & security implications · tests / checks run and results · deviations from the approved plan · issues discovered · decisions needing architect / user input · impact on derived products · `git diff` / status · commit / push status. Distinguish what was only **read** (static inspection), what an **automated test** covers, and what was **demonstrated by running it** — never report inspection as testing. Never reproduce secrets or private data in a report. Relevant sections only — no report bureaucracy for small changes. The architect → coder spec and coder → architect report checklists live in `docs/WORKING_WITH_AGENTS.md`; natural-language prompts remain valid and no mega-prompt is required (the repository carries the stable architecture).
 
 ### A. What this repository is
 
@@ -49,7 +49,7 @@ Full list and the "no swaps without an ADR" rule: `## Stack` below. Current pins
 
 | Area | Detail |
 |---|---|
-| Language / build | TypeScript 5.9 · Node ≥20 <21 · pnpm 10 · Turborepo 2.10 |
+| Language / build | TypeScript 5.9 · Node ≥20 <25 (CI and recommended: 24) · pnpm 10 · Turborepo 2.10 |
 | App | Next.js 16 (App Router) + React 19 · Tailwind CSS v4 · shadcn/ui |
 | Auth | Better Auth 1.7 — **only** behind `@proteus/auth` (direct `better-auth` imports are lint-blocked elsewhere) |
 | Data | PostgreSQL + Prisma 6.19 — **only** via `@proteus/database` factories (never `PrismaClient` directly) |
@@ -149,20 +149,35 @@ Pointer list — the linked section/ADR is authoritative, and code boundaries + 
 
 ### Safe foundation evolution
 
-Product development is expected to surface real foundation gaps. When a product feature reveals a genuinely reusable Proteus gap:
+Product development is expected to surface real foundation gaps. Before changing the foundation, classify each responsibility as **Core**, **Shared Capability**, or **Product Feature** (`ARCHITECTURE.md` §2, "Foundation scope"), and tell a defect in an existing contract apart from a change of contract. Look for an existing solution first; avoid a new dependency, abstraction, or extension mechanism when configuration meets the requirement. Never decide behavior in a common package by a product's name. When a product feature reveals a genuinely reusable Proteus gap:
 
 1. Do **not** silently hard-code a workaround into a foundation package's internals.
 2. Name the gap precisely (what is missing, which package, which caller needs it).
-3. Decide: **this product** (→ app layer) or the **reusable foundation** (→ a `@proteus/*` change)?
+3. Decide: **this product** (→ app layer) or the **reusable foundation** (→ a `@proteus/*` change)? If the boundary is not already decided, raise a **Proteus Foundation Question** (below) and wait for the architect.
 4. If foundation: preserve existing public contracts and invariants; smallest coherent, scoped change.
 5. Update that package's scoped `AGENTS.md` and tests; for a material architectural change, write/amend an **ADR** (ADR-008 — a material change needs an ADR, not just a note).
 6. Update `docs/PRODUCT_CAPABILITIES.md` (and `README.md` / `ROADMAP.md` if a public claim changes) if a capability's status changed.
+
+#### Proteus Foundation Question
+
+When a product requirement exposes a missing, ambiguous, or inadequate foundation capability, record the question below and wait for the architect's decision on that boundary. Continue with independent work that is already authorized. Do not modify Proteus automatically, and do not build a parallel local solution.
+
+| Field | Minimum content |
+|---|---|
+| Need | The action the user must perform and the expected result. |
+| Evidence | Contract, file, behavior, or gap observed, with the revision examined. |
+| Reuse | The common part, the specific part, and an example from another domain, if applicable. |
+| Alternatives | Use what exists, evolve the core, offer an option, keep it in the product, or defer. |
+| Impact | Cost, dependencies, compatibility, data, tests, and updates of derived products. |
+| Recommendation | The smallest sufficient change and the decision required. |
+
+If a recorded decision (an ACCEPTED ADR or an answered question) fully covers the case, proceed with the authorized work without asking again, and cite the record used.
 
 **`ARCHITECTURE.md` §18 tracks the derived-product foundation questions — keep them separate:**
 - **§18.0 — Product-owned code root:** **RESOLVED and IMPLEMENTED by [ADR-020](docs/adr/ADR-020-product-owned-code-root-v1.md)** (ACCEPTED; IMPLEMENTED). `product/<product-name>/` is the reserved top-level workspace root for a product's own domain/application/repository/UI code; Foundation does not define its internal structure. See "Where should this code go?" above.
 - **§18.1 — Consuming-product domain persistence:** **RESOLVED and IMPLEMENTED by [ADR-018](docs/adr/ADR-018-product-persistence-foundation-v1.md)** (ACCEPTED; IMPLEMENTED). Follow ADR-018 for where product models/migrations/repositories live — do not reopen it. See "Where should this code go?" above.
 - **§18.1a — Product cross-tenant test support:** **RESOLVED and IMPLEMENTED by [ADR-021](docs/adr/ADR-021-product-cross-tenant-test-support-v1.md)** (ACCEPTED; IMPLEMENTED), extended by **[ADR-022](docs/adr/ADR-022-product-test-actor-context-v1.md) — Product Test Actor Context v1** (a separate `@proteus/audit/product-test-support` seam — `createProductTestAuditContext(fixture)` — for `withAuditTransaction`; `packages/database`'s fixture never carries a `TenantContext`-shaped field, only the plain `tenantSlug`). The narrow, TEST-ONLY `@proteus/database/product-test-support` seam builds the disposable `User`/`Tenant`/ACTIVE-membership state ADR-011 §14's mandatory negative cross-tenant test needs — never `@proteus/database/test-support`. See "Where should this code go?" above.
-- **§18.2 — Derived product foundation updates:** still **OPEN**. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. ADR-018's single shared migration history and ADR-020's `product/**` ownership boundary are explicit inputs to §18.2, not a resolution of it — **`product/**` is product-owned, and any future update/sync operation must never overwrite it implicitly.** If a task needs to pull later Proteus changes into a derived product, surface it and point at §18.2 — do **not** design an updater, invent a sync command, or overload a provenance field.
+- **§18.2 — Derived product foundation updates:** strategy **ACCEPTED** in [ADR-032](docs/adr/ADR-032-foundation-evolution-and-derived-product-updates.md) (whole-release, manual, agent-assisted updates; history in `product/FOUNDATION_UPDATES.md`) — **not implemented and not validated** by a rehearsal. There is **no** `proteus update` / `sync` / upgrade operation today; `proteusCommit` records only what the product was *created* from. ADR-018's single shared migration history and ADR-020's `product/**` ownership boundary are explicit inputs to §18.2, not a resolution of it — **`product/**` is product-owned, and any future update/sync operation must never overwrite it implicitly.** If a task needs to pull later Proteus changes into a derived product, follow ADR-032's procedure only when the product owner authorizes it in that product's repository — do **not** build an updater or an Update Center, invent a sync command, or overload a provenance field.
 
 **Agent-friendly is not agent-autonomous.** This map makes correct implementation easier and the architecture discoverable. It does not mean an agent may change architecture without review, that documentation replaces tests, or that a security boundary can be inferred from a prompt. Implementation boundaries + tests + explicit ADRs remain the enforcement layers.
 
@@ -195,11 +210,18 @@ Proteus is a reusable foundation. Never introduce product-specific business logi
 - Security boundaries must never depend only on UI behavior.
 - International-first: Proteus is not built English-only and localized later — see "Repository Language & Internationalization" below.
 
+### Working principles — how to apply them (`ARCHITECTURE.md` §2)
+
+- **Current need only.** Build what the current phase needs. "It may be useful later" is not a justification for a feature, abstraction, configuration option, or dependency. If you see a likely future need, mention it in the report instead of building it.
+- **State the cost.** When a change adds a dependency, a service, a process, a configuration variable, a mechanism, or noticeable resource use, say in the report what it costs — effort, maintenance, CPU / memory / storage, recurring cost, operational complexity, effect on derived-product updates, agent context — and why the benefit is worth it. Prefer the option with the lowest operating cost that adequately meets security, reliability, maintenance, and evolution.
+- **Existing first.** Check the framework, current libraries, and current configuration before adding anything. No premature abstraction, no new service or microservice, no plugin or extension mechanism without a demonstrated benefit.
+- **Shared Capabilities need no switch by default.** Add an install / enable / disable mechanism only when its benefit is proportional to its cost (for example, to avoid requiring credentials or opening connections for an unused provider).
+
 ## Repository Language & Internationalization
 
 Two distinct rules — do not conflate them:
 
-- **Repository language:** all repository-authored and product-development content (README/AGENTS.md/CLAUDE.md files, architecture docs, ADRs, design docs, code comments meant as documentation, examples, sample data, developer-facing error/documentation text, transactional email *source* copy before localization, UI source keys/naming) is written in natural, professional American English (en-US) — organization/behavior/color/center, not organisation/behaviour/colour/centre. Code identifiers, APIs, protocol names, and established technical/library terminology keep their native conventions regardless. Portuguese (or any other language) never appears in repository documentation or source code except as actual localization content.
+- **Repository language:** all repository-authored and product-development content (README/AGENTS.md/CLAUDE.md files, architecture docs, ADRs, design docs, code comments meant as documentation, examples, sample data, developer-facing error/documentation text, transactional email *source* copy before localization, UI source keys/naming) is written in natural, professional American English (en-US) — organization/behavior/color/center, not organisation/behaviour/colour/centre. Code identifiers, APIs, protocol names, and established technical/library terminology keep their native conventions regardless. Portuguese (or any other language) never appears in repository documentation or source code except as actual localization content. **Reports and replies to the architect** (chat answers, work reports) are written in Brazilian Portuguese; this does not change the language of anything written into the repository.
 - **Product UI localization:** `apps/web`'s user-facing product surfaces are internationalized via `next-intl`, with en-US as the canonical/default locale and pt-BR as the initial secondary locale. New product-facing copy is introduced through translation keys, not hardcoded strings. Full architecture, key conventions, locale resolution order, and how to add a locale: `docs/I18N.md`.
 
 ## Stack
@@ -215,10 +237,8 @@ Two distinct rules — do not conflate them:
 - PostgreSQL
 - Prisma
 - Better Auth
-- Redis
-- BullMQ
-- FastAPI/Python for specialized AI workloads
-- Docker / Docker Compose
+
+**Deferred, not mandatory** (architect decision FQ-4; no code or dependency in the repository — `ARCHITECTURE.md` §3): Redis, BullMQ, FastAPI/Python, and Docker / Docker Compose. Do not add a queue, an AI service, a container setup, or a new dependency ahead of a real need. When asynchronous processing is needed, first evaluate a solution that uses the existing PostgreSQL database and compare cost and benefit before proposing a dedicated queue.
 
 Do not replace core technologies without an explicit architectural decision (new/updated ADR).
 
@@ -277,6 +297,7 @@ Do not replace core technologies without an explicit architectural decision (new
 - Permission, Policy, and Entitlement stay distinct and never merged: an entitlement never grants a permission that doesn't otherwise exist; billing/plan concepts never enter `Permission`. (Policy/Entitlement are not built in v1.)
 - Access persistence is reached only via `@proteus/database/access` (allowlisted to `@proteus/access`) — feature/app code must not create a `RoleAssignment` / `RolePermission` directly. `SystemDataAccess` is the sanctioned bootstrap/sync path.
 - Hiding something in the UI is never a substitute for a server-side authorization check. Reason codes returned to the client carry no sensitive detail.
+- **Platform Admin and tenant data ([ADR-033](docs/adr/ADR-033-platform-admin-tenant-data-boundary-v1.md), ACCEPTED — implementation pending).** The Platform Admin must have no implicit access to a tenant's private data; support happens through a normal invitation, role assignment, and revocation by the tenant's administrator. The current code still contains ADR-019's override (`PLATFORM_ADMIN_OVERRIDE` in `resolve.ts` / `authorize.ts`), which also grants every permission inside a tenant where the Platform Admin is a member with a limited role — so an invitation does not limit it yet. Do not extend it, add new callers of it, or build on `accessBasis: "PLATFORM_ADMIN_OVERRIDE"`. Do not build impersonation, a support portal, approval flows, break-glass access, or access timers.
 
 ## Auditability (ADR-013)
 
@@ -337,7 +358,7 @@ Do not replace core technologies without an explicit architectural decision (new
 - **No Git writes, no `--git-init` in v1.** `.git/` is never copied; the derived project has no repository until the operator runs `git init` themselves. Read-only Git only (`rev-parse`, `describe`, `status`, `ls-files`, `cat-file`).
 - **Atomic** (temp sibling dir → `rename`; cleanup on any failure). **Destination:** absolute + safe; not the source / inside it / containing it; parent exists; no symlink components; missing → create after confirm; empty → after confirm; **non-empty → ABORT** (no merge/overwrite/clean/`--force`).
 - **Root:** WARN (injected `getuid` seam); **never `chown`**. `--app-user` PLANNED.
-- **Provenance — three distinct records, never conflated** (ADR-016 §28, ADR-017 §11): **source** = `proteus.source.json` (authoritative, committed; `proteus create` writes it from live read-only Git — full HEAD SHA always, release tag only when HEAD is exactly that tag, never relabelled); **installer identity** = `tooling/installer/src/version.ts` `INSTALLER_VERSION` (what `proteus --version` prints) + `INSTALLER_BUILD_RELEASE`/`INSTALLER_BUILD_COMMIT` (the installer package build `proteus-v0.1.0`/`3951a53` — values preserved, renamed from `PROTEUS_RELEASE`/`PROTEUS_COMMIT`); **runtime** = `.proteus/instance.json` (`schemaVersion 2`), where `proteus install` copies source provenance into a `source` block via `resolveSourceProvenance()`. Installer build constants are NEVER written as a product's `proteusCommit`/`proteusRelease`; a malformed `proteus.source.json` → `origin:"unknown"` + WARN, never invented.
+- **Provenance — three distinct records, never conflated** (ADR-016 §28, ADR-017 §11): **source** = `proteus.source.json` (authoritative, committed; `proteus create` writes it from live read-only Git — full HEAD SHA always, release tag only when HEAD is exactly that tag, never relabelled); **installer identity** = `tooling/installer/src/version.ts` `INSTALLER_VERSION` (what `proteus --version` prints) + `INSTALLER_BUILD_RELEASE`/`INSTALLER_BUILD_COMMIT` (the installer package build `proteus-v0.1.0`/`3951a53` — renamed from `PROTEUS_RELEASE`/`PROTEUS_COMMIT`; both values name objects from before publication that are not in this repository, and [ADR-034](docs/adr/ADR-034-versioning-and-release-policy-v1.md) will replace them — until it is implemented, do not change them as a side effect of other work); **runtime** = `.proteus/instance.json` (`schemaVersion 2`), where `proteus install` copies source provenance into a `source` block via `resolveSourceProvenance()`. Installer build constants are NEVER written as a product's `proteusCommit`/`proteusRelease`; a malformed `proteus.source.json` → `origin:"unknown"` + WARN, never invented.
 - **Boundary:** `create` never runs `pnpm install` / the installer / Prisma / a DB or service op / Docker / a Git write. Non-Git distribution + baked provenance are DEFERRED / PLANNED.
 - **Safety rule:** do not run a real `create` into a real destination without explicit authorization; tests use fixture repos + temp dirs.
 
@@ -389,6 +410,8 @@ Before changing code:
 
 Do not invent APIs, database fields, environment variables, or architectural conventions without checking the repository (and its ADRs) first.
 
+An audit or a documentation task does not authorize implementation, operational configuration changes, dependency updates, migrations, publishing, or changes to derived products.
+
 ## Scoped Instructions in High-Risk Directories (ADR-008)
 
 When a high-risk package is created — `packages/database`, `packages/auth`, `packages/tenancy`, `packages/access`, and similarly sensitive future packages — it must receive its own scoped `AGENTS.md` **at the time it is created**, explaining its specific invariants, boundaries, and escape hatches. Do not defer this to "later," and do not create such a package without one.
@@ -408,6 +431,7 @@ Proteus is often developed on small servers. Keep validation proportionate:
 - Never run more than one heavy CPU/memory process at a time.
 - Never leave Node, Next, `tsc`, test runners, watchers, or dev servers running in the background after a task.
 - Never restart infrastructure services (database, web server, reverse proxy, containers) without explicit authorization from the human operator.
+- Clean up only the temporary files the task itself created, and only after confirming the task succeeded.
 
 Machine-specific rules (hardware limits, local service names, stricter authorization requirements) belong in an untracked `CLAUDE.local.md` or equivalent local agent file, never in this file.
 
@@ -431,6 +455,10 @@ Never perform, without explicit authorization from the human operator:
 - Architectural decisions that materially change Proteus require an ADR, not just a note in `ARCHITECTURE.md` or this file.
 - Keep documentation synchronized with implementation; when a contract changes, update the relevant ADR/architecture doc in the same change set.
 - When a user-visible Proteus capability is completed, removed, or materially changed, update `docs/PRODUCT_CAPABILITIES.md` in the same change set. Planned capabilities must never be described there (or anywhere else) as already implemented.
+- Before creating a document, look for an equivalent one. Preserve history, IDs, and decisions in force; consolidate duplicates and link the rest to the primary source. Never rewrite an ACCEPTED ADR to erase history — supersede or complement it with a new ADR.
+- When documents conflict substantively and no decision in force resolves it, record the alternatives and the consequence of each choice. Do not delete the divergence or present it as resolved.
+- Keep status words honest: *decision approved*, *documentation updated*, *implementation pending*, *implementation existing*, and *behavior validated* are different states. Never mark a deficiency as fixed because its resolution was approved or documented.
+- **Versioning ([ADR-034](docs/adr/ADR-034-versioning-and-release-policy-v1.md)).** Proteus uses Semantic Versioning with `vX.Y.Z` tags. Record notable changes under "Unreleased" in `CHANGELOG.md` in the same change set, with breaking changes listed explicitly. Write only what the history shows. Never create, move, or delete a tag or publish a release without explicit authorization.
 
 ## Decision Priority
 

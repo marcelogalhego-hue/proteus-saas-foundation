@@ -36,8 +36,15 @@ This document is a consolidated view of the architecture. Where it conflicts wit
 | [ADR-029](docs/adr/ADR-029-tenant-roles-v1.md) | Tenant Roles v1 (default ADMIN / MEMBER) | ACCEPTED (IMPLEMENTED) |
 | [ADR-030](docs/adr/ADR-030-manage-member-access-v1.md) | Manage Member Access v1 | ACCEPTED (IMPLEMENTED) |
 | [ADR-031](docs/adr/ADR-031-manage-tenant-role-permissions-v1.md) | Manage Tenant Role Permissions v1 | ACCEPTED (IMPLEMENTED) |
+| [ADR-032](docs/adr/ADR-032-foundation-evolution-and-derived-product-updates.md) | Foundation Evolution and Derived-Product Updates | ACCEPTED (NOT IMPLEMENTED, NOT VALIDATED) |
+| [ADR-033](docs/adr/ADR-033-platform-admin-tenant-data-boundary-v1.md) | Platform Admin Tenant-Data Boundary v1 (supersedes part of ADR-019) | ACCEPTED (IMPLEMENTATION PENDING) |
+| [ADR-034](docs/adr/ADR-034-versioning-and-release-policy-v1.md) | Versioning and Release Policy v1 | ACCEPTED (PARTIAL — CHANGELOG only) |
 
-There is no ADR-010 in this repository; the number is unused.
+There is no ADR-010 in this repository; the number is unused. When an ADR is
+ACCEPTED but its implementation is pending, the code still behaves as before
+until the implementation lands: read the "Implementation" line of each ADR.
+Platform Admin rows above (ADR-019) describe today's code; ADR-033 is the
+decision that replaces part of it.
 
 ---
 
@@ -77,6 +84,106 @@ Business rules specific to a consuming SaaS product must not leak into Proteus.
 
 Proteus provides capabilities. Products provide domain logic.
 
+### Working principles
+
+These principles apply to every change to the foundation (architect decision,
+2026-12-24). `AGENTS.md` turns them into operational rules.
+
+- **Build for the current need.** A possible future use does not justify a
+  feature, an abstraction, or a dependency. Build only what the current phase
+  needs, and leave a clear path to extend it later.
+- **Weigh cost against benefit.** Before choosing a solution, consider its
+  functional benefit, development effort, maintenance, CPU / memory / storage
+  use, extra dependencies, recurring costs, operational complexity, the effect
+  on derived-product updates, the context, time, and credits an AI agent
+  needs to work with it, and how easily a person can understand it. Prefer
+  the solution with the lowest operating cost that adequately meets security,
+  reliability, maintenance, and evolution.
+- **Keep it simple (KISS / YAGNI).** Look at what already exists first: the
+  framework, a library, current configuration. Avoid premature abstractions,
+  unnecessary dependencies, early microservices, and complex extension
+  mechanisms without a demonstrable benefit.
+
+### Foundation scope: Core, Shared Capabilities, and Product Features
+
+*One foundation. Any product.* Proteus provides capabilities shared by
+independent SaaS applications. Its core stays small and understandable. Each
+product keeps control of its domain, visual identity, commercial rules, data,
+and release schedule.
+
+The first consumer may reveal a need that is legitimate for the whole
+foundation. Where a request came from does not, by itself, decide where it is
+implemented. A product need does not automatically become a foundation
+requirement.
+
+Every responsibility has one of three destinations:
+
+| Destination | Criterion | Examples |
+|---|---|---|
+| **Core** | Basic operation of a SaaS application on Proteus depends on this capability or on a guarantee it provides. | Identity, tenant context, authorization, configuration, persistence, essential audit. |
+| **Shared Capability** | Demonstrably cross-cutting, useful to many products, and not every product needs it. | Files, a sign-in provider, notifications; later, if justified, queues, billing, generic access to AI models. |
+| **Product Feature** | Depends on the vocabulary, professional judgment, experience, or commercial policy of one market. | Who may read a patient record, a shipment's routing rules, course content, the price of a plan. |
+
+The foundation does not know its concrete consumers: no code, configuration,
+or document in Proteus chooses behavior by a product's name.
+
+A Shared Capability does **not** automatically need its own mechanism to be
+installed, enabled, or disabled. Add one only when the benefit is
+proportional to the cost — for example, when an unused capability would
+otherwise require credentials, open connections, or consume noticeable
+resources. A capability whose idle cost is negligible can simply stay
+unused.
+
+The classification applies to a responsibility, not necessarily to a whole
+package: one existing package may mix categories. Identifying such a mix in an
+audit does not authorize a refactoring.
+
+**How to decide:**
+
+1. Describe the concrete problem and the minimum capability needed, without
+   product names.
+2. Show how the same solution would serve a scenario in another industry. A
+   second active consumer is not required when the cross-cutting nature is
+   evident.
+3. Check whether the framework, a library, or existing configuration already
+   solves it. Justify any extra abstraction by its gain in maintenance,
+   consistency, or control.
+4. Identify dependencies, running costs, data handled, the effect on install
+   and update, and the impact on products that will not use the capability.
+5. Choose the simplest place that preserves product independence. If the
+   justification is still insufficient, record the question and wait for the
+   architect's decision (`AGENTS.md`, "Proteus Foundation Question").
+
+**Boundary examples:**
+
+| Topic | Shareable responsibility | Product responsibility |
+|---|---|---|
+| Sign-in | Session and identity in the Core; Google and Microsoft as shared providers. | Which providers to enable and how to present them. |
+| Authorization | Checking tenant, membership, role, and permission. | Defining resources, actions, and the access policy for each object. |
+| Files | Access control, storage, and retrieval of private content. | Categories, evidence, links to the product's records, and the reading experience. |
+| Queues | Scheduling, isolation, controlled retries, and task state. | What to process and how to interpret the output. |
+| Plans | Checking enabled features and metering usage, when the product contracts it. | Catalog, prices, allowances, and billing decisions. |
+| AI | If justified: transport, credentials, timeouts, and usage metering. | Instructions, specialized tools, sources, context, validation, and domain decisions. |
+
+A simple call to an AI provider is not enough to justify an AI platform in
+Proteus. A shared integration enters only with a clear benefit and defined
+limits.
+
+**Signs that the boundary holds:**
+
+- A new product works with the documented minimum configuration, without
+  contracting external services.
+- Disabling a provider needs none of its credentials, opens no connections,
+  and does not affect flows that do not depend on it.
+- The foundation imports no product module and chooses no rule by a
+  consumer's name, brand, or identifier.
+- A product can adopt a foundation fix without losing its customizations.
+- A Shared Capability that one product needs imposes no cost on the others.
+
+Section 4a (responsibilities and dependency direction), ADR-032 (update
+process), and the agent instructions in `AGENTS.md` complement these
+principles. Each decision keeps one primary source in the repository.
+
 ---
 
 ## 3. Core Stack
@@ -93,9 +200,13 @@ Proteus provides capabilities. Products provide domain logic.
 - Prisma
 - Better Auth
 
-Planned, **not used yet** (no code or dependency in the repository): Redis and
-BullMQ for background jobs, FastAPI / Python for specialized AI services, and
-Docker / Docker Compose for packaging (Sections 5, 13, and 15).
+**Deferred** (architect decision FQ-4, 2026-12-24; no code or dependency in
+the repository): Redis, BullMQ, FastAPI / Python, and Docker / Docker Compose.
+None of them is mandatory. When asynchronous processing becomes a real need,
+first evaluate a solution that uses the existing PostgreSQL database and
+compare its cost and benefit with a dedicated queue. Do not add queues, AI
+services, containers, or new dependencies ahead of that need (Sections 5, 12,
+13, and 15 describe the earlier target and are subject to this decision).
 
 ---
 
@@ -133,18 +244,118 @@ Rules:
 
 ---
 
+## 4a. Responsibilities and Dependency Direction
+
+Each product's application combines the Core with the Shared Capabilities
+it uses and its own Product Features (Section 2). Domain code consumes the
+foundation's public contracts. The Core does not depend on any concrete
+consumer, and its basic flows do not require external integrations to be
+configured.
+
+| Component | May know | Must stay independent of |
+|---|---|---|
+| Core | Common contracts, basic infrastructure, isolation guarantees | Concrete products, commercial text, mandatory external providers |
+| Shared Capability | The Core, public contracts, its declared dependencies | Domain rules and undeclared modules |
+| Product Features | Public contracts of the capabilities it uses, its own policies and data | Internal details of foundation packages |
+| Application composition (`apps/web`) | The capability registry, configuration, and selected implementations | Business rules duplicated outside the domain |
+
+The composition layer may know the product it assembles. That knowledge must
+not cross the contracts into common packages. Use configuration for simple
+variations and documented extension points for different behavior. Avoid a
+plugin system until a real case justifies its cost.
+
+Today's extension points are: `product/<product-name>/` (ADR-020),
+`packages/database/prisma/schema/product/**` and `_product_` migrations
+(ADR-018), `proteus.registry.mjs` (`productPermissions`, product theme
+presets — ADR-024), and environment configuration in `@proteus/config`.
+Several inherited files in `apps/web` are **mixed**: they belong to the
+foundation and are expected to receive product edits (registry wiring in
+`lib/permissions.ts` and `lib/theme-presets.ts`, `messages/*.json`, shell
+navigation). Ownership of a mixed file is decided per responsibility, not per
+file.
+
+### Composition without editing foundation files (planned)
+
+Architect decision FQ-5 (2026-12-24) approves separating foundation
+definitions from product customizations. The proposed solution, **not
+implemented yet**, uses the extension point that already exists:
+
+- The real `proteus.registry.mjs` at the repository root becomes the single
+  product-owned composition module. Next to `productPermissions` and
+  `productThemePresets` it may export `productNavItems` and `productMessages`
+  (per locale). Proteus ships a default registry that exports empty lists, and
+  `proteus create` writes the same empty default into a new product.
+- `lib/permissions.ts`, `lib/theme-presets.ts`, the shell navigation, and the
+  message loader in `i18n/request.ts` import that module unconditionally and
+  merge its exports with the foundation definitions. Products stop editing
+  those files.
+- Validation stays fail-closed and simple: duplicate permission keys are
+  already rejected by `buildPermissionRegistry`; a product message namespace
+  that collides with a foundation namespace fails; a navigation item must
+  reference a message key that exists; en-US and pt-BR keep key parity.
+- No plugin system, dynamic discovery, or new dependency.
+
+Impacts when implemented: ADR-024 (registry runtime contract) and ADR-017
+(template manifest: the real registry becomes part of the template) need an
+amendment; tests that assert today's commented imports change; a product that
+already edited these files moves its edits into its registry when it adopts
+that release (ADR-032). Backlog: `docs/BACKLOG_FOUNDATION.md`, COMP-01..04.
+
+### Evaluating a Shared Capability
+
+Add an enable / disable mechanism only when its benefit is proportional to its
+cost (Section 2). When a Shared Capability does have one, document
+activation, disabled behavior, configuration, dependencies, data changes,
+permissions, tasks, failures, and how to remove it.
+
+| Dimension | Evidence wanted |
+|---|---|
+| Configuration | A minimum install needs no credentials for disabled providers. |
+| Execution | When disabled: no connections, costs, active routes, or unnecessary processes. |
+| Dependencies | Libraries installed or bundled even when unused are identified, with a justification of the residual cost. |
+| Data | Effect of migrations and of disabling on existing data, with no implicit deletion. |
+| Interface | Unavailable actions are not offered; authorization is also checked on the server. |
+| Update | Compatibility, required changes, and impact on consumers that did not enable it. |
+
+Distinguish *use*, *execution*, and *installation*. An option hidden
+in the UI does not prove technical independence. A dependency already in a
+package does not require immediate removal: record the impact and propose the
+smallest sufficient intervention.
+
+### Common guarantees
+
+Every operation on a tenant's data must identify the authorized scope
+(Sections 7 and 17). This also applies to asynchronous tasks, files, history,
+search, and exports when they exist. The unavailability of an external
+integration may affect only the flows that depend on it, and never relaxes
+access controls.
+
+Exceptional administrative operations should have their own authorization and
+record. **Platform Admin and tenant data — decided, implementation pending.**
+ADR-019 made the Platform Admin a global override: it resolves any ACTIVE
+tenant without a membership, and is authorized for every registered
+permission even inside a tenant where it holds a limited role. Only an
+operational stdout log (`tenant.resolution` / `tenant.selection`) records it;
+there is no durable audit record. ADR-033 (ACCEPTED 2026-12-24) supersedes that part:
+the Platform Admin has no implicit access to a tenant's private data, and
+support happens through a normal invitation, role assignment, and later
+revocation by the tenant's administrator. **The code still contains the
+override** until ADR-033 is implemented (`docs/BACKLOG_FOUNDATION.md`, SEC-ID-01).
+
+---
+
 ## 5. Deferred Capabilities (Not Part of v0.0.1)
 
 The following are part of the long-term vision for Proteus but are **deliberately not scaffolded yet**. Each becomes a `packages/*` or `apps/*` workspace only when a concrete capability justifies it — never in advance:
 
 - `packages/billing`, `packages/entitlements`, `packages/credits` — billing domain model (Section 11)
 - ~~`packages/storage` — object storage abstraction~~ — **superseded** by the now-real `packages/files` capability (ADR-014, Section 9b): Proteus exposes a generic *file* capability; physical storage is an implementation detail behind `StorageProvider`.
-- `packages/jobs` — Redis/BullMQ-based background jobs
+- `packages/jobs` — background jobs. Redis/BullMQ was the earlier target; per FQ-4 (Section 3) a PostgreSQL-based option is evaluated first when the need is real
 - `packages/notifications`
 - `packages/webhooks`
 - `packages/api`
 - `apps/worker` — background job runner
-- `apps/ai` — FastAPI-based AI service (Section 13)
+- `apps/ai` — specialized AI service; FastAPI was the earlier target and is deferred (Sections 3 and 13)
 
 There is also no root-level `agents/` directory. Agent-facing instructions live as **scoped `AGENTS.md` files inside the relevant package**, created at the same time as that package (Section 14) — not centralized in a separate top-level folder.
 
@@ -291,6 +502,7 @@ A generic, tenant-safe file capability (`packages/files` — supersedes the defe
 - **Download** is **app-streamed and private** (`getReadableFile` → `{ stream, mediaType, sizeBytes, downloadName }`, `READY` only, missing object → `FileObjectMissingError`). **No public / permanent / signed / presigned URLs.**
 - **`@proteus/files` imports neither `@proteus/access` nor `@proteus/audit`.** No `proteus.files.*` permission — the consuming product's own domain permission gates a Files call. Durable audit is the product's **domain** event, composed by the application (avoid double-auditing). Persistence is `@proteus/database/files`, lint-allowlisted to `@proteus/files` only. Dependency direction: `files → { config (runtime, dynamically imported — server-only), database (runtime), tenancy (type) }`; `database`/`config`/`access`/`audit`/`tenancy` never import `files`.
 - **Local-provider security:** absolute `PROTEUS_STORAGE_LOCAL_ROOT` outside any web root (operator responsibility); `resolve(root, key)` must stay inside root; temp-then-`fsync`-then-`rename()` atomic write; symlinks refused for read/head; idempotent, non-recursive delete; `0o750`/`0o640`. **No deployment-specific path in Proteus source.**
+- **Classification and providers (architect decision FQ-2, 2026-12-24):** Files is a **Shared Capability** (Section 2). Local storage remains the starting point, with simple configuration and safe defaults; a product that does not use files must not need credentials for any external service. Future providers are added only for a concrete need: Amazon S3 and S3-compatible storage behind `StorageProvider`; Google Drive and Microsoft OneDrive are **separate integrations** with their own authorization model, not S3 providers. No complex module system is built just to disable a capability whose idle cost is negligible. The minimal configuration work is `docs/BACKLOG_FOUNDATION.md`, ENG-08.
 - **Not v1:** a DMS / Dropbox / media library / CDN / backup infra / antivirus / OCR / image processing / thumbnails / quota engine / public asset hosting / generic attachments; S3 / R2 / MinIO; signed / presigned URLs; resumable / chunked upload; deduplication (no checksum index); a background reconciliation worker. **Tenant deletion is not object-safe** — the FK cascade deletes `StoredFile` metadata but not physical objects; a future Tenant Lifecycle ADR must orchestrate that. RLS remains PLANNED. Organizations are not involved.
 
 ---
@@ -382,11 +594,11 @@ PostgreSQL must run with a standard PostgreSQL installation or container. No pro
 
 ### Cache and Jobs
 
-Redis is the baseline cache and queue infrastructure. BullMQ is used for asynchronous jobs, once `packages/jobs` exists.
+Deferred (FQ-4, Section 3). Redis/BullMQ was the earlier target. When asynchronous work is actually needed, evaluate first a solution that uses the existing PostgreSQL database, and adopt a dedicated queue only if its benefit justifies the extra service.
 
 ### Storage
 
-Storage must support local filesystem and S3-compatible providers. No specific cloud vendor is mandatory.
+Local filesystem is the starting point. S3-compatible providers are added when a concrete need exists; Google Drive and Microsoft OneDrive would be separate integrations (Section 9b). No specific cloud vendor is mandatory.
 
 ### Email
 
@@ -400,7 +612,7 @@ AI providers must be abstracted. Possible providers include OpenAI, Anthropic, G
 
 ## 13. AI Service (Deferred — Not in v0.0.1)
 
-`apps/ai` is a deferred capability (Section 5). When built, specialized AI workloads run in a separate FastAPI service, with possible responsibilities including LLM orchestration, RAG, embeddings, OCR, document parsing, structured extraction, reranking, vector operations, and AI pipelines. The FastAPI service is not the primary SaaS backend.
+`apps/ai` is a deferred capability (Section 5), and FastAPI is not mandatory (FQ-4, Section 3). The earlier target, to be re-evaluated against cost and benefit when there is a real need: specialized AI workloads run in a separate FastAPI service, with possible responsibilities including LLM orchestration, RAG, embeddings, OCR, document parsing, structured extraction, reranking, vector operations, and AI pipelines. The FastAPI service is not the primary SaaS backend.
 
 ---
 
@@ -412,6 +624,8 @@ AI providers must be abstracted. Possible providers include OpenAI, Anthropic, G
 - `CLAUDE.md`, when present, is only a short bridge into `AGENTS.md` and the ADRs — never a second normative copy.
 - High-risk rules aim for four reinforcing layers: a written rule, a type/system boundary, a test, and a CI gate.
 - Definition of done (minimum): format/lint/typecheck/build pass; relevant unit/integration tests pass; negative tenant/access isolation tests pass; migrations verified; documentation/ADR updated when a contract changes; no unnecessary external dependency introduced; working tree reviewed for unintended changes.
+- **Gap between ADR-008 and CI (recorded 2026-12-24, not fixed).** ADR-008 "Validation" lists an aggregator job that fails when a required gate is skipped, a check of ADR links and of non-duplication in `CLAUDE.md`, and branch protection that requires the gate set. Today `.github/workflows/ci.yml` has one job running install, build, lint, typecheck, a test-database setup, and every package's tests; the package-boundary, migration, and tenant-schema rules are enforced through lint rules and package tests, not as separate gates. The aggregator job and the link / `CLAUDE.md` checks do not exist, and branch protection has not been verified. This is recorded as audit finding R24; implementing the missing checks is a separate decision (`docs/BACKLOG_FOUNDATION.md`, ENG-06).
+- **Language.** Repository content — code, comments, ADRs, and documentation — is written in American English (architect decision FQ-6). ADR-008 was translated on 2026-12-24 without changing its decision.
 
 ---
 
@@ -462,7 +676,9 @@ files yet. Today a Proteus application is deployed manually: `proteus install`
 configures it, and `docs/deployment/README.md` describes running it under a
 process manager behind a reverse proxy.
 
-The full Proteus environment should be runnable through Docker Compose on a conventional VPS.
+Docker / Docker Compose is **deferred and not mandatory** (FQ-4, Section 3). The earlier target below is kept for reference; it is reconsidered only when a concrete need justifies containers. A separate, cheaper question is building the application outside the server that runs it (`docs/BACKLOG_FOUNDATION.md`, ENG-07), which needs no containers.
+
+Earlier target: the full Proteus environment runnable through Docker Compose on a conventional VPS.
 
 Target development experience:
 
@@ -492,7 +708,7 @@ The first milestone is scoped exactly to the ADR-001 topology (Section 4), plus 
 - `packages/tenancy` + `packages/database`: fail-closed `TenantContext` resolution (Section 7). Per ADR-011 this is `Tenant` + `TenantMembership` only; `Organization` and any `Organization`/`Tenant` relationship are a separate, optional, later capability.
 - `packages/access`: Proteus Access V1 — tenant-scoped RBAC, default-deny `authorize`/`requirePermission`, one built-in OWNER role, code+catalog permission registry (Section 8).
 - `packages/database`: Prisma schema, tenant-scoped repositories, `SystemDataAccess` boundary (Section 9), UUIDv7 for Proteus-owned entities (Section 10).
-- Docker / Docker Compose for local self-hosted execution.
+- Docker / Docker Compose for local self-hosted execution. (Deferred and no longer a milestone requirement — FQ-4, Section 3.)
 - User registration, login/logout, tenant context resolution, and a protected dashboard. (Organization creation is no longer part of this milestone — ADR-011 makes `Organization` a separate optional capability.)
 
 Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scope for v0.0.1 and is introduced incrementally, each behind its own ADR/capability when it becomes real.
@@ -566,6 +782,8 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 
 58. Manage Tenant Role Permissions v1 (ADR-031, refining ADR-012/ADR-024/ADR-029/ADR-030): a new `/workspace/roles` page lists every role in the tenant, gated entirely (list AND edit) by one `proteus.access.role.write` check. A `protected` role (OWNER, any `isSystem` role, or any `grantsAllInTenant` role) renders as a plain badge — "grants all permissions" for OWNER, since it grants via the flag with an always-empty explicit `RolePermission` list, never a misleadingly-empty checklist. An ordinary role opens an "Edit permissions" sheet listing every permission in the active registry (`permissionRegistry.list()`, ADR-024), grouped only by namespace string — Foundation and Product permissions render identically, with no namespace or id hardcoded anywhere in this slice. Two new server actions (`grantRolePermissionAction`/`revokeRolePermissionAction`) independently re-check the permission before calling the existing `grantPermissionToRole`/`revokePermissionFromRole` (ADR-012). As part of this ADR, both of those were hardened to unconditionally refuse OWNER/system/grants-all (`RolePermissionsNotEditableError`, the same `roleIsAssignable` predicate `assignRole`/`unassignRole` already use) — closing the same class of gap ADR-030 closed for `unassignRole`, this time on the permission-editing side (`revokePermission` previously had no such check at all; `grantPermission`'s only checked `isSystem`, not `grantsAllInTenant`). The new read `listTenantRoles` (unlike `listAssignableRoles`, unfiltered — returns OWNER and system roles too) and the database-layer `AccessRepository.listRolePermissions(roleId)` are the only new read seams; no role editor beyond permission editing, no new roles slice, no tenant-provisioning hook, and no Product-specific migration exist in this slice. ADR-029's deferred Product-owned initial-role-policy extension gained one recorded constraint as a result: that future mechanism must not silently restore a permission an administrator has explicitly revoked through this editor.
 
+59. Platform Admin Tenant-Data Boundary v1 (ADR-033, superseding ADR-019 §6/§8/§9 — **implementation pending**): the Platform Admin has no implicit tenant membership, role, or permission; it reaches a tenant's data only through a normal membership with assigned roles, like any account. Platform authority (access scope, installation accountability, operator CLI through `SystemDataAccess`, mandatory 2FA) is unchanged. Until the implementation lands, `resolve.ts` and `authorize()` still apply the ADR-019 override.
+
 ---
 
 ## 18. Open Architectural Questions
@@ -574,7 +792,8 @@ Foundation questions recorded here so architects and coding agents can find them
 and **not** improvise a solution. They are **separate** concerns — do not merge
 them, and do not resolve one as a side effect of unrelated work. §18.0,
 §18.1, and §18.1a are **resolved by ADR-020, ADR-018, and ADR-021
-respectively, and IMPLEMENTED**; §18.2 and §18.3 remain **open**.
+respectively, and IMPLEMENTED**; §18.2's strategy is **decided by ADR-032 but
+not implemented or validated**; §18.3 remains **open**.
 
 ### 18.0 Product-Owned Code Root — RESOLVED by ADR-020, IMPLEMENTED
 
@@ -714,21 +933,42 @@ foundation matter. The first real pilot product merely exposed the need
 through real use during install validation — no pilot-specific behavior
 belongs in Proteus.
 
-**Current decision: NOT being implemented yet.** The first synchronization
+**Strategy decided — ADR-032 (ACCEPTED 2026-12-24; not implemented, not
+validated).** [ADR-032](docs/adr/ADR-032-foundation-evolution-and-derived-product-updates.md)
+keeps products in independent repositories, publishes one consolidated
+Proteus version per release (ADR-034), and has each product adopt a **whole**
+foundation release at a time, never individual components. Product
+customizations are preserved; origin stays in `proteus.source.json` and the
+update history goes to `product/FOUNDATION_UPDATES.md`. The procedure is
+manual and agent-assisted, with migration compatibility checks, validation,
+traceability, and recovery, and it must work for builds done outside the
+server. Updates apply to the application installation, never per tenant.
+It works only with well-defined code boundaries, composition without editing
+foundation files, compatible migrations, and validation of the resulting
+product — so it is **not proven until a rehearsal on a disposable product**
+(`docs/BACKLOG_FOUNDATION.md`, EVO-01). A future Update Center for each derived
+application's Platform Admin (installed version, available releases,
+changelog, mandatory / recommended / optional classification, update request,
+progress, and history) and GitHub Releases as a channel are a direction only,
+not to be built now. The design dimensions A–L below remain the checklist for
+any later automation, and the rules below remain in force. A compiled build
+artifact does not synchronize source code between products.
+
+**Automation: NOT being implemented yet.** The first synchronization
 happened before the product had any meaningful product-domain customization,
 making the case too simple to safely design the general solution. The pilot product
 continues as the real pilot; the next time Proteus evolves *after* the pilot product
 contains real product-specific changes will be a far more representative case
-for designing the mechanism. Until then, synchronization stays
-controlled/manual when necessary.
+for designing the mechanism. Until then, synchronization follows ADR-032's
+manual procedure.
 
 **Provenance must remain truthful.** Do not modify `proteus.source.json`
 behavior or reinterpret an existing field because files were manually
 synchronized. `proteusCommit` describes the source the product was *created*
-from; "synchronized to" is not yet a defined concept and must not be overloaded
-onto an existing provenance field without an architectural decision.
+from. Later updates are recorded in `product/FOUNDATION_UPDATES.md`
+(ADR-032), never by overloading an existing provenance field.
 
-**Design dimensions a future ADR must answer (recorded, not resolved):**
+**Design dimensions any later automation must answer (ADR-032 answers A, C, D, and J for the manual procedure and ADR-034 answers L; the rest stay open):**
 
 - **A. Provenance.** How is later synchronization history represented? A future
   design may need concepts such as *created from* / *last successfully

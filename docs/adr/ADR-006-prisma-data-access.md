@@ -3,70 +3,71 @@
 Status: ACCEPTED  
 Date: 2026-09-04
 
+Language: translated from Portuguese into English on 2026-12-24 (architect decision FQ-6). The decision, status, date, and history are unchanged; this is an editorial translation only.
+
 ## Context
 
-Prisma será o ORM, mas um client cru disponível em apps/features torna possível esquecer tenant scope. Uma camada repository universal também esconderia Prisma sem representar invariantes reais.
+Prisma will be the ORM, but a raw client available in apps/features makes it possible to forget tenant scope. A universal repository layer would also hide Prisma without representing real invariants.
 
 ## Decision
 
-`packages/database` será proprietário exclusivo do Prisma schema, generated client, conexão, migrations e transaction primitives. O client cru não será exportado pelo public entrypoint comum.
+`packages/database` will be the exclusive owner of the Prisma schema, generated client, connection, migrations, and transaction primitives. The raw client will not be exported by the common public entrypoint.
 
-Auth adapter/migrations e infraestrutura autorizada terão entrypoints internos explícitos. Domínios tenant-owned usarão repositories pequenos por aggregate/boundary. Uma factory recebe `TenantContext` e retorna operações já vinculadas ao tenant; métodos recebem IDs/dados da operação, não um `tenantId` substituível.
+The auth adapter/migrations and authorized infrastructure will have explicit internal entrypoints. Tenant-owned domains will use small repositories per aggregate/boundary. A factory receives a `TenantContext` and returns operations already bound to the tenant; methods receive the operation's IDs/data, not a replaceable `tenantId`.
 
-Transações tenant-owned serão abertas pelo database package e entregarão ao callback repositories scoped ao mesmo tenant e transaction client. Raw queries ficam em módulos internos nomeados, parametrizados e testados.
+Tenant-owned transactions will be opened by the database package, which hands the callback repositories scoped to the same tenant and transaction client. Raw queries stay in named, parameterized, tested internal modules.
 
-Cross-tenant/system access será exposto somente por `SystemDataAccess`, em entrypoint separado, com `SystemOperationContext` contendo actor/service identity, reason e correlation ID. Importadores serão allowlisted; toda mutação deverá emitir audit.
+Cross-tenant/system access will be exposed only through `SystemDataAccess`, in a separate entrypoint, with a `SystemOperationContext` containing the actor/service identity, reason, and correlation ID. Importers will be allowlisted; every mutation must emit audit.
 
-Não haverá `GenericRepository<T>` ou repository por tabela. Repositories existem onde encapsulam ownership, constraints, transação ou policy de acesso.
+There will be no `GenericRepository<T>` and no repository per table. Repositories exist where they encapsulate ownership, constraints, transactions, or access policy.
 
 ## Rationale
 
-Isso torna scope parte da construção da API sem perder as vantagens do Prisma. O escape hatch visível evita que admin jobs contaminem o caminho comum.
+This makes scope part of how the API is built without losing Prisma's advantages. The visible escape hatch keeps admin jobs from contaminating the common path.
 
 ## Alternatives Considered
 
-- Exportar Prisma e exigir `where tenantId`: rejeitado por depender de disciplina.
-- Prisma Client extension como única proteção: insuficiente para raw SQL, relações e system paths; pode ser usada como defesa adicional.
-- Repository genérico completo: abstração custosa e pouco expressiva.
-- RLS imediato: adiado conforme ADR-003.
+- Export Prisma and require `where tenantId`: rejected because it depends on discipline.
+- A Prisma Client extension as the only protection: insufficient for raw SQL, relations, and system paths; it may be used as additional defense.
+- A complete generic repository: a costly and inexpressive abstraction.
+- Immediate RLS: deferred per ADR-003.
 
 ## Consequences
 
 ### Positive
 
-- Tenant scope é estrutural nas APIs comuns.
-- System access é pesquisável e auditável.
-- Prisma permanece disponível onde agrega valor.
+- Tenant scope is structural in the common APIs.
+- System access is searchable and auditable.
+- Prisma remains available where it adds value.
 
 ### Negative / Trade-offs
 
-- Exige entrypoints internos, factories e alguma duplicação intencional.
-- Queries ad hoc precisam ser promovidas a operações nomeadas.
+- Requires internal entrypoints, factories, and some intentional duplication.
+- Ad hoc queries must be promoted to named operations.
 
 ## Invariants
 
-- Apps e feature packages não importam `PrismaClient` nem generated client.
-- Repository scoped não aceita override de tenant.
-- Toda entidade tenant-owned possui ownership explícito.
-- `SystemDataAccess` não é importável pelo entrypoint padrão.
-- Raw SQL não interpola input e possui teste de tenant scope.
+- Apps and feature packages do not import `PrismaClient` or the generated client.
+- A scoped repository does not accept a tenant override.
+- Every tenant-owned entity has explicit ownership.
+- `SystemDataAccess` is not importable through the default entrypoint.
+- Raw SQL does not interpolate input and has a tenant-scope test.
 
 ## Agent Guidance
 
-Não “simplifique” exportando `prisma`. Não crie repository genérico. Se uma operação não cabe no boundary, crie uma operação nomeada com invariantes explícitas. O escape hatch exige justificativa; erros de typing não são justificativa.
+Do not "simplify" by exporting `prisma`. Do not create a generic repository. If an operation does not fit the boundary, create a named operation with explicit invariants. The escape hatch requires a justification; typing errors are not a justification.
 
 ## Validation
 
-- ESLint/dependency-cruiser equivalente bloqueia imports proibidos.
-- Type tests verificam que factory exige TenantContext.
-- Integration tests com dois tenants cobrem CRUD e relações.
-- CI lista/allowlista usos de `SystemDataAccess` e raw SQL.
-- Audit test comprova mutações administrativas.
+- ESLint/a dependency-cruiser equivalent blocks forbidden imports.
+- Type tests verify that the factory requires a TenantContext.
+- Integration tests with two tenants cover CRUD and relations.
+- CI lists/allowlists uses of `SystemDataAccess` and raw SQL.
+- An audit test proves administrative mutations.
 
 ## References
 
-- `boxyhq-saas-starter-kit/models/team.ts` como exemplo dos riscos de métodos não scoped.
-- `openstarterkit/prisma/schema.prisma` como referência Prisma/constraints.
-- `deesse-saas-template-multi-tenant/packages/database/src/client.ts` e `test-utils.ts` para lifecycle/testes, adaptados a Prisma.
-- `ARCHITECTURE_MATRIX.md`, seção B.
-
+- `boxyhq-saas-starter-kit/models/team.ts` as an example of the risks of unscoped methods.
+- `openstarterkit/prisma/schema.prisma` as a Prisma/constraints reference.
+- `deesse-saas-template-multi-tenant/packages/database/src/client.ts` and `test-utils.ts` for lifecycle/tests, adapted to Prisma.
+- `ARCHITECTURE_MATRIX.md`, section B.

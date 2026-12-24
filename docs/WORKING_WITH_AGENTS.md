@@ -310,6 +310,12 @@ expected behavior is:
 4. it brings the decision back to you (or the architect) instead of resolving a
    cross-cutting architecture question on its own.
 
+The agent records the gap as a **Proteus Foundation Question** — need,
+evidence, reuse, alternatives, impact, and recommendation — using the template
+in the root `AGENTS.md` ("Safe foundation evolution"). How to classify the
+responsibility (Core, Shared Capability, or Product Feature) is in
+`ARCHITECTURE.md` §2.
+
 ### Foundation questions relevant to product work
 
 `ARCHITECTURE.md` §18 tracks these. Two matter for product work:
@@ -338,7 +344,9 @@ expected behavior is:
   (a bug fix, a security fix, doc updates), there is currently no automatic way
   to pull those in; it's a controlled, manual step for now. An agent asked to do
   this should **flag it and point at §18.2**, not invent an updater or a sync
-  command.
+  command. ADR-032 (ACCEPTED, not implemented, not yet rehearsed) defines
+  the manual procedure: whole foundation releases, one at a time, with the
+  history kept in `product/FOUNDATION_UPDATES.md`.
 
 ---
 

@@ -3,71 +3,72 @@
 Status: ACCEPTED  
 Date: 2026-09-04
 
+Language: translated from Portuguese into English on 2026-12-24 (architect decision FQ-6). The decision, status, date, and history are unchanged; this is an editorial translation only.
+
 ## Context
 
-Proteus poderá ser instalado e atualizado por terceiros. IDs e migrations passam a ser contratos distribuídos; reescrever histórico aplicado quebra consumidores e IDs sequenciais expostos facilitam enumeração.
+Proteus may be installed and updated by third parties. IDs and migrations become distributed contracts; rewriting applied history breaks consumers, and exposed sequential IDs make enumeration easier.
 
 ## Decision
 
-Entidades de domínio próprias do Proteus usarão UUIDv7, gerado na aplicação, armazenado em coluna PostgreSQL nativa `uuid` e representado como string nos contratos TypeScript. UUIDv7 oferece opacidade, estabilidade e melhor localidade temporal de índice que UUIDv4. A implementação usará uma biblioteca pequena, standards-compliant e centralizada no database/config boundary; não haverá geradores locais divergentes.
+Proteus's own domain entities will use UUIDv7, generated in the application, stored in a native PostgreSQL `uuid` column, and represented as a string in TypeScript contracts. UUIDv7 offers opacity, stability, and better temporal index locality than UUIDv4. The implementation will use a small, standards-compliant library centralized in the database/config boundary; there will be no divergent local generators.
 
-Tabelas controladas pelo Better Auth manterão o formato de ID oficialmente suportado pelo adapter. Referências a esses IDs serão explicitamente tipadas e armazenadas no tipo compatível; não serão convertidas em Tenant IDs. Todos os IDs públicos serão tratados como não autorizadores: conhecer um ID nunca concede acesso.
+Tables controlled by Better Auth will keep the ID format officially supported by the adapter. References to those IDs will be explicitly typed and stored in a compatible type; they will not be converted into Tenant IDs. All public IDs will be treated as non-authorizing: knowing an ID never grants access.
 
-Entidades tenant-owned terão `tenantId` FK real. Unicidades de negócio por tenant serão `UNIQUE(tenantId, ...)`; relações entre recursos tenant-owned usarão constraints capazes de impedir associação cross-tenant quando aplicável, inclusive chaves/uniques compostas auxiliares.
+Tenant-owned entities will have a real `tenantId` FK. Per-tenant business uniqueness will be `UNIQUE(tenantId, ...)`; relationships between tenant-owned resources will use constraints able to prevent cross-tenant association where applicable, including auxiliary composite keys/uniques.
 
-Migrations Prisma serão versionadas no repositório. Após merge/publicação, são append-only: correções vêm em nova migration. Mudanças de produção seguem expand → migrate/backfill → contract; deploys não dependem de edição retroativa. Índices refletem queries reais; operações potencialmente bloqueantes terão plano deploy-safe antes de releases consumíveis.
+Prisma migrations will be versioned in the repository. After merge/publication they are append-only: fixes come in a new migration. Production changes follow expand → migrate/backfill → contract; deploys do not depend on retroactive edits. Indexes reflect real queries; potentially blocking operations will have a deploy-safe plan before consumable releases.
 
 ## Rationale
 
-UUIDv7 equilibra identificador opaco distribuível e comportamento de índice. Separar IDs auth-owned evita depender de comportamento não garantido do Better Auth. Histórico append-only é obrigatório para upgrades confiáveis.
+UUIDv7 balances a distributable opaque identifier with index behavior. Keeping auth-owned IDs separate avoids depending on behavior Better Auth does not guarantee. An append-only history is mandatory for reliable upgrades.
 
 ## Alternatives Considered
 
-- Inteiro autoincremental: eficiente, mas enumerável e inadequado como ID público distribuído.
-- UUIDv4: seguro/opaco, porém pior localidade; aceitável tecnicamente, não escolhido.
-- CUID2/ULID em `text`: portáveis, mas perdem o tipo `uuid` nativo; ULID expõe timestamp e ordenação.
-- UUID gerado apenas pelo banco: consistente, mas dificulta criar identidade antes da persistência/outbox; UUIDv7 será app-generated.
-- Editar migrations antigas: rejeitado após qualquer compartilhamento.
+- Auto-increment integer: efficient, but enumerable and unsuitable as a distributed public ID.
+- UUIDv4: secure/opaque, but worse locality; technically acceptable, not chosen.
+- CUID2/ULID in `text`: portable, but lose the native `uuid` type; ULID exposes a timestamp and ordering.
+- UUID generated only by the database: consistent, but makes it harder to create the identity before persistence/outbox; UUIDv7 will be app-generated.
+- Editing old migrations: rejected once anything has been shared.
 
 ## Consequences
 
 ### Positive
 
-- IDs opacos, geráveis antes da transação e amigáveis a índices.
-- Migrations atualizáveis por consumidores com histórico confiável.
-- Constraints reforçam isolamento além do código.
+- Opaque IDs, generable before the transaction, and index-friendly.
+- Migrations that consumers can upgrade with a reliable history.
+- Constraints reinforce isolation beyond code.
 
 ### Negative / Trade-offs
 
-- Better Auth e domínio podem usar representações de ID diferentes.
-- UUIDv7 exige biblioteca/runtime compatível e validação central.
-- Expand/contract torna algumas mudanças mais lentas e exige releases intermediárias.
+- Better Auth and the domain may use different ID representations.
+- UUIDv7 requires a compatible library/runtime and central validation.
+- Expand/contract makes some changes slower and requires intermediate releases.
 
 ## Invariants
 
-- Um único gerador UUIDv7 para entidades Proteus-owned.
-- Nenhum ID sequencial interno é exposto como identificador público.
-- Toda entidade tenant-owned possui FK Tenant.
-- Unicidade tenant-local inclui `tenantId`.
-- Migration compartilhada/mergeada nunca é reescrita ou removida silenciosamente.
-- FK/index só é omitido com decisão documentada.
+- One single UUIDv7 generator for Proteus-owned entities.
+- No internal sequential ID is exposed as a public identifier.
+- Every tenant-owned entity has a Tenant FK.
+- Tenant-local uniqueness includes `tenantId`.
+- A shared/merged migration is never silently rewritten or removed.
+- An FK/index is omitted only with a documented decision.
 
 ## Agent Guidance
 
-Não use `autoincrement()` em IDs públicos, `cuid()` ad hoc ou `uuid()` v4 em novos models Proteus-owned. Não altere migration histórica para fazer teste passar; crie migration corretiva. Antes de mudança destrutiva, proponha expand/contract e backfill verificável.
+Do not use `autoincrement()` for public IDs, ad hoc `cuid()`, or v4 `uuid()` in new Proteus-owned models. Do not change a historical migration to make a test pass; create a corrective migration. Before a destructive change, propose expand/contract and a verifiable backfill.
 
 ## Validation
 
-- Schema lint testa tipos de ID, FKs e tenant-inclusive uniques.
-- Testes validam versão/formato UUIDv7 e geração concorrente.
-- CI calcula/checka integridade de migrations publicadas e proíbe modificação retroativa.
-- Migration tests partem de release anterior e chegam ao HEAD com dados de amostra.
-- Review gate exige plano para drop/rename/not-null/backfill/index bloqueante.
+- Schema lint tests ID types, FKs, and tenant-inclusive uniques.
+- Tests validate the UUIDv7 version/format and concurrent generation.
+- CI computes/checks the integrity of published migrations and forbids retroactive modification.
+- Migration tests start from the previous release and reach HEAD with sample data.
+- A review gate requires a plan for drop/rename/not-null/backfill/blocking index.
 
 ## References
 
-- `openstarterkit/prisma/schema.prisma` e migrations versionadas.
-- `boxyhq-saas-starter-kit/prisma/schema.prisma` para compound uniques/FKs.
-- `trigger-dev/internal-packages/database/CLAUDE.md` para migrations deploy-safe.
-- `openmeter/.github/workflows/pr-checks.yaml` para checksum append-only.
-
+- `openstarterkit/prisma/schema.prisma` and versioned migrations.
+- `boxyhq-saas-starter-kit/prisma/schema.prisma` for compound uniques/FKs.
+- `trigger-dev/internal-packages/database/CLAUDE.md` for deploy-safe migrations.
+- `openmeter/.github/workflows/pr-checks.yaml` for the append-only checksum.

@@ -288,7 +288,7 @@ Also present in the file but **not part of the Proteus collection** (checked for
 
 #### Modern Minimal — real component render (SOURCE: TweakCN official, live-site verification)
 
-The table above is `theme-presets.ts`'s exported color/radius **data**; it says nothing about how shadcn's actual component classes turn that data into pixels — "shadcn's own baseline" undersold what that baseline actually renders. A later human review of the Proteus build ("não assuma novamente que o formato observado é 'provavelmente só padding'") required checking the real thing: a headless browser loaded `tweakcn.com/editor/theme`, selected the live "Modern Minimal" preset, and read `getComputedStyle()` off the actual Button, Input, Select-trigger, and Card in the rendered dashboard preview.
+The table above is `theme-presets.ts`'s exported color/radius **data**; it says nothing about how shadcn's actual component classes turn that data into pixels — "shadcn's own baseline" undersold what that baseline actually renders. A later human review of the Proteus build ("do not assume again that the observed shape is 'probably just padding'") required checking the real thing: a headless browser loaded `tweakcn.com/editor/theme`, selected the live "Modern Minimal" preset, and read `getComputedStyle()` off the actual Button, Input, Select-trigger, and Card in the rendered dashboard preview.
 
 | Element | Measured (light mode) | Notes |
 |---|---|---|

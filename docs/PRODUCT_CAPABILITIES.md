@@ -1031,6 +1031,11 @@ Admin must have a verified email and two-factor authentication enabled.
 - **Platform Admin tenant access**: an eligible Platform Admin can act in an
   ACTIVE tenant they explicitly select, without a membership; the tenant
   resolver and the authorization decision share the same eligibility check.
+  The same check grants every registered permission in any tenant, including
+  one where the Platform Admin is a member with a limited role.
+  *This is current behavior, and the decision has changed:* ADR-033
+  (ACCEPTED 2026-12-24, implementation pending) removes this access. After the
+  change, support will need an invitation from the tenant's administrator.
 - **User access scope**: each user is `SINGLE_TENANT` (default — at most one
   active membership) or `MULTI_TENANT`. Changing the scope is a server API
   (`setUserAccessScope`) restricted to the Platform Admin; there is no command
@@ -1442,7 +1447,13 @@ Verified gaps that matter when evaluating Proteus today:
 - **Tenant isolation is enforced in the application layer only**; PostgreSQL
   row-level security is planned.
 - **No update mechanism** for products already created from Proteus
-  (`ARCHITECTURE.md` §18.2).
+  (`ARCHITECTURE.md` §18.2). A manual, whole-release process is decided in
+  `docs/adr/ADR-032` (ACCEPTED — not implemented, not yet rehearsed).
+- **Members cannot be removed from a tenant** yet: only role removal and
+  invitation revocation exist (needed to end the support access described in
+  ADR-033).
+- **Version identity is inconsistent**: `proteus --version` reports `0.1.0` on
+  the `v0.2.0` release (ADR-034, pending).
 - **Not production-hardened**: no backup/restore tooling, metrics, tracing,
   queued email, or container images.
 

@@ -33,19 +33,19 @@ choices.
 
 | Reverse proxy / hosting environment | Status | Notes |
 |---|---|---|
-| **CyberPanel / OpenLiteSpeed** | **Validado** | The only environment confirmed end-to-end on a real deployment. Its bundled OpenLiteSpeed build duplicates the `Origin` header; Proteus detects CyberPanel automatically during `proteus install` and offers to enable the fix (default: yes). `proteus doctor` also checks this after install. |
-| **nginx** | Suportado por arquitetura | A plain reverse-proxy config forwards `Origin` unchanged by design. No known compatibility issue. |
-| **Caddy** | Suportado por arquitetura | Same as nginx — a plain reverse-proxy config forwards `Origin` unchanged by design, plus automatic TLS. |
-| **Traefik** | Não validado | No confirmed issue, but not formally tested against a Proteus deployment yet. |
-| **HAProxy** | Não validado | No confirmed issue, but not formally tested against a Proteus deployment yet. |
-| **Docker / containerized reverse proxies** | Não validado | Depends entirely on the reverse proxy running inside the container; not formally tested as a Proteus deployment shape yet. |
-| **Any other reverse proxy or hosting panel** | Não validado | No confirmed issue either way. If sign-in fails with an origin-related error behind a specific proxy, see the troubleshooting link below. |
+| **CyberPanel / OpenLiteSpeed** | **Validated** | The only environment confirmed end-to-end on a real deployment. Its bundled OpenLiteSpeed build duplicates the `Origin` header; Proteus detects CyberPanel automatically during `proteus install` and offers to enable the fix (default: yes). `proteus doctor` also checks this after install. |
+| **nginx** | Supported by architecture | A plain reverse-proxy config forwards `Origin` unchanged by design. No known compatibility issue. |
+| **Caddy** | Supported by architecture | Same as nginx — a plain reverse-proxy config forwards `Origin` unchanged by design, plus automatic TLS. |
+| **Traefik** | Not validated | No confirmed issue, but not formally tested against a Proteus deployment yet. |
+| **HAProxy** | Not validated | No confirmed issue, but not formally tested against a Proteus deployment yet. |
+| **Docker / containerized reverse proxies** | Not validated | Depends entirely on the reverse proxy running inside the container; not formally tested as a Proteus deployment shape yet. |
+| **Any other reverse proxy or hosting panel** | Not validated | No confirmed issue either way. If sign-in fails with an origin-related error behind a specific proxy, see the troubleshooting link below. |
 
 **Status meanings**
 
-- **Validado** — reproduced and confirmed on a real Proteus deployment; Proteus ships a tested fix where one was needed.
-- **Suportado por arquitetura** — expected to work because of how the proxy forwards requests; not something Proteus needed to build a specific fix for.
-- **Não validado** — no evidence of a problem, but also no confirmed Proteus deployment on it yet.
+- **Validated** — reproduced and confirmed on a real Proteus deployment; Proteus ships a tested fix where one was needed.
+- **Supported by architecture** — expected to work because of how the proxy forwards requests; not something Proteus needed to build a specific fix for.
+- **Not validated** — no evidence of a problem, but also no confirmed Proteus deployment on it yet.
 
 This matrix reflects a hosting-facing status only. It does not describe how
 Proteus enforces origin security — see the technical documentation below.

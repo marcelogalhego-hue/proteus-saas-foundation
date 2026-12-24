@@ -16,6 +16,10 @@ gated by focused `node:test` suites in `packages/database`, `packages/access`,
 `packages/tenancy`, and `tooling/installer`.)
 Date: 2026-09-13
 Implemented: 2026-09-13
+Superseded in part by: ADR-033 (ACCEPTED 2026-12-24; implementation PENDING) — §6, the
+override at both call sites in §8, §9, and the override's Invariants and Agent
+Guidance bullets. §1–§5, §7, and §10 stay in force. Until ADR-033 is
+implemented, the code still behaves as described here.
 
 ## Context
 

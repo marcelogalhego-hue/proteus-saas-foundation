@@ -3,65 +3,66 @@
 Status: ACCEPTED  
 Date: 2026-09-04
 
+Language: translated from Portuguese into English on 2026-12-24 (architect decision FQ-6). The decision, status, date, and history are unchanged; this is an editorial translation only.
+
 ## Context
 
-Better Auth possui Organization, Membership e Invitation, mas o limite de dados e runtime do Proteus é Tenant. Colapsar os dois conceitos tornaria o modelo do core dependente do auth provider e dificultaria novos tipos de tenancy.
+Better Auth has Organization, Membership, and Invitation, but Proteus's data and runtime boundary is the Tenant. Collapsing the two concepts would make the core model dependent on the auth provider and would make new kinds of tenancy harder.
 
 ## Decision
 
-Organization e Tenant são entidades conceitual e persistentemente distintas. Better Auth é proprietário de User, Organization, Membership e Invitation; Proteus é proprietário de Tenant.
+Organization and Tenant are conceptually and persistently distinct entities. Better Auth owns User, Organization, Membership, and Invitation; Proteus owns Tenant.
 
-No v0.0.1 haverá binding explícito 1:1. `Tenant` terá seu próprio `id`; o binding guardará `organizationId` com constraint UNIQUE. Organization ID nunca será reutilizado como Tenant ID.
+In v0.0.1 there will be an explicit 1:1 binding. `Tenant` will have its own `id`; the binding will store `organizationId` with a UNIQUE constraint. An Organization ID will never be reused as a Tenant ID.
 
-User não terá `tenantId` fixo. O usuário participa de Organizations por Membership. A Organization ativa é somente entrada candidata para resolver Tenant; o servidor revalida sessão, membership e binding antes de emitir `TenantContext`.
+User will not have a fixed `tenantId`. The user participates in Organizations through Membership. The active Organization is only a candidate input for resolving the Tenant; the server revalidates the session, membership, and binding before issuing a `TenantContext`.
 
-Todo recurso tenant-owned referencia `Tenant.id`. Tenant não contém plan, subscription, credits, Stripe customer ou outros conceitos de billing.
+Every tenant-owned resource references `Tenant.id`. Tenant does not contain plan, subscription, credits, Stripe customer, or other billing concepts.
 
 ## Rationale
 
-A distinção mantém auth substituível em escala razoável, torna o ownership de dados explícito e preserva a possibilidade futura de outro relacionamento entre organização e tenant sem migrar todas as entidades de negócio.
+The distinction keeps auth replaceable at reasonable scale, makes data ownership explicit, and preserves the future possibility of another relationship between organization and tenant without migrating every business entity.
 
 ## Alternatives Considered
 
-- `organizationId` como `tenantId`: mais simples inicialmente, mas mistura dois bounded contexts.
-- `tenantId` diretamente em User: incompatível com múltiplas memberships.
-- Relação N:N desde v0.0.1: flexível, porém sem caso de uso e com complexidade desnecessária.
+- `organizationId` as `tenantId`: simpler at first, but mixes two bounded contexts.
+- `tenantId` directly on User: incompatible with multiple memberships.
+- An N:N relationship from v0.0.1: flexible, but with no use case and unnecessary complexity.
 
 ## Consequences
 
 ### Positive
 
-- Recursos permanecem independentes do modelo do Better Auth.
-- Billing e tenancy não se contaminam.
-- Migração futura de auth não exige reidentificar dados tenant-owned.
+- Resources remain independent of the Better Auth model.
+- Billing and tenancy do not contaminate each other.
+- A future auth migration does not require re-identifying tenant-owned data.
 
 ### Negative / Trade-offs
 
-- Provisioning precisa criar e reconciliar Organization, Tenant e binding.
-- Toda resolução acrescenta uma etapa explícita.
+- Provisioning must create and reconcile Organization, Tenant, and binding.
+- Every resolution adds an explicit step.
 
 ## Invariants
 
-- `Organization.id !== Tenant.id` por definição, mesmo se seus valores pudessem coincidir acidentalmente.
-- Nenhum recurso tenant-owned referencia Organization como owner.
-- Nenhum User possui tenant fixo.
-- O binding 1:1 é garantido no banco, não apenas em código.
-- Tenant permanece livre de billing e de conceitos de produtos consumidores.
+- `Organization.id !== Tenant.id` by definition, even if their values could accidentally coincide.
+- No tenant-owned resource references Organization as its owner.
+- No User has a fixed tenant.
+- The 1:1 binding is guaranteed in the database, not only in code.
+- Tenant remains free of billing and of consuming-product concepts.
 
 ## Agent Guidance
 
-Nunca renomeie `organizationId` para `tenantId`, copie um no outro ou elimine o binding para “simplificar”. Ao criar recurso de domínio reutilizável, determine se é global, user-owned ou tenant-owned; no último caso, referencie Tenant.
+Never rename `organizationId` to `tenantId`, copy one into the other, or remove the binding to "simplify". When creating a reusable domain resource, determine whether it is global, user-owned, or tenant-owned; in the last case, reference Tenant.
 
 ## Validation
 
-- Schema/migration contém IDs separados, FK de binding e UNIQUE em `organizationId` e `tenantId`.
-- Testes provam múltiplas memberships por usuário e resolução 1:1.
-- Testes negam Organization inexistente, binding ausente/duplicado e membership inválida.
-- Guard estrutural sinaliza `organizationId` em models tenant-owned fora do binding/auth.
+- Schema/migration contains separate IDs, a binding FK, and UNIQUE on `organizationId` and `tenantId`.
+- Tests prove multiple memberships per user and 1:1 resolution.
+- Tests deny a nonexistent Organization, a missing/duplicated binding, and an invalid membership.
+- A structural guard flags `organizationId` in tenant-owned models outside the binding/auth.
 
 ## References
 
-- `boxyhq-saas-starter-kit/prisma/schema.prisma` como contraponto Team=tenant.
-- `deesse-saas-template-multi-tenant/docs/guides/better-auth/org.md` como documentação do plugin, não implementação.
-- `ARCHITECTURE_MATRIX.md`, seção D.
-
+- `boxyhq-saas-starter-kit/prisma/schema.prisma` as a Team=tenant counterpoint.
+- `deesse-saas-template-multi-tenant/docs/guides/better-auth/org.md` as plugin documentation, not an implementation.
+- `ARCHITECTURE_MATRIX.md`, section D.

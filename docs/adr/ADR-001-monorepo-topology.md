@@ -3,69 +3,70 @@
 Status: ACCEPTED  
 Date: 2026-09-04
 
+Language: translated from Portuguese into English on 2026-12-24 (architect decision FQ-6). The decision, status, date, and history are unchanged; this is an editorial translation only.
+
 ## Context
 
-Proteus é uma foundation distribuível, reutilizável e self-hostable. O monorepo precisa expressar boundaries de domínio sem reproduzir a superfície excessiva de starters que criam um package para cada integração futura.
+Proteus is a distributable, reusable, self-hostable foundation. The monorepo needs to express domain boundaries without reproducing the excessive surface of starters that create a package for every future integration.
 
 ## Decision
 
-Usar Node.js como runtime baseline, pnpm workspaces e Turborepo. A raiz terá `apps/`, `packages/`, `tooling/`, `docs/` e `docker/`.
+Use Node.js as the baseline runtime, pnpm workspaces, and Turborepo. The root will have `apps/`, `packages/`, `tooling/`, `docs/`, and `docker/`.
 
-No v0.0.1 existirão somente:
+In v0.0.1 only the following will exist:
 
 - `apps/web`;
-- `packages/auth`, `packages/tenancy`, `packages/access`, `packages/database`, `packages/ui` e `packages/config`;
-- `tooling/eslint`, `tooling/typescript` e `tooling/testing`.
+- `packages/auth`, `packages/tenancy`, `packages/access`, `packages/database`, `packages/ui`, and `packages/config`;
+- `tooling/eslint`, `tooling/typescript`, and `tooling/testing`.
 
-Packages para billing, credits, storage, jobs, webhooks, notifications, worker e AI não serão criados antes de conterem uma capability real.
+Packages for billing, credits, storage, jobs, webhooks, notifications, worker, and AI will not be created before they contain a real capability.
 
-Apps podem depender de packages. Packages nunca dependem de apps. Dependências entre packages serão explícitas, direcionadas e verificadas por lint/tooling/CI. Imports internos usarão nomes estáveis de workspace; deep imports não publicados serão proibidos.
+Apps may depend on packages. Packages never depend on apps. Dependencies between packages will be explicit, directed, and verified by lint/tooling/CI. Internal imports will use stable workspace names; unpublished deep imports will be forbidden.
 
 ## Rationale
 
-Essa topologia preserva reuso e deploy independente futuro, mantendo pequeno o primeiro grafo. Deesse demonstra boundaries úteis; next-forge demonstra uma taxonomia ampla, mas também o custo de packages que são apenas reexports de vendors.
+This topology preserves reuse and future independent deployment while keeping the first graph small. Deesse demonstrates useful boundaries; next-forge demonstrates a broad taxonomy, but also the cost of packages that are only vendor re-exports.
 
 ## Alternatives Considered
 
-- Aplicação única: simples agora, mas dificulta extração de auth/access/data e distribuição.
-- Catálogo completo semelhante ao next-forge: extensível, porém cria abstrações e manutenção sem uso.
-- Bun como baseline: rejeitado; pnpm e Node.js já são decisões do produto.
+- A single application: simple now, but makes extracting auth/access/data and distribution harder.
+- A complete catalog similar to next-forge: extensible, but creates abstractions and maintenance with no use.
+- Bun as the baseline: rejected; pnpm and Node.js are already product decisions.
 
 ## Consequences
 
 ### Positive
 
-- Grafo compreensível e verificável.
-- Capabilities surgem quando têm comportamento real.
-- Packages centrais podem ser testados sem a aplicação.
+- An understandable, verifiable graph.
+- Capabilities appear when they have real behavior.
+- Core packages can be tested without the application.
 
 ### Negative / Trade-offs
 
-- Algumas integrações começarão dentro de um package existente e serão extraídas apenas quando o boundary estiver comprovado.
-- Regras de imports e ownership exigem tooling desde o início.
+- Some integrations will start inside an existing package and will be extracted only once the boundary is proven.
+- Import and ownership rules require tooling from the start.
 
 ## Invariants
 
-- Nenhum package importa código de `apps/*`.
-- Nenhum package vazio antecipa milestone futuro.
-- SDK de provider não é reexportado como se fosse contrato de domínio.
-- O core não depende obrigatoriamente de SaaS externo.
-- Código específico de produto consumidor nunca entra no monorepo core.
+- No package imports code from `apps/*`.
+- No empty package anticipates a future milestone.
+- A provider SDK is not re-exported as if it were a domain contract.
+- The core does not mandatorily depend on an external SaaS.
+- Code specific to a consuming product never enters the core monorepo.
 
 ## Agent Guidance
 
-Antes de criar package ou app, demonstre a capability, ownership e consumidores. Não replique a estrutura de uma referência. Não introduza npm, yarn ou Bun. Não contorne boundaries com aliases, caminhos relativos profundos ou dependência circular.
+Before creating a package or app, demonstrate the capability, ownership, and consumers. Do not replicate the structure of a reference. Do not introduce npm, yarn, or Bun. Do not bypass boundaries with aliases, deep relative paths, or circular dependencies.
 
 ## Validation
 
-- CI executa verificação do grafo e proíbe package → app e ciclos.
-- Lint proíbe imports não declarados e deep imports privados.
-- Teste estrutural confere o conjunto permitido de workspaces no milestone.
-- Build Turbo declara inputs, outputs e variáveis de ambiente relevantes.
+- CI runs a graph check and forbids package → app and cycles.
+- Lint forbids undeclared imports and private deep imports.
+- A structural test checks the set of workspaces allowed in the milestone.
+- The Turbo build declares the relevant inputs, outputs, and environment variables.
 
 ## References
 
-- `deesse-saas-template-multi-tenant/pnpm-workspace.yaml` e `turbo.json`.
-- `next-forge/apps`, `next-forge/packages` e `skills/next-forge/SKILL.md`.
-- `ARCHITECTURE_MATRIX.md`, seção A.
-
+- `deesse-saas-template-multi-tenant/pnpm-workspace.yaml` and `turbo.json`.
+- `next-forge/apps`, `next-forge/packages`, and `skills/next-forge/SKILL.md`.
+- `ARCHITECTURE_MATRIX.md`, section A.
