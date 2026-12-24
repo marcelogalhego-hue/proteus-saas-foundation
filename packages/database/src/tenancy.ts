@@ -40,16 +40,6 @@ export {
   type MembershipRow,
 } from "./tenancy-control-plane.js";
 
-// User Access Lifecycle v1 / Platform Admin Semantics v1 — the single source
-// of truth `@proteus/tenancy`'s cross-tenant resolution override consults.
-// Same predicate `@proteus/database/access` exposes to `@proteus/access`'s
-// RBAC decision (`user-access-control-plane.ts` is the shared implementation).
-export {
-  getPlatformAdminEligibility,
-  isEligiblePlatformAdmin,
-  type PlatformAdminEligibility,
-} from "./user-access-control-plane.js";
-
 export {
   emitAuditEvent,
   setAuditClock,

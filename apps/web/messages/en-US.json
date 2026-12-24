@@ -274,6 +274,26 @@
           "AUTH_REQUIRED": "Your session has expired. Sign in again."
         }
       },
+      "removeMember": {
+        "trigger": "Remove",
+        "triggerLabel": "Remove {name} from this workspace",
+        "confirmTitle": "Remove member?",
+        "confirmDescription": "{name} will lose access to this workspace on their next request, and all of their roles here will be removed. They can rejoin only through a new invitation.",
+        "confirmAction": "Remove member",
+        "cancel": "Cancel",
+        "removing": "Removing…",
+        "removedTitle": "Member removed",
+        "removedDescription": "{name} no longer has access to this workspace.",
+        "errors": {
+          "generic": "Could not remove this member. Try again.",
+          "PERMISSION_NOT_GRANTED": "You don't have permission to remove members.",
+          "NO_ROLE_ASSIGNMENT": "You don't have permission to remove members.",
+          "NOT_A_MEMBER": "This person is no longer a member of this workspace.",
+          "PROTECTED_ROLE": "This member has protected access (such as Owner) and can't be removed through this screen.",
+          "SELF_REMOVAL": "You can't remove yourself from this workspace.",
+          "AUTH_REQUIRED": "Your session has expired. Sign in again."
+        }
+      },
       "noRolesBadge": "No role"
     },
     "roles": {

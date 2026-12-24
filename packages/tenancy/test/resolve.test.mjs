@@ -25,7 +25,6 @@ import {
   setTenantStatus,
   setMembershipStatus,
   setTestUserAccessScope,
-  setTestUserTwoFactorEnabled,
   disconnectTestPrisma,
 } from "@proteus/database/test-support";
 
@@ -70,8 +69,8 @@ before(async () => {
   tArchived = await provisionTenant({ slug: `res-r-${n}`, name: "Res R", ownerUserId: uInact.id, system: SYS });
   await setTenantStatus(tArchived.id, "ARCHIVED");
 
-  // Platform Admin Semantics v1 — uAdmin holds NO membership anywhere; the
-  // override below is the only thing that can ever resolve a tenant for them.
+  // ADR-033 — uAdmin is the (2FA-verified) Platform Admin and holds NO
+  // membership anywhere, so no tenant may ever resolve for them.
   await createSystemDataAccess(SYS).assignPlatformAdmin({ userId: uAdmin.id, assignedBy: null });
 });
 
@@ -228,52 +227,24 @@ test("validateTenantSelection: member -> ok; non-member -> NOT_A_TENANT_MEMBER; 
 });
 
 // --------------------------------------------------------------------------
-// Platform Admin Semantics v1 — cross-tenant override
+// ADR-033 — the Platform Admin has NO cross-tenant override (SEC-ID-01)
 // --------------------------------------------------------------------------
 
-test("PLATFORM ADMIN OVERRIDE: 2FA-verified Platform Admin resolves a tenant they hold NO membership in", async () => {
+test("ADR-033: a 2FA-verified Platform Admin with NO membership is refused like any non-member", async () => {
   const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tA.id });
-  assert.equal(r.ok, true);
-  assert.equal(r.context.tenantId, tA.id);
-  assert.equal(r.context.membership, null);
-  assert.equal(r.context.accessBasis, "PLATFORM_ADMIN_OVERRIDE");
-  assert.equal(isTenantScope(r.context), true);
+  assert.deepEqual(r, { ok: false, reason: "NOT_A_TENANT_MEMBER" });
 });
 
-test("PLATFORM ADMIN OVERRIDE: still requires an explicit selector — no auto-resolve across every tenant", async () => {
+test("ADR-033: a Platform Admin with no memberships and no selector -> NO_TENANT_MEMBERSHIP", async () => {
   const r = await resolveTenantContextForActor({ userId: uAdmin.id });
   assert.deepEqual(r, { ok: false, reason: "NO_TENANT_MEMBERSHIP" });
 });
 
-test("PLATFORM ADMIN OVERRIDE: still fails closed on an INACTIVE tenant (v1 does not extend the override there)", async () => {
-  const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tSuspended.id });
-  assert.deepEqual(r, { ok: false, reason: "TENANT_INACTIVE" });
-});
-
-test("PLATFORM ADMIN OVERRIDE: does NOT apply once 2FA is disabled — fails closed like any other non-member", async () => {
-  await setTestUserTwoFactorEnabled(uAdmin.id, false);
-  try {
-    const r = await resolveTenantContextForActor({ userId: uAdmin.id }, { tenantId: tA.id });
-    assert.deepEqual(r, { ok: false, reason: "NOT_A_TENANT_MEMBER" });
-  } finally {
-    await setTestUserTwoFactorEnabled(uAdmin.id, true);
-  }
-});
-
-test("validateTenantSelection: PLATFORM ADMIN OVERRIDE selects a tenant with no membership; denied once 2FA is off", async () => {
+test("ADR-033: validateTenantSelection refuses a Platform Admin with no membership", async () => {
   assert.deepEqual(await validateTenantSelection({ actor: { userId: uAdmin.id }, tenantId: tA.id }), {
-    ok: true,
-    tenantId: tA.id,
+    ok: false,
+    reason: "NOT_A_TENANT_MEMBER",
   });
-  await setTestUserTwoFactorEnabled(uAdmin.id, false);
-  try {
-    assert.deepEqual(await validateTenantSelection({ actor: { userId: uAdmin.id }, tenantId: tA.id }), {
-      ok: false,
-      reason: "NOT_A_TENANT_MEMBER",
-    });
-  } finally {
-    await setTestUserTwoFactorEnabled(uAdmin.id, true);
-  }
 });
 
 test("readActiveTenantCandidate: parses the cookie, or returns undefined", () => {

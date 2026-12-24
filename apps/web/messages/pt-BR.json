@@ -274,6 +274,26 @@
           "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente."
         }
       },
+      "removeMember": {
+        "trigger": "Remover",
+        "triggerLabel": "Remover {name} deste workspace",
+        "confirmTitle": "Remover membro?",
+        "confirmDescription": "{name} perderá o acesso a este workspace a partir da próxima requisição, e todos os papéis atribuídos a essa pessoa aqui serão removidos. O retorno só será possível por meio de um novo convite.",
+        "confirmAction": "Remover membro",
+        "cancel": "Cancelar",
+        "removing": "Removendo…",
+        "removedTitle": "Membro removido",
+        "removedDescription": "{name} não tem mais acesso a este workspace.",
+        "errors": {
+          "generic": "Não foi possível remover este membro. Tente novamente.",
+          "PERMISSION_NOT_GRANTED": "Você não tem permissão para remover membros.",
+          "NO_ROLE_ASSIGNMENT": "Você não tem permissão para remover membros.",
+          "NOT_A_MEMBER": "Esta pessoa não é mais membro deste workspace.",
+          "PROTECTED_ROLE": "Este membro tem acesso protegido (como Owner) e não pode ser removido por esta tela.",
+          "SELF_REMOVAL": "Você não pode remover sua própria participação neste workspace.",
+          "AUTH_REQUIRED": "Sua sessão expirou. Entre novamente."
+        }
+      },
       "noRolesBadge": "Sem papel"
     },
     "roles": {

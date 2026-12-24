@@ -29,6 +29,12 @@ export {
   createAccessRepository,
   LastOwnerRemovalError,
   UnknownPermissionError,
+  removeTenantMember,
+  MemberRemovalRefusedError,
+  MEMBER_REMOVED_EVENT,
+  type MemberRemovalRefusal,
+  type RemoveTenantMemberInput,
+  type RemoveTenantMemberResult,
   type AccessRepository,
   type RoleRow,
   type RoleAssignmentRow,
@@ -60,14 +66,3 @@ export {
   isTenantScope,
   ForgedTenantScopeError,
 } from "./tenant-scope.js";
-
-// User Access Lifecycle v1 / Platform Admin Semantics v1 — the single source
-// of truth `@proteus/access`'s RBAC decision (`authorize()`) consults for the
-// Platform Admin superuser override. Same predicate `@proteus/database/tenancy`
-// exposes to `@proteus/tenancy`'s cross-tenant resolution override
-// (`user-access-control-plane.ts` is the shared implementation).
-export {
-  getPlatformAdminEligibility,
-  isEligiblePlatformAdmin,
-  type PlatformAdminEligibility,
-} from "./user-access-control-plane.js";

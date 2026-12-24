@@ -37,7 +37,10 @@ test("Manage Access is gated by its OWN authorize() check for proteus.access.ass
 test("the member table's \"Manage access\" column and sheet render only when canManageAccess is true", () => {
   const src = read(PAGE);
   assert.match(src, /\{canManageAccess \? \(\s*<TableHead className="w-0 pr-4 text-right">\s*<span className="sr-only">\{tMembers\("columnActions"\)\}<\/span>/);
-  assert.match(src, /\{canManageAccess \? \(\s*<TableCell className="w-0 py-3 pr-4 text-right">\s*<ManageAccessSheet/);
+  assert.match(
+    src,
+    /\{canManageAccess \? \(\s*<TableCell className="w-0 py-3 pr-4 text-right">\s*<div className="flex items-center justify-end gap-2">\s*<ManageAccessSheet/,
+  );
 });
 
 test("each member row passes its own userId/name/email, current roles keyed by userId, and the shared assignable-roles list", () => {
@@ -67,25 +70,35 @@ test("memberRolesById is computed via listMemberRoles, one read per member, only
   assert.match(decl, /listMemberRoles\(\{ actor, tenant, targetUserId: m\.userId \}\)/);
 });
 
-test("tenant-members.ts: both actions re-establish the actor and TenantContext, and re-check proteus.access.assignment.write before mutating", () => {
+test("tenant-members.ts: every action re-establishes the actor and TenantContext, and re-checks proteus.access.assignment.write before mutating", () => {
   const src = read(ACTIONS);
   const occurrences = [...src.matchAll(/const actor = await getAuthenticatedActor\(headerList\)/g)];
-  assert.equal(occurrences.length, 2, "both actions must independently re-resolve the actor");
+  assert.equal(occurrences.length, 3, "assign, unassign and remove must each independently re-resolve the actor");
   const permOccurrences = [...src.matchAll(/permission: "proteus\.access\.assignment\.write"/g)];
-  assert.equal(permOccurrences.length, 2);
+  assert.equal(permOccurrences.length, 3);
 
-  const assignBody = src.slice(src.indexOf("export async function assignMemberRoleAction"), src.indexOf("export async function unassignMemberRoleAction"));
-  const unassignBody = src.slice(src.indexOf("export async function unassignMemberRoleAction"));
-  for (const [name, body] of [["assignMemberRoleAction", assignBody], ["unassignMemberRoleAction", unassignBody]]) {
+  const assignStart = src.indexOf("export async function assignMemberRoleAction");
+  const unassignStart = src.indexOf("export async function unassignMemberRoleAction");
+  const removeStart = src.indexOf("export async function removeMemberAction");
+  assert.ok(assignStart > 0 && unassignStart > assignStart && removeStart > unassignStart);
+  for (const [name, body, mutation] of [
+    ["assignMemberRoleAction", src.slice(assignStart, unassignStart), "await assignRole("],
+    ["unassignMemberRoleAction", src.slice(unassignStart, removeStart), "await unassignRole("],
+    ["removeMemberAction", src.slice(removeStart), "await removeMember("],
+  ]) {
     const permIndex = body.indexOf('permission: "proteus.access.assignment.write"');
-    const mutateIndex = name === "assignMemberRoleAction" ? body.indexOf("await assignRole(") : body.indexOf("await unassignRole(");
-    assert.ok(permIndex > 0 && permIndex < mutateIndex, `${name} must check the permission before mutating`);
+    const mutateIndex = body.indexOf(mutation);
+    assert.ok(permIndex > 0 && mutateIndex > 0 && permIndex < mutateIndex, `${name} must check the permission before mutating`);
   }
 });
 
 test("tenant-members.ts maps RoleNotAssignableError to the stable ROLE_NOT_ASSIGNABLE reason — no new bespoke error taxonomy, no silent crash", () => {
   const src = read(ACTIONS);
-  assert.match(src, /import \{ AccessDeniedError, RoleNotAssignableError, type AccessDenyReason \} from "@proteus\/access"/);
+  const accessImport = src.match(/import \{([^}]*)\} from "@proteus\/access";/);
+  assert.ok(accessImport, "tenant-members.ts must import its error types from @proteus/access");
+  for (const name of ["AccessDeniedError", "RoleNotAssignableError", "type AccessDenyReason"]) {
+    assert.ok(accessImport[1].includes(name), `@proteus/access import must include ${name}`);
+  }
   const occurrences = [...src.matchAll(/err instanceof RoleNotAssignableError\) return \{ ok: false, reason: "ROLE_NOT_ASSIGNABLE" \}/g)];
   assert.equal(occurrences.length, 2, "both actions must catch RoleNotAssignableError this way");
 });
@@ -93,7 +106,7 @@ test("tenant-members.ts maps RoleNotAssignableError to the stable ROLE_NOT_ASSIG
 test("tenant-members.ts revalidates /workspace/members on every successful mutation", () => {
   const src = read(ACTIONS);
   const occurrences = [...src.matchAll(/revalidatePath\("\/workspace\/members"\)/g)];
-  assert.equal(occurrences.length, 2);
+  assert.equal(occurrences.length, 3);
 });
 
 test("no route/component in this slice hardcodes a role check — authorization always goes through authorize()/requirePermission()", () => {

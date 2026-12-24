@@ -1,14 +1,16 @@
 # ADR-033 — Platform Admin Tenant-Data Boundary v1
 
 Status: ACCEPTED (architect decision FQ-1, 2026-12-24)
-Implementation: PENDING. The code at `1139f77` still contains the override
-this ADR removes: `packages/tenancy/src/resolve.ts` (step 5 of
-`resolveTenantContextForActor` and the matching check in
-`validateTenantSelection`), `packages/access/src/server/authorize.ts`
-(`PLATFORM_ADMIN_OVERRIDE` before the role lookup),
-`packages/tenancy/src/context.ts` (`accessBasis`), and
-`packages/access/src/reason-codes.ts`. Until it is implemented, the deployed
-behavior is still ADR-019's.
+Implementation: IMPLEMENTED (Unreleased — see `CHANGELOG.md`). The override
+is gone from `packages/tenancy/src/resolve.ts` (both call sites),
+`packages/access/src/server/authorize.ts`, `packages/tenancy/src/context.ts`
+(`membership` is non-null; `accessBasis` is the single value
+`"TENANT_MEMBERSHIP"`) and `packages/access/src/reason-codes.ts`. The
+eligibility re-exports were removed from `@proteus/database/tenancy` and
+`@proteus/database/access`. Member removal, which §3 depends on, is
+ADR-035. Validation: the real-database tests listed below pass against a
+stamped test database (ADR-026); the CI run and the manual check are
+pending.
 Supersedes in part: ADR-019 — §6 (global superuser), the override at both
 call sites in §8, §9 (override scope), and the Invariants and Agent Guidance
 bullets that describe the override. ADR-019 §1–§5, §7, and §10 stay in force.
@@ -78,14 +80,12 @@ administrator invites the support professional's **individual account** with a
 normal invitation (ADR-015, ADR-028), assigns an appropriate role (ADR-029,
 ADR-030), and later revokes the access. Identity, membership, invitations,
 RBAC, and audit apply to that account exactly as to any other member. The
-Platform Admin's own account may be invited this way too; once this ADR is
-implemented, it then holds only the roles the tenant assigned. **Until then,
-inviting the Platform Admin's account does not limit it:** the current
-override grants every permission regardless of the assigned role.
+Platform Admin's own account may be invited this way too; it then holds only
+the roles the tenant assigned.
 
-Revoking that access requires removing the member from the tenant, which does
-not exist yet (`TenantMembershipStatus.REVOKED` exists in the schema, but no
-operation sets it). It is a dependency of this ADR's implementation.
+Revoking that access means removing the member from the tenant: ADR-035
+(Member Removal v1) sets the membership to `REVOKED` and removes its roles in
+one audited transaction.
 
 ### 4. Not built at this stage
 
@@ -95,32 +95,35 @@ must not be built now.
 
 ## Consequences
 
-### Implementation (pending)
+### Implementation
 
-- Remove the membership exemption from `resolve.ts` (both call sites) and the
-  `PLATFORM_ADMIN_OVERRIDE` branch from `authorize()`, so that the role lookup
+- The membership exemption is removed from `resolve.ts` (both call sites) and
+  the `PLATFORM_ADMIN_OVERRIDE` branch from `authorize()`; the role lookup
   applies to every actor.
-- Remove the `PLATFORM_ADMIN_OVERRIDE` value from `TenantContext.accessBasis`
-  and from `ACCESS_ALLOW_REASONS`, or keep `accessBasis` with only
-  `TENANT_MEMBERSHIP`. Either choice is a public-contract change; record it as
-  a breaking change in `CHANGELOG.md` (ADR-034).
-- Update the tests that assert the override (`packages/access/test/platform-admin.test.mjs`,
-  `packages/tenancy/test/resolve.test.mjs`,
-  `packages/database/test/user-access-lifecycle.test.mjs`,
-  `packages/directory/test/query.test.mjs`,
-  `packages/audit/test/product-test-support.test.mjs`, and the `apps/web`
-  workspace tests that mention it). Add negative tests: a Platform Admin with
-  no membership is denied tenant resolution; a Platform Admin who is a member
-  with a limited role is denied a permission that role does not grant.
-- No database migration is needed: the `PlatformAdmin` table and its
-  constraints are unchanged.
-- Update `docs/PRODUCT_CAPABILITIES.md` when the change ships, not before.
+- `TenantContext.accessBasis` is kept with the single value
+  `TENANT_MEMBERSHIP`, `TenantContext.membership` is no longer nullable, and
+  `PLATFORM_ADMIN_OVERRIDE` is removed from `ACCESS_ALLOW_REASONS`. This is a
+  public-contract change, recorded as **Breaking** in `CHANGELOG.md`
+  (ADR-034).
+- `getPlatformAdminEligibility` / `isEligiblePlatformAdmin` stay in
+  `@proteus/database` (still tested by
+  `packages/database/test/user-access-lifecycle.test.mjs`) but are no longer
+  re-exported to `@proteus/tenancy` or `@proteus/access`.
+- Tests: the override assertions in `packages/access/test/platform-admin.test.mjs`
+  and `packages/tenancy/test/resolve.test.mjs` are replaced by negative tests
+  — a Platform Admin with no membership is denied tenant resolution
+  (`NOT_A_TENANT_MEMBER`) and grants nothing even through a hand-minted
+  context (`NO_ROLE_ASSIGNMENT`); a Platform Admin who is a member with a
+  limited role is denied a permission that role does not grant
+  (`PERMISSION_NOT_GRANTED`).
+- No database migration: the `PlatformAdmin` table and its constraints are
+  unchanged.
 
 ### Impact on products already derived
 
 This ADR does not change any derived product's repository. A product derived
-before the implementation keeps the override until it adopts that foundation
-release (ADR-032). When it does:
+before the implementation keeps the override until it adopts the foundation
+release that contains it (ADR-032). When it does:
 
 - any operational routine that relies on the Platform Admin acting inside a
   tenant without a membership stops working; the account must be invited as
@@ -147,9 +150,9 @@ ADR-023 (directory under the override), ADR-024 (override ordering in
 `authorize()`), ADR-027 (eligibility and the superuser override), and ADR-030
 and ADR-031 ("no membership is fabricated for a Platform Admin override
 target") describe the ADR-019 behavior. They stay as history; for the
-override itself, this ADR prevails once implemented.
+override itself, this ADR prevails.
 
-## Validation (required when implemented)
+## Validation
 
 - Negative tests listed above pass in CI.
 - A manual check that a Platform Admin without membership is refused on

@@ -26,6 +26,7 @@ export {
   listAssignableRoles,
   listMemberRoles,
   listTenantRoles,
+  removeMember,
   type AssignableRole,
   type MemberRole,
   type TenantRoleWithPermissions,

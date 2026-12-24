@@ -6,17 +6,15 @@ import {
 } from "@proteus/database/system";
 
 /**
- * Platform Admin + User Access Scope (User Access Lifecycle v1 / Platform
- * Admin Semantics v1). Global to the installation. Platform Admin is a
- * SEPARATE global authority ABOVE tenant RBAC, not a tenant role: it is a
- * global superuser (may access/operate every tenant without a
- * `TenantMembership`, never blocked by `Role`/`RoleAssignment`), yet it is not
- * "OWNER of every tenant" — no synthetic membership or role assignment is
- * ever created. The actual cross-tenant/RBAC override lives centrally in
- * `@proteus/tenancy`'s `resolve.ts` and `@proteus/access`'s `authorize.ts`
- * (both consult the same `getPlatformAdminEligibility` / `isEligiblePlatformAdmin`
- * predicate from `@proteus/database`) — this module is the operator/CRUD
- * surface, not the enforcement point.
+ * Platform Admin + User Access Scope (User Access Lifecycle v1). Global to
+ * the installation. Platform Admin is an installation-level authority, NOT a
+ * tenant role and NOT a tenant-data superuser: since ADR-033 (Platform Admin
+ * Tenant-Data Boundary v1) it grants no access to any tenant's data. A
+ * Platform Admin reaches a tenant only through an ordinary ACTIVE
+ * `TenantMembership` and is then authorized by the roles they hold there,
+ * exactly like any other user. This module is the installation-level surface
+ * (assignment and User access scope) — the only place Platform Admin
+ * authority is consulted.
  *
  * `getPlatformAdmin` / `assignPlatformAdmin` are the operator/bootstrap
  * surface (mirroring `bootstrap.ts`'s `provisionTenantWithOwnerAccess` —
@@ -31,11 +29,6 @@ import {
  * {@link PlatformAdminRequiresTwoFactorError} if the target User does not
  * currently have 2FA enabled — enforced at the lowest layer
  * (`@proteus/database`'s `assignPlatformAdminTx`), so no caller can bypass it.
- * This is a CONTINUOUSLY-enforced precondition of the runtime override, not
- * only a one-time assignment check: if a Platform Admin later disables 2FA
- * (e.g. via the Better Auth account UI, outside this Foundation's control),
- * `isEligiblePlatformAdmin` re-verifies live state on every check and the
- * override simply stops applying until 2FA is re-enabled.
  */
 
 export type { PlatformAdminRow };

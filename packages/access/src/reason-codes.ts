@@ -13,13 +13,7 @@ export const ACCESS_ALLOW_REASONS = Object.freeze([
   "OWNER_ROLE",
   /** The requested permission is in the union of the actor's role permissions. */
   "ROLE_PERMISSION",
-  /**
-   * The actor is the installation's Platform Admin, currently 2FA-verified
-   * (Platform Admin Semantics v1) — a global superuser override, independent
-   * of any Role/RoleAssignment/TenantMembership in this tenant. Never a
-   * "matched role" — `matchedRoleKeys` is always empty for this reason.
-   */
-  "PLATFORM_ADMIN_OVERRIDE",
+  // ADR-033 removed the Platform Admin override reason: no identity-based ALLOW exists.
 ] as const);
 
 export const ACCESS_DENY_REASONS = Object.freeze([

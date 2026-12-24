@@ -45,13 +45,15 @@ risks at the level needed to plan the work, not to reproduce a problem.
 ### Identity and authorization
 
 **SEC-ID-01 — Remove the Platform Admin override completely.**
-- Type: Confirmed weakness. Status: decided (ADR-033), not implemented.
-- Evidence: `packages/tenancy/src/resolve.ts` (step 5 and
+- Type: Confirmed weakness. Status: implemented (ADR-033, Unreleased); the
+  real-database tests pass locally against a stamped test database (ADR-026);
+  CI run pending.
+- Evidence (before the fix): `packages/tenancy/src/resolve.ts` (step 5 and
   `validateTenantSelection`); `packages/access/src/server/authorize.ts`
   (eligibility checked before the role lookup).
-- Risk: the Platform Admin can act in any ACTIVE tenant without a membership,
-  and has every permission even inside a tenant where it is a member with a
-  limited role. Only an operational stdout log records it; no durable audit.
+- Risk (before the fix): the Platform Admin could act in any ACTIVE tenant
+  without a membership, and had every permission even inside a tenant where it
+  was a member with a limited role.
 - Priority: High. Depends on: none (SEC-ID-02 to end support access cleanly).
 - Minimal recommendation: implement ADR-033 — remove both behaviors, narrow
   `accessBasis` and the reason codes, record the breaking change.
@@ -60,10 +62,12 @@ risks at the level needed to plan the work, not to reproduce a problem.
   `PLATFORM_ADMIN_OVERRIDE` remains in runtime code.
 
 **SEC-ID-02 — Membership revocation.**
-- Type: Functional gap. Status: not implemented.
-- Evidence: `TenantMembershipStatus.REVOKED` exists
-  (`prisma/schema/foundation/tenancy.prisma`); no operation sets it. Only role
-  removal and invitation revocation exist.
+- Type: Functional gap. Status: implemented (ADR-035, Unreleased);
+  `packages/access/test/member-removal.test.mjs` passes locally against a
+  stamped test database (ADR-026); CI run pending.
+- Evidence (before the fix): `TenantMembershipStatus.REVOKED` existed
+  (`prisma/schema/foundation/tenancy.prisma`); no operation set it. Only role
+  removal and invitation revocation existed.
 - Risk: a member cannot be removed from a tenant; support access granted by
   invitation cannot be fully withdrawn.
 - Priority: High. Depends on: a short ADR extending ADR-030.
@@ -85,7 +89,8 @@ risks at the level needed to plan the work, not to reproduce a problem.
 - Done when: that test runs in CI.
 
 **SEC-ID-04 — Support accounts get only the roles granted.**
-- Type: Confirmed weakness (consequence of SEC-ID-01). Status: not implemented.
+- Type: Confirmed weakness (consequence of SEC-ID-01). Status: implemented
+  with SEC-ID-01; CI run pending with it.
 - Evidence: ADR-033 §3; current override grants every permission to the
   Platform Admin even when invited with a limited role.
 - Risk: invitation-based support is not limited until SEC-ID-01 ships. Until
@@ -235,8 +240,9 @@ risks at the level needed to plan the work, not to reproduce a problem.
 **SEC-PRIV-01 — Durable audit of relevant administrative operations.**
 - Type: Functional gap. Status: partial — tenant provisioning, registry sync,
   owner bootstrap, Platform Admin assignment, and access-scope changes write
-  `SystemAuditEvent` (`packages/database/src/system-data-access.ts`); the
-  Platform Admin override writes only an operational log.
+  `SystemAuditEvent` (`packages/database/src/system-data-access.ts`); member
+  removal writes a tenant `AuditEvent` (ADR-035). The Platform Admin override
+  that had only an operational log was removed (ADR-033).
 - Priority: High. Depends on: none.
 - Minimal recommendation: a durable system event for every privileged
   operation (see SEC-ISO-03).

@@ -52,4 +52,5 @@ export const PROTEUS_EVENTS = Object.freeze({
   ACCESS_ROLE_UNASSIGNED: "proteus.access.role.unassigned",
   ACCESS_ROLE_PERMISSION_GRANTED: "proteus.access.role.permission.granted",
   ACCESS_ROLE_PERMISSION_REVOKED: "proteus.access.role.permission.revoked",
+  ACCESS_MEMBER_REMOVED: "proteus.access.member.removed",
 } as const);

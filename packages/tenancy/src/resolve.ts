@@ -2,8 +2,6 @@ import {
   emitAuditEvent,
   findActiveMembership,
   findTenantById,
-  getPlatformAdminEligibility,
-  isEligiblePlatformAdmin,
   isValidUuid,
   listActiveMembershipTenantIds,
 } from "@proteus/database/tenancy";
@@ -21,15 +19,9 @@ import type { TenantDenyReason } from "./reason-codes.js";
  * wrapper that establishes the authenticated actor from request `Headers`
  * lives in `./http.ts`.
  *
- * Platform Admin Semantics v1: the one exception to "an ACTIVE TenantMembership
- * links this actor to the tenant" is the installation's single Platform Admin,
- * verified live (via `@proteus/database/tenancy`'s `getPlatformAdminEligibility`
- * / `isEligiblePlatformAdmin` — the same predicate `@proteus/access` consults
- * for the RBAC side of this override) to currently have 2FA enabled. A tenant
- * must still exist and be ACTIVE either way — the override never reaches an
- * inactive tenant in v1. The tenant STILL must be explicitly selected by id
- * for a Platform Admin with no real memberships: they are never a candidate
- * for the no-selector sole-membership auto-resolve below.
+ * Every actor — including the installation's Platform Admin — reaches a
+ * tenant only through an ACTIVE `TenantMembership` (ADR-033, which removed the
+ * ADR-019 Platform Admin override). There is no exception path here.
  */
 
 /** The first-party cookie carrying the active-tenant CANDIDATE (ADR-011 §3). */
@@ -115,24 +107,19 @@ export async function resolveTenantContextForActor(
       });
     }
 
-    // Step 5 — an ACTIVE membership links this actor to the tenant, UNLESS
-    // this actor is the installation's (2FA-verified) Platform Admin, who
-    // never needs one (Platform Admin Semantics v1 — global superuser,
-    // independent of TenantMembership).
+    // Step 5 — an ACTIVE membership links this actor to the tenant. No
+    // exception, including for the Platform Admin (ADR-033).
     const membership = await findActiveMembership(tenant.id, actor.userId);
     if (!membership) {
-      const eligibility = await getPlatformAdminEligibility();
-      if (!isEligiblePlatformAdmin(eligibility, actor.userId)) {
-        return deny("NOT_A_TENANT_MEMBER", {
-          actorUserId: actor.userId,
-          tenantId: tenant.id,
-          candidatePresent,
-        });
-      }
+      return deny("NOT_A_TENANT_MEMBER", {
+        actorUserId: actor.userId,
+        tenantId: tenant.id,
+        candidatePresent,
+      });
     }
 
     // Step 7 — mint the immutable context.
-    const context = buildTenantContext({ tenant, actor, membership: membership ?? null });
+    const context = buildTenantContext({ tenant, actor, membership });
     emitAuditEvent({
       type: "tenant.resolution",
       outcome: "ok",
@@ -230,21 +217,18 @@ export async function validateTenantSelection(input: {
     }
     const membership = await findActiveMembership(tenant.id, actor.userId);
     if (!membership) {
-      const eligibility = await getPlatformAdminEligibility();
-      if (!isEligiblePlatformAdmin(eligibility, actor.userId)) {
-        return deny("NOT_A_TENANT_MEMBER", {
-          actorUserId: actor.userId,
-          tenantId: tenant.id,
-          candidatePresent: true,
-        });
-      }
+      return deny("NOT_A_TENANT_MEMBER", {
+        actorUserId: actor.userId,
+        tenantId: tenant.id,
+        candidatePresent: true,
+      });
     }
     emitAuditEvent({
       type: "tenant.selection",
       outcome: "ok",
       actor: { kind: "user", id: actor.userId },
       tenantId: tenant.id,
-      detail: { accessBasis: membership ? "TENANT_MEMBERSHIP" : "PLATFORM_ADMIN_OVERRIDE" },
+      detail: { accessBasis: "TENANT_MEMBERSHIP" },
     });
     return { ok: true, tenantId: tenant.id };
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   listAssignableRoles as baseListAssignableRoles,
   listMemberRoles as baseListMemberRoles,
   listTenantRoles as baseListTenantRoles,
+  removeMember as baseRemoveMember,
   requirePermission as baseRequirePermission,
   revokePermissionFromRole as baseRevokePermissionFromRole,
   unassignRole as baseUnassignRole,
@@ -82,6 +83,10 @@ export const listAssignableRoles = baseListAssignableRoles;
 export const listMemberRoles = baseListMemberRoles;
 export const assignRole = baseAssignRole;
 export const unassignRole = baseUnassignRole;
+// Member Removal v1 (ADR-035) — self-gates on `proteus.access.assignment.write`;
+// refuses OWNER/system/grants-all holders and self-removal unconditionally
+// (`MemberNotRemovableError`).
+export const removeMember = baseRemoveMember;
 // Manage Tenant Role Permissions v1 (ADR-031) — the read/mutate pair behind
 // the Roles page. All three self-gate on `proteus.access.role.write` and the
 // mutations refuse OWNER/system/grants-all unconditionally

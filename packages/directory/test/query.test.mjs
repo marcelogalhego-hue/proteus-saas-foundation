@@ -123,9 +123,8 @@ test("the Platform Admin is NOT fabricated into a tenant's member list or lookup
   const admin = await freshUser({ name: "Platform Admin", twoFactorEnabled: true });
   await sys.assignPlatformAdmin({ userId: admin.id, assignedBy: null });
 
-  // Even resolving a TenantContext "as" the Platform Admin (accessBasis is a
-  // @proteus/tenancy resolution detail this package never reads) must not
-  // surface them here — they hold no real TenantMembership row in tenantA.
+  // Even a TenantContext minted "as" the Platform Admin must not surface them
+  // here — they hold no real TenantMembership row in tenantA (ADR-033).
   const { members } = await listTenantMembers(tctx(tenantA, admin.id));
   assert.ok(!members.some((m) => m.userId === admin.id), "Platform Admin must not appear without a real membership");
 

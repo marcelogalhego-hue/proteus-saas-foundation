@@ -192,7 +192,7 @@ Effect on the original findings:
 
 | Finding | Status after the decisions |
 |---|---|
-| R7 | Decision approved (ADR-033); implementation pending. Still open. |
+| R7 | Decision approved (ADR-033) and implemented (Unreleased); real-database tests pass locally, CI pending. |
 | R9 | Classified (Shared Capability); installer change pending. Still open. |
 | R12, R15 | Design documented; implementation pending. Still open. |
 | R14 | Not covered by an FQ; fix planned (`docs/BACKLOG_FOUNDATION.md`, ENG-05). Still open. |

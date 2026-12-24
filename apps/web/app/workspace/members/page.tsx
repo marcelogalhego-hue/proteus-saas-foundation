@@ -16,6 +16,7 @@ import { InviteMemberSheet } from "@/components/workspace/invite-member-sheet";
 import { ManageAccessSheet } from "@/components/workspace/manage-access-sheet";
 import { MemberIdentity } from "@/components/workspace/member-identity";
 import { RoleBadgeList } from "@/components/workspace/role-badge";
+import { RemoveMemberButton } from "@/components/workspace/remove-member-button";
 import { RevokeInviteButton } from "@/components/workspace/revoke-invite-button";
 import { Badge, LocalDateTime, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@proteus/ui";
 
@@ -25,11 +26,9 @@ const invites = createInviteService();
  * Tenant / Workspace Administration — Members & Invitations (first slice,
  * ADR-023 directory + ADR-015 invites). Every read/write here goes through
  * the existing `resolveTenantContext` + `requirePermission`/`authorize`
- * pipeline — never a hardcoded OWNER-role check, never a fabricated
- * membership for the Platform Admin override (both are handled
- * transparently by `@proteus/access`'s `authorize()`, independent of how
- * this `TenantContext` was resolved — see `packages/tenancy`'s
- * `accessBasis` doc comment).
+ * pipeline — never a hardcoded OWNER-role check and never a special case
+ * for the Platform Admin, who is authorized here only by the roles of their
+ * own ACTIVE membership (ADR-033).
  */
 export default async function WorkspaceMembersPage() {
   const headerList = await headers();
@@ -171,11 +170,19 @@ export default async function WorkspaceMembersPage() {
                       ) : null}
                       {canManageAccess ? (
                         <TableCell className="w-0 py-3 pr-4 text-right">
-                          <ManageAccessSheet
-                            member={{ userId: member.userId, name: member.name, email: member.email }}
-                            currentRoles={roles}
-                            assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
-                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <ManageAccessSheet
+                              member={{ userId: member.userId, name: member.name, email: member.email }}
+                              currentRoles={roles}
+                              assignableRoles={manageAccessAssignableRoles.map((r) => ({ id: r.id, name: r.name }))}
+                            />
+                            {/* Member Removal v1 (ADR-035): hidden for the actor's own row and
+                                for a member holding a protected role (OWNER); the server action
+                                enforces both regardless. */}
+                            {member.userId !== actor.user.id && !roles.some((r) => r.protected) ? (
+                              <RemoveMemberButton userId={member.userId} name={member.name} />
+                            ) : null}
+                          </div>
                         </TableCell>
                       ) : null}
                     </TableRow>

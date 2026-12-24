@@ -1,10 +1,5 @@
 import type { AuthenticatedActor } from "@proteus/auth";
-import {
-  createAccessRepository,
-  ForgedTenantScopeError,
-  getPlatformAdminEligibility,
-  isEligiblePlatformAdmin,
-} from "@proteus/database/access";
+import { createAccessRepository, ForgedTenantScopeError } from "@proteus/database/access";
 import type { TenantContext } from "@proteus/tenancy";
 
 import { AccessError } from "../errors.js";
@@ -20,29 +15,24 @@ import { logAccessDeny } from "./audit.js";
  * missing/forged `TenantContext`, actor/context mismatch, unregistered
  * permission in dev/test).
  *
- * Default deny is structural: the only three ALLOW paths are an assigned role
- * with `grantsAllInTenant` (OWNER), the requested permission being in the
- * union of the actor's role permissions, or the actor being the installation's
- * 2FA-verified Platform Admin (Platform Admin Semantics v1 — a global
- * superuser override, checked independently of any Role/RoleAssignment in
- * this tenant). Everything else, and every unexpected error, denies.
+ * Default deny is structural: the only two ALLOW paths are an assigned role
+ * with `grantsAllInTenant` (OWNER) and the requested permission being in the
+ * union of the actor's role permissions. Everything else, and every unexpected
+ * error, denies. There is no identity-based override: the installation's
+ * Platform Admin is evaluated exactly like any other actor, by the roles they
+ * hold in this tenant (ADR-033 removed the ADR-019 override).
  * Environment never changes an ALLOW outcome (ADR-012 §7).
  *
  * Tenant isolation order (ADR-012 §14): Auth resolved the actor, Tenancy
- * resolved and validated the `TenantContext` (incl. an ACTIVE membership, OR
- * the Platform Admin override — see `@proteus/tenancy`'s `resolve.ts`), and
+ * resolved and validated the `TenantContext` (incl. an ACTIVE membership), and
  * only then is this called. `authorize` does not re-resolve tenancy; it
  * requires the opaque context and reads Access data scoped to it. Even a wrong
  * ALLOW here cannot cross tenants — the caller's tenant-bound repository still
  * filters by the same `TenantContext`.
  *
- * The Platform Admin check here is INDEPENDENT of `TenantContext.accessBasis`
- * — it re-verifies live eligibility (current Platform Admin + current 2FA
- * state) rather than trusting a flag set at resolution time, so the override
- * holds even when the context was resolved through an ordinary
- * `TenantMembership` (e.g. the Platform Admin also happens to be a
- * low-privilege member of this tenant). This is the ONE centralized place the
- * override is decided — no other call site may special-case Platform Admin.
+ * No call site — here or elsewhere — may special-case the Platform Admin
+ * (ADR-033). Platform Admin authority is limited to the installation-level
+ * operations in `platform-admin.ts`.
  */
 
 export interface AuthorizeInput {
@@ -120,11 +110,6 @@ export async function authorize(input: AuthorizeInput): Promise<AccessDecision> 
   }
 
   try {
-    const platformAdminEligibility = await getPlatformAdminEligibility();
-    if (isEligiblePlatformAdmin(platformAdminEligibility, actorUserId)) {
-      return { allowed: true, reason: "PLATFORM_ADMIN_OVERRIDE", matchedRoleKeys: [] };
-    }
-
     const repo = createAccessRepository(input.tenant); // assertTenantScope -> ForgedTenantScopeError
     const effective = await repo.readEffectiveAccess(actorUserId);
 

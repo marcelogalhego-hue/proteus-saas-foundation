@@ -1,5 +1,9 @@
-import { getScopedPrismaClient } from "./client.js";
+import type { Prisma } from "@prisma/client";
+
+import { assertMetadataWithinDbLimits } from "./audit-repositories.js";
+import { getBasePrismaClient, getScopedPrismaClient } from "./client.js";
 import { newId } from "./id.js";
+import { roleIsAssignable } from "./role-assignability.js";
 import { assertTenantScope, runWithTenantScope, type TenantScope } from "./tenant-scope.js";
 
 /**
@@ -316,4 +320,124 @@ export function createAccessRepository(scope: TenantScope): AccessRepository {
       );
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Member removal (ADR-035 — Member Removal v1)
+// ---------------------------------------------------------------------------
+
+/** Durable tenant audit event written by {@link removeTenantMember}. */
+export const MEMBER_REMOVED_EVENT = "proteus.access.member.removed";
+
+/**
+ * Why {@link removeTenantMember} refused. Stable codes, safe to show:
+ *  - `NOT_A_MEMBER` — the target holds no ACTIVE membership in this tenant;
+ *  - `PROTECTED_ROLE` — the target holds OWNER, a system role or a
+ *    grants-all role (this also covers the tenant's last OWNER);
+ *  - `SELF_REMOVAL` — the actor tried to remove their own membership.
+ */
+export type MemberRemovalRefusal = "NOT_A_MEMBER" | "PROTECTED_ROLE" | "SELF_REMOVAL";
+
+export class MemberRemovalRefusedError extends Error {
+  constructor(readonly reason: MemberRemovalRefusal) {
+    super(`Member removal refused: ${reason}.`);
+    this.name = "MemberRemovalRefusedError";
+  }
+}
+
+export interface RemoveTenantMemberInput {
+  /** The member to remove. */
+  readonly targetUserId: string;
+  /** The authenticated user performing the removal (from trusted context). */
+  readonly actorUserId: string;
+  readonly correlationId?: string;
+  readonly now?: Date;
+}
+
+export interface RemoveTenantMemberResult {
+  readonly membershipId: string;
+  readonly removedRoleCount: number;
+}
+
+/**
+ * Remove a member from the tenant bound to `scope` (ADR-035). ONE transaction:
+ *
+ *  1. refuse self-removal;
+ *  2. load the target's ACTIVE membership (refuse if none);
+ *  3. refuse if the target holds any protected role (OWNER, system or
+ *     grants-all — the same `roleIsAssignable` rule the role surfaces use, so
+ *     the tenant's last OWNER can never be removed here);
+ *  4. set the membership to REVOKED (guarded on `status: ACTIVE`, so a
+ *     concurrent removal cannot double-apply);
+ *  5. delete every role assignment the target holds in this tenant;
+ *  6. write the tenant-owned `proteus.access.member.removed` AuditEvent.
+ *
+ * Any failure rolls everything back. `tenantId` comes only from the branded
+ * `scope`; every query filters on it explicitly (the base client is used, as
+ * in invite acceptance, because the transaction spans the global
+ * `TenantMembership` and tenant-owned tables). The row is kept, not deleted:
+ * a later invitation reactivates it (ADR-015). Permission checks are the
+ * caller's job (`@proteus/access`), as for every repository here.
+ */
+export async function removeTenantMember(
+  scope: TenantScope,
+  input: RemoveTenantMemberInput,
+): Promise<RemoveTenantMemberResult> {
+  assertTenantScope(scope);
+  const tenantId = scope.tenantId;
+  const now = input.now ?? new Date();
+  if (input.targetUserId === input.actorUserId) {
+    throw new MemberRemovalRefusedError("SELF_REMOVAL");
+  }
+
+  return getBasePrismaClient().$transaction(async (tx) => {
+    const membership = await tx.tenantMembership.findFirst({
+      where: { tenantId, userId: input.targetUserId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!membership) throw new MemberRemovalRefusedError("NOT_A_MEMBER");
+
+    const assignments = await tx.roleAssignment.findMany({
+      where: { tenantId, userId: input.targetUserId },
+      select: { role: { select: { key: true, isSystem: true, grantsAllInTenant: true } } },
+    });
+    if (assignments.some((a) => !roleIsAssignable(a.role))) {
+      throw new MemberRemovalRefusedError("PROTECTED_ROLE");
+    }
+
+    const { count: revoked } = await tx.tenantMembership.updateMany({
+      where: { id: membership.id, tenantId, status: "ACTIVE" },
+      data: { status: "REVOKED" },
+    });
+    if (revoked !== 1) throw new MemberRemovalRefusedError("NOT_A_MEMBER");
+
+    const { count: removedRoleCount } = await tx.roleAssignment.deleteMany({
+      where: { tenantId, userId: input.targetUserId },
+    });
+
+    const metadata = {
+      targetUserId: input.targetUserId,
+      removedRoleCount,
+      removedRoleKeys: assignments.map((a) => a.role.key).sort().join(","),
+    };
+    assertMetadataWithinDbLimits(metadata);
+    await tx.auditEvent.create({
+      data: {
+        id: newId(),
+        tenantId,
+        event: MEMBER_REMOVED_EVENT,
+        outcome: "SUCCESS",
+        actorType: "USER",
+        actorId: input.actorUserId,
+        resourceType: "tenant_membership",
+        resourceId: membership.id,
+        metadata: metadata as Prisma.InputJsonValue,
+        correlationId: input.correlationId ?? null,
+        occurredAt: now,
+      },
+      select: { id: true },
+    });
+
+    return { membershipId: membership.id, removedRoleCount };
+  });
 }

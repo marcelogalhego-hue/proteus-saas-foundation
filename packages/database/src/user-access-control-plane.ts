@@ -99,9 +99,9 @@ export interface PlatformAdminEligibility {
  * Read the installation's Platform Admin plus their CURRENT `twoFactorEnabled`
  * state, or `null` if none is assigned. Always reflects live state — if 2FA is
  * later disabled outside this Foundation's control (e.g. the Better Auth
- * account UI), the next read here reflects that immediately, which is what
- * makes 2FA a continuously-enforced precondition of the override rather than a
- * one-time check at assignment.
+ * account UI), the next read here reflects that immediately. Since ADR-033
+ * no tenant-resolution or RBAC path consults this; it remains the live
+ * eligibility predicate for installation-level checks.
  */
 export async function getPlatformAdminEligibility(): Promise<PlatformAdminEligibility | null> {
   const row = await getBasePrismaClient().platformAdmin.findUnique({
@@ -147,9 +147,9 @@ export async function assignPlatformAdmin(input: {
  * {@link assignPlatformAdminTx} above) and stays `READY` forever after, even
  * if that Platform Admin's 2FA is later disabled. This answers "is the
  * one-time installation bootstrap done" — a DIFFERENT question from "is the
- * Platform Admin currently eligible for the RBAC/tenancy override"
+ * Platform Admin currently 2FA-eligible"
  * ({@link getPlatformAdminEligibility} / {@link isEligiblePlatformAdmin},
- * live-checked on every use, ADR-019 §7). Readiness, once reached, is never
+ * live-checked on every use). Readiness, once reached, is never
  * re-evaluated.
  */
 export type InstallationReadiness = "PLATFORM_ADMIN_SETUP_REQUIRED" | "READY";

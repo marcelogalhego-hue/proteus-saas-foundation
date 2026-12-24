@@ -46,7 +46,8 @@ export function logAccessMutation(input: {
     | "access.role.permission.granted"
     | "access.role.permission.revoked"
     | "access.role.assigned"
-    | "access.role.unassigned";
+    | "access.role.unassigned"
+    | "access.member.removed";
   actorUserId: string;
   tenantId: string;
   correlationId?: string;

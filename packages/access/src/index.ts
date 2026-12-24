@@ -27,6 +27,8 @@ export {
   AccessDeniedError,
   RoleNotAssignableError,
   RolePermissionsNotEditableError,
+  MemberNotRemovableError,
+  type MemberNotRemovableReason,
   type AccessErrorCode,
 } from "./errors.js";
 

@@ -18,6 +18,8 @@ ADR-029 (Tenant Roles v1 — the `assignRole` OWNER-protection precedent this
 applies symmetrically to `unassignRole`)
 Date: 2026-09-23
 Implemented: 2026-09-23
+Extended by: ADR-035 (Member Removal v1). References below to the Platform
+Admin override describe ADR-019 behavior removed by ADR-033.
 
 ## Context
 

@@ -11,6 +11,29 @@ tags, and published release notes.
 
 ## [Unreleased]
 
+### Breaking
+
+- The Platform Admin no longer has implicit access to tenant data (ADR-033,
+  backlog SEC-ID-01). Tenant resolution requires an ACTIVE membership for
+  every actor, and `authorize()` evaluates the Platform Admin only by the roles
+  held in that tenant. Contract changes: `TenantContext.membership` is no
+  longer nullable; `TenantContext.accessBasis` is always
+  `"TENANT_MEMBERSHIP"`; `"PLATFORM_ADMIN_OVERRIDE"` is removed from
+  `ACCESS_ALLOW_REASONS`; `getPlatformAdminEligibility` and
+  `isEligiblePlatformAdmin` are no longer re-exported from
+  `@proteus/database/tenancy` and `@proteus/database/access`. Products that
+  relied on the Platform Admin acting in a tenant without a membership must
+  invite that account instead. No database migration.
+
+### Added
+
+- Member removal (ADR-035, backlog SEC-ID-02): `removeMember` in
+  `@proteus/access/server` revokes the membership, removes the member's role
+  assignments and writes the tenant audit event
+  `proteus.access.member.removed` in one transaction. It refuses an Owner
+  (including the last one), self-removal and non-members. A "Remove" action
+  on `/workspace/members`, in en-US and pt-BR.
+
 ### Changed
 
 - CI uses `actions/checkout@v7`, `actions/setup-node@v7`, and
@@ -20,8 +43,8 @@ tags, and published release notes.
 
 - New decisions: ADR-032 (foundation updates for derived products), ADR-033
   (Platform Admin and tenant data, partly superseding ADR-019), and ADR-034
-  (versioning and release policy). Their implementation is pending; no code
-  changed.
+  (versioning and release policy), and ADR-035 (member removal, extending
+  ADR-030).
 - Working principles (current need, cost-benefit, KISS / YAGNI) and the Core /
   Shared Capability / Product Feature classification in `ARCHITECTURE.md` and
   `AGENTS.md`.

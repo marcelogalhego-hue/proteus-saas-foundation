@@ -64,7 +64,7 @@ test("no route/component in this slice hardcodes a role check — authorization 
   for (const rel of [PAGE, ACTIONS, "components/workspace/invite-member-sheet.tsx", "components/workspace/revoke-invite-button.tsx"]) {
     const src = read(rel);
     assert.doesNotMatch(src, /role\s*===\s*["'`]OWNER["'`]/i, `${rel} must not hardcode a role check`);
-    assert.doesNotMatch(src, /accessBasis\s*===\s*["'`]PLATFORM_ADMIN_OVERRIDE["'`]/, `${rel} must not special-case the Platform Admin override — authorize() already does`);
+    assert.doesNotMatch(src, /accessBasis\s*===\s*["'`]PLATFORM_ADMIN_OVERRIDE["'`]/, `${rel} must not special-case the Platform Admin (ADR-033)`);
   }
 });
 

@@ -13,12 +13,9 @@ const MAX_LIMIT = 200;
  * installation. Ordered by `name` then `userId` (stable tiebreaker), cursor
  * pagination only, no filters, no search.
  *
- * A `TenantContext` resolved via the Platform Admin cross-tenant override
- * (`accessBasis: "PLATFORM_ADMIN_OVERRIDE"`) works exactly the same way —
- * this reads real `TenantMembership` rows for the tenant, never the caller's
- * own membership, so a Platform Admin is listed here only if they ALSO hold a
- * genuine ACTIVE membership in this tenant; the override itself is never
- * fabricated into one.
+ * This reads real ACTIVE `TenantMembership` rows for the tenant, so a Platform
+ * Admin is listed here only if they hold a genuine ACTIVE membership in it
+ * (ADR-033: the Platform Admin has no other path into a tenant).
  *
  * This function does NOT self-gate. Application code MUST call
  * `requirePermission("proteus.directory.read")` before calling this —

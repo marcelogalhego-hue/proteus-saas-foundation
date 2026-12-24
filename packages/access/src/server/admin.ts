@@ -2,13 +2,20 @@ import type { AuthenticatedActor } from "@proteus/auth";
 import {
   createAccessRepository,
   findPermissionDefinition,
+  MemberRemovalRefusedError,
+  removeTenantMember,
   roleIsAssignable,
   type RoleRow,
 } from "@proteus/database/access";
 
 import type { TenantContext } from "@proteus/tenancy";
 
-import { AccessError, RoleNotAssignableError, RolePermissionsNotEditableError } from "../errors.js";
+import {
+  AccessError,
+  MemberNotRemovableError,
+  RoleNotAssignableError,
+  RolePermissionsNotEditableError,
+} from "../errors.js";
 import { getActivePermissionRegistry } from "../registry.js";
 import { isReservedRoleKey, isValidRoleKey } from "../roles.js";
 import { logAccessMutation } from "./audit.js";
@@ -197,6 +204,52 @@ export async function unassignRole(
     detail: { targetUserId: input.targetUserId, roleId: input.roleId, removed: count },
   });
   return count;
+}
+
+/**
+ * Remove a member from the caller's tenant (ADR-035 — Member Removal v1): in
+ * ONE transaction the membership becomes REVOKED, every role assignment the
+ * member holds in this tenant is deleted, and a durable tenant AuditEvent
+ * (`proteus.access.member.removed`) is written. Tenant resolution re-checks
+ * the membership on every request, so the removed member is refused from
+ * their next request on.
+ *
+ * Gated by `proteus.access.assignment.write` — the permission that already
+ * lets an administrator withdraw every role a member holds (ADR-030); no new
+ * permission is introduced. Refuses, unconditionally, with
+ * `MemberNotRemovableError`: a member holding OWNER (or any system/grants-all
+ * role — so the last OWNER can never be removed), the actor's own
+ * membership, and a user with no ACTIVE membership here.
+ */
+export async function removeMember(
+  input: AdminBase & { targetUserId: string },
+): Promise<{ removedRoleCount: number }> {
+  await requirePermission({
+    actor: input.actor,
+    tenant: input.tenant,
+    permission: "proteus.access.assignment.write",
+    correlationId: input.correlationId,
+  });
+  const actorUserId = actorId(input.actor);
+  let result;
+  try {
+    result = await removeTenantMember(input.tenant, {
+      targetUserId: input.targetUserId,
+      actorUserId,
+      correlationId: input.correlationId,
+    });
+  } catch (err) {
+    if (err instanceof MemberRemovalRefusedError) throw new MemberNotRemovableError(err.reason);
+    throw err;
+  }
+  logAccessMutation({
+    type: "access.member.removed",
+    actorUserId,
+    tenantId: input.tenant.tenantId,
+    correlationId: input.correlationId,
+    detail: { targetUserId: input.targetUserId, removedRoleCount: result.removedRoleCount },
+  });
+  return { removedRoleCount: result.removedRoleCount };
 }
 
 /** The minimal, safe projection of a role offered to an inviter. */

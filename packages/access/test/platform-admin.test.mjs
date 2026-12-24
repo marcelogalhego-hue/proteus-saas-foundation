@@ -4,7 +4,7 @@
 //
 // Deliberately separate from tenant RBAC (authorize.test.mjs): Platform Admin
 // is global to the installation, not a tenant role, and is never consulted
-// by the RBAC decision engine.
+// by the RBAC decision engine or by tenant resolution (ADR-033).
 
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
@@ -14,9 +14,12 @@ import {
   createTestUser,
   deleteTestUser,
   deleteTestTenants,
-  setTestUserTwoFactorEnabled,
+  addTestMembership,
   disconnectTestPrisma,
 } from "@proteus/database/test-support";
+// Deep dist import: the package entrypoint also loads the HTTP adapter, whose
+// auth dependency is `server-only` and cannot load in plain Node tests.
+import { resolveTenantContextForActor } from "@proteus/tenancy/dist/resolve.js";
 
 import {
   getPlatformAdmin,
@@ -28,6 +31,7 @@ import {
 } from "../dist/server/platform-admin.js";
 import { provisionTenantWithOwnerAccess } from "../dist/server/bootstrap.js";
 import { authorize } from "../dist/server/authorize.js";
+import { createRole, assignRole } from "../dist/server/admin.js";
 import {
   buildPermissionRegistry,
   setActivePermissionRegistry,
@@ -127,7 +131,13 @@ test("a tenant OWNER has no path to setUserAccessScope and cannot use it even ca
   );
 });
 
-test("Platform Admin Semantics v1: a 2FA-verified Platform Admin's authorize() ALLOWs in a tenant with NO membership/role at all", async () => {
+// --------------------------------------------------------------------------
+// ADR-033 — Platform Admin Tenant-Data Boundary v1 (SEC-ID-01). The Platform
+// Admin has NO tenant-data override: no access without a membership, and no
+// implicit elevation inside one.
+// --------------------------------------------------------------------------
+
+test("ADR-033: a 2FA-verified Platform Admin with NO membership cannot resolve the tenant, and authorize() grants nothing", async () => {
   setActivePermissionRegistry(buildPermissionRegistry([PROTEUS_ACCESS_PERMISSIONS]));
   const admin = await freshUser({ twoFactorEnabled: true });
   const owner = await freshUser();
@@ -135,23 +145,24 @@ test("Platform Admin Semantics v1: a 2FA-verified Platform Admin's authorize() A
 
   const n = Date.now();
   const tenant = await provisionTenantWithOwnerAccess(
-    { slug: `pa-indep-${n}`, name: "PA Indep", ownerUserId: owner.id },
+    { slug: `pa-nomember-${n}`, name: "PA No Member", ownerUserId: owner.id },
     SYS,
   );
   createdTenants.push(tenant.id);
 
-  // A hand-minted TenantContext with membership: null — exactly the shape
-  // `@proteus/tenancy`'s cross-tenant override produces for a Platform Admin
-  // who holds no real TenantMembership (see resolve.ts). The Platform Admin
-  // has no membership/role in this tenant at all, yet the RBAC decision must
-  // ALLOW — a global superuser override, independent of Role/RoleAssignment.
+  // Real resolution path: refused exactly like any other non-member.
+  const resolution = await resolveTenantContextForActor({ userId: admin.id }, { tenantId: tenant.id });
+  assert.deepEqual(resolution, { ok: false, reason: "NOT_A_TENANT_MEMBER" });
+
+  // Defense in depth: even a hand-minted context for the tenant grants the
+  // Platform Admin nothing, because they hold no role assignment there.
   const tenantCtx = mintTenantScope({
     tenantId: tenant.id,
     tenantSlug: tenant.slug,
     tenantStatus: "ACTIVE",
     actor: { userId: admin.id },
-    membership: null,
-    accessBasis: "PLATFORM_ADMIN_OVERRIDE",
+    membership: { status: "ACTIVE", joinedAt: new Date() },
+    accessBasis: "TENANT_MEMBERSHIP",
     resolvedAt: new Date(),
   });
   const decision = await authorize({
@@ -159,36 +170,16 @@ test("Platform Admin Semantics v1: a 2FA-verified Platform Admin's authorize() A
     tenant: tenantCtx,
     permission: "proteus.access.role.write",
   });
-  assert.equal(decision.allowed, true);
-  assert.equal(decision.reason, "PLATFORM_ADMIN_OVERRIDE");
-  assert.deepEqual(decision.matchedRoleKeys, []);
+  assert.deepEqual(decision, { allowed: false, reason: "NO_ROLE_ASSIGNMENT" });
 
-  // ...and the OWNER of the tenant is not the Platform Admin.
-  const current = await getPlatformAdmin(SYS);
-  assert.notEqual(current.userId, owner.id);
-});
-
-test("Platform Admin Semantics v1: the override still requires an ORDINARY TenantMembership-based context to allow; it doesn't itself write one", async () => {
-  const admin = await freshUser({ twoFactorEnabled: true });
-  await assignPlatformAdmin({ userId: admin.id, assignedBy: null }, SYS);
-
-  const n = Date.now();
-  const owner = await freshUser();
-  const tenant = await provisionTenantWithOwnerAccess(
-    { slug: `pa-nosynth-${n}`, name: "PA No Synth", ownerUserId: owner.id },
-    SYS,
-  );
-  createdTenants.push(tenant.id);
-
+  // Nothing was ever synthesized for the Platform Admin.
   const { getTestPrismaClient } = await import("@proteus/database/test-support");
   const prisma = getTestPrismaClient();
-  const memberships = await prisma.tenantMembership.count({ where: { tenantId: tenant.id, userId: admin.id } });
-  const assignments = await prisma.roleAssignment.count({ where: { tenantId: tenant.id, userId: admin.id } });
-  assert.equal(memberships, 0);
-  assert.equal(assignments, 0);
+  assert.equal(await prisma.tenantMembership.count({ where: { tenantId: tenant.id, userId: admin.id } }), 0);
+  assert.equal(await prisma.roleAssignment.count({ where: { tenantId: tenant.id, userId: admin.id } }), 0);
 });
 
-test("Platform Admin Semantics v1: the RBAC override does NOT apply once 2FA is disabled — fails closed", async () => {
+test("ADR-033: a Platform Admin who is a member with a LIMITED role is refused a permission that role lacks", async () => {
   setActivePermissionRegistry(buildPermissionRegistry([PROTEUS_ACCESS_PERMISSIONS]));
   const admin = await freshUser({ twoFactorEnabled: true });
   const owner = await freshUser();
@@ -196,31 +187,37 @@ test("Platform Admin Semantics v1: the RBAC override does NOT apply once 2FA is 
 
   const n = Date.now();
   const tenant = await provisionTenantWithOwnerAccess(
-    { slug: `pa-no2fa-${n}`, name: "PA No 2FA", ownerUserId: owner.id },
+    { slug: `pa-limited-${n}`, name: "PA Limited", ownerUserId: owner.id },
     SYS,
   );
   createdTenants.push(tenant.id);
 
-  const tenantCtx = mintTenantScope({
-    tenantId: tenant.id,
-    tenantSlug: tenant.slug,
-    tenantStatus: "ACTIVE",
-    actor: { userId: admin.id },
-    membership: null,
-    accessBasis: "PLATFORM_ADMIN_OVERRIDE",
-    resolvedAt: new Date(),
+  // The OWNER gives the Platform Admin an ordinary membership with a role
+  // that grants no permission at all.
+  await addTestMembership(tenant.id, admin.id);
+  const ownerResolution = await resolveTenantContextForActor({ userId: owner.id }, { tenantId: tenant.id });
+  assert.equal(ownerResolution.ok, true);
+  const limited = await createRole({
+    actor: { userId: owner.id },
+    tenant: ownerResolution.context,
+    key: `limited_${n}`,
+    name: "Limited",
+  });
+  await assignRole({
+    actor: { userId: owner.id },
+    tenant: ownerResolution.context,
+    targetUserId: admin.id,
+    roleId: limited.id,
   });
 
-  await setTestUserTwoFactorEnabled(admin.id, false);
-  try {
-    const decision = await authorize({
-      actor: { userId: admin.id },
-      tenant: tenantCtx,
-      permission: "proteus.access.role.write",
-    });
-    assert.equal(decision.allowed, false);
-    assert.equal(decision.reason, "NO_ROLE_ASSIGNMENT");
-  } finally {
-    await setTestUserTwoFactorEnabled(admin.id, true);
-  }
+  const adminResolution = await resolveTenantContextForActor({ userId: admin.id }, { tenantId: tenant.id });
+  assert.equal(adminResolution.ok, true);
+  assert.equal(adminResolution.context.accessBasis, "TENANT_MEMBERSHIP");
+
+  const decision = await authorize({
+    actor: { userId: admin.id },
+    tenant: adminResolution.context,
+    permission: "proteus.access.role.write",
+  });
+  assert.deepEqual(decision, { allowed: false, reason: "PERMISSION_NOT_GRANTED" });
 });

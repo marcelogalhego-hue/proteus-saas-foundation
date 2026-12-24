@@ -15,17 +15,12 @@ import { mintTenantScope, type TenantScope } from "@proteus/database/tenancy";
  * ("active association since when"); it is not an authorization decision —
  * that is `@proteus/access`'s job.
  *
- * `accessBasis` (Platform Admin Semantics v1) records WHICH resolution path
- * produced this context: an ordinary `TenantMembership` row, or the Platform
- * Admin cross-tenant override (no `TenantMembership` exists at all — the
- * installation's single, 2FA-verified Platform Admin never needs one, per
- * their own ADR). `membership` is `null` exactly when the basis is the
- * override — there is no real membership row to describe, and none is
- * fabricated. This field is informational (logs / UI "acting as Platform
- * Admin" banners); it is never itself consulted for an authorization
- * decision — `@proteus/access`'s `authorize()` independently re-verifies
- * Platform Admin eligibility rather than trusting this flag alone, so the
- * override holds regardless of which resolution path produced the context.
+ * `accessBasis` records which resolution path produced this context. Since
+ * ADR-033 (Platform Admin Tenant-Data Boundary v1) there is exactly one path:
+ * an ACTIVE `TenantMembership`. The ADR-019 Platform Admin override, which
+ * produced membership-less contexts, was removed — the Platform Admin reaches a tenant only as an ordinary member.
+ * The field is kept, narrowed to one value, so existing readers keep
+ * compiling; it is informational and never an authorization input.
  */
 export interface TenantContext extends TenantScope {
   /** The resolved tenant's globally-unique slug (for logs / URLs). */
@@ -34,10 +29,10 @@ export interface TenantContext extends TenantScope {
   readonly tenantStatus: "ACTIVE";
   /** The authenticated user this context was resolved for. Binds it to an identity. */
   readonly actor: { readonly userId: string };
-  /** Identity-level membership facts. NOT an authorization result. `null` iff `accessBasis` is `"PLATFORM_ADMIN_OVERRIDE"`. */
-  readonly membership: { readonly status: "ACTIVE"; readonly joinedAt: Date } | null;
-  /** Which resolution path produced this context (Platform Admin Semantics v1). */
-  readonly accessBasis: "TENANT_MEMBERSHIP" | "PLATFORM_ADMIN_OVERRIDE";
+  /** Identity-level membership facts. NOT an authorization result. Always present (ADR-033). */
+  readonly membership: { readonly status: "ACTIVE"; readonly joinedAt: Date };
+  /** Which resolution path produced this context. Always an ACTIVE membership (ADR-033). */
+  readonly accessBasis: "TENANT_MEMBERSHIP";
   /** When this context was resolved. */
   readonly resolvedAt: Date;
 }
@@ -45,23 +40,20 @@ export interface TenantContext extends TenantScope {
 /**
  * Build an immutable, brand-carrying `TenantContext`. Internal to this package;
  * only ever called after the full fail-closed pipeline in `resolve.ts`
- * succeeds. `membership: null` mints an `accessBasis: "PLATFORM_ADMIN_OVERRIDE"`
- * context — callers pass `null` only after their own eligibility check passed.
+ * succeeds, which always includes a verified ACTIVE membership (ADR-033).
  */
 export function buildTenantContext(input: {
   tenant: { id: string; slug: string };
   actor: { userId: string };
-  membership: { createdAt: Date } | null;
+  membership: { createdAt: Date };
 }): TenantContext {
   return mintTenantScope({
     tenantId: input.tenant.id,
     tenantSlug: input.tenant.slug,
     tenantStatus: "ACTIVE",
     actor: Object.freeze({ userId: input.actor.userId }),
-    membership: input.membership
-      ? Object.freeze({ status: "ACTIVE" as const, joinedAt: input.membership.createdAt })
-      : null,
-    accessBasis: input.membership ? "TENANT_MEMBERSHIP" : "PLATFORM_ADMIN_OVERRIDE",
+    membership: Object.freeze({ status: "ACTIVE" as const, joinedAt: input.membership.createdAt }),
+    accessBasis: "TENANT_MEMBERSHIP",
     resolvedAt: new Date(),
   }) satisfies TenantContext;
 }

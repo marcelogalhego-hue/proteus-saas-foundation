@@ -37,14 +37,15 @@ This document is a consolidated view of the architecture. Where it conflicts wit
 | [ADR-030](docs/adr/ADR-030-manage-member-access-v1.md) | Manage Member Access v1 | ACCEPTED (IMPLEMENTED) |
 | [ADR-031](docs/adr/ADR-031-manage-tenant-role-permissions-v1.md) | Manage Tenant Role Permissions v1 | ACCEPTED (IMPLEMENTED) |
 | [ADR-032](docs/adr/ADR-032-foundation-evolution-and-derived-product-updates.md) | Foundation Evolution and Derived-Product Updates | ACCEPTED (NOT IMPLEMENTED, NOT VALIDATED) |
-| [ADR-033](docs/adr/ADR-033-platform-admin-tenant-data-boundary-v1.md) | Platform Admin Tenant-Data Boundary v1 (supersedes part of ADR-019) | ACCEPTED (IMPLEMENTATION PENDING) |
+| [ADR-033](docs/adr/ADR-033-platform-admin-tenant-data-boundary-v1.md) | Platform Admin Tenant-Data Boundary v1 (supersedes part of ADR-019) | ACCEPTED (IMPLEMENTED — Unreleased) |
 | [ADR-034](docs/adr/ADR-034-versioning-and-release-policy-v1.md) | Versioning and Release Policy v1 | ACCEPTED (PARTIAL — CHANGELOG only) |
+| [ADR-035](docs/adr/ADR-035-member-removal-v1.md) | Member Removal v1 (extends ADR-030) | ACCEPTED (IMPLEMENTED — Unreleased) |
 
 There is no ADR-010 in this repository; the number is unused. When an ADR is
 ACCEPTED but its implementation is pending, the code still behaves as before
 until the implementation lands: read the "Implementation" line of each ADR.
-Platform Admin rows above (ADR-019) describe today's code; ADR-033 is the
-decision that replaces part of it.
+For the Platform Admin, ADR-033 replaces part of ADR-019, and the code
+follows ADR-033.
 
 ---
 
@@ -331,16 +332,14 @@ integration may affect only the flows that depend on it, and never relaxes
 access controls.
 
 Exceptional administrative operations should have their own authorization and
-record. **Platform Admin and tenant data — decided, implementation pending.**
-ADR-019 made the Platform Admin a global override: it resolves any ACTIVE
-tenant without a membership, and is authorized for every registered
-permission even inside a tenant where it holds a limited role. Only an
-operational stdout log (`tenant.resolution` / `tenant.selection`) records it;
-there is no durable audit record. ADR-033 (ACCEPTED 2026-12-24) supersedes that part:
-the Platform Admin has no implicit access to a tenant's private data, and
-support happens through a normal invitation, role assignment, and later
-revocation by the tenant's administrator. **The code still contains the
-override** until ADR-033 is implemented (`docs/BACKLOG_FOUNDATION.md`, SEC-ID-01).
+record. **Platform Admin and tenant data (ADR-033, implemented).** ADR-019
+made the Platform Admin a global override. ADR-033 (ACCEPTED 2026-12-24)
+removed it: the Platform Admin has no implicit access to a tenant's private
+data. It resolves a tenant only through an ACTIVE membership and is
+authorized only by the roles it holds there, like any account. Support
+happens through a normal invitation, role assignment, and later removal of
+the member by the tenant's administrator (ADR-035), recorded in the tenant
+audit log.
 
 ---
 
@@ -782,7 +781,9 @@ Everything listed in Section 5 (Deferred Capabilities) is explicitly out of scop
 
 58. Manage Tenant Role Permissions v1 (ADR-031, refining ADR-012/ADR-024/ADR-029/ADR-030): a new `/workspace/roles` page lists every role in the tenant, gated entirely (list AND edit) by one `proteus.access.role.write` check. A `protected` role (OWNER, any `isSystem` role, or any `grantsAllInTenant` role) renders as a plain badge — "grants all permissions" for OWNER, since it grants via the flag with an always-empty explicit `RolePermission` list, never a misleadingly-empty checklist. An ordinary role opens an "Edit permissions" sheet listing every permission in the active registry (`permissionRegistry.list()`, ADR-024), grouped only by namespace string — Foundation and Product permissions render identically, with no namespace or id hardcoded anywhere in this slice. Two new server actions (`grantRolePermissionAction`/`revokeRolePermissionAction`) independently re-check the permission before calling the existing `grantPermissionToRole`/`revokePermissionFromRole` (ADR-012). As part of this ADR, both of those were hardened to unconditionally refuse OWNER/system/grants-all (`RolePermissionsNotEditableError`, the same `roleIsAssignable` predicate `assignRole`/`unassignRole` already use) — closing the same class of gap ADR-030 closed for `unassignRole`, this time on the permission-editing side (`revokePermission` previously had no such check at all; `grantPermission`'s only checked `isSystem`, not `grantsAllInTenant`). The new read `listTenantRoles` (unlike `listAssignableRoles`, unfiltered — returns OWNER and system roles too) and the database-layer `AccessRepository.listRolePermissions(roleId)` are the only new read seams; no role editor beyond permission editing, no new roles slice, no tenant-provisioning hook, and no Product-specific migration exist in this slice. ADR-029's deferred Product-owned initial-role-policy extension gained one recorded constraint as a result: that future mechanism must not silently restore a permission an administrator has explicitly revoked through this editor.
 
-59. Platform Admin Tenant-Data Boundary v1 (ADR-033, superseding ADR-019 §6/§8/§9 — **implementation pending**): the Platform Admin has no implicit tenant membership, role, or permission; it reaches a tenant's data only through a normal membership with assigned roles, like any account. Platform authority (access scope, installation accountability, operator CLI through `SystemDataAccess`, mandatory 2FA) is unchanged. Until the implementation lands, `resolve.ts` and `authorize()` still apply the ADR-019 override.
+59. Platform Admin Tenant-Data Boundary v1 (ADR-033, superseding ADR-019 §6/§8/§9 — implemented, Unreleased): the Platform Admin has no implicit tenant membership, role, or permission; it reaches a tenant's data only through a normal membership with assigned roles, like any account. `resolve.ts` and `authorize()` have no Platform Admin branch; `TenantContext.membership` is non-null and `accessBasis` is always `"TENANT_MEMBERSHIP"`; `PLATFORM_ADMIN_OVERRIDE` is no longer an allow reason. Platform authority (access scope, installation accountability, operator CLI through `SystemDataAccess`, mandatory 2FA) is unchanged.
+
+60. Member Removal v1 (ADR-035, extending ADR-030 — implemented, Unreleased): `removeMember` (`@proteus/access/server`, gated by `proteus.access.assignment.write`) sets the member's `TenantMembership` to `REVOKED`, deletes the member's role assignments and writes the tenant `AuditEvent` `proteus.access.member.removed` in one transaction. It unconditionally refuses a member holding OWNER/system/grants-all (so the last OWNER can never be removed), self-removal, and a user with no ACTIVE membership in the tenant. Tenant resolution then refuses the removed member from the next request on. `/workspace/members` exposes it as a "Remove" action next to "Manage access".
 
 ---
 

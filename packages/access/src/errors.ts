@@ -71,6 +71,28 @@ export class RolePermissionsNotEditableError extends Error {
 }
 
 /**
+ * Why `removeMember()` refused (ADR-035). Stable, safe to show:
+ *  - `NOT_A_MEMBER` — the target holds no ACTIVE membership in this tenant;
+ *  - `PROTECTED_ROLE` — the target holds OWNER, a system role or a grants-all
+ *    role (this also covers the tenant's last OWNER);
+ *  - `SELF_REMOVAL` — the actor tried to remove their own membership.
+ */
+export type MemberNotRemovableReason = "NOT_A_MEMBER" | "PROTECTED_ROLE" | "SELF_REMOVAL";
+
+/**
+ * Thrown by `removeMember()` when the removal is refused for a reason other
+ * than a missing permission (ADR-035). UNCONDITIONAL, same posture as
+ * `RoleNotAssignableError`: no caller authority lets this surface remove an
+ * OWNER — OWNER changes go through the bootstrap/recovery path only.
+ */
+export class MemberNotRemovableError extends Error {
+  constructor(readonly reason: MemberNotRemovableReason) {
+    super(`This member cannot be removed through this operation (${reason}).`);
+    this.name = "MemberNotRemovableError";
+  }
+}
+
+/**
  * Thrown by `requirePermission()` on a normal deny. Carries the stable
  * `reason` code and the permission that was checked — nothing sensitive.
  */

@@ -719,10 +719,17 @@ permission vocabulary without changing Proteus.
   permissions by default). Products define any other roles.
 - **Members and Roles pages** in the reference application
   (`/workspace/members`, `/workspace/roles`): list members and their roles,
-  invite and revoke invitations, assign and remove a member's roles, and grant
-  or revoke the permissions of non-protected roles. Each action is gated by its
-  own server-side permission check; the Owner role and system roles cannot be
-  edited.
+  invite and revoke invitations, assign and remove a member's roles, remove a
+  member from the tenant, and grant or revoke the permissions of non-protected
+  roles. Each action is gated by its own server-side permission check; the
+  Owner role and system roles cannot be edited.
+- **Member removal** (ADR-035, Unreleased). An administrator with
+  `proteus.access.assignment.write` can remove a member: in one transaction the
+  membership is revoked, the member's roles in that tenant are removed, and a
+  durable tenant audit event (`proteus.access.member.removed`) is written. The
+  member is refused from their next request on. An Owner (including the last
+  one) cannot be removed this way, and an administrator cannot remove
+  themselves. A removed user can rejoin only through a new invitation.
 - **Product-agnostic permissions.** A permission is a canonical namespaced
   string (`proteus.access.role.write`, `acme.invoice.approve`). Proteus ships
   only its own `proteus.access.*` management vocabulary; a consuming product
@@ -780,6 +787,7 @@ on every application start.
 `docs/adr/ADR-029-tenant-roles-v1.md`;
 `docs/adr/ADR-030-manage-member-access-v1.md`;
 `docs/adr/ADR-031-manage-tenant-role-permissions-v1.md`;
+`docs/adr/ADR-035-member-removal-v1.md`;
 `packages/access/AGENTS.md`; `packages/database/AGENTS.md`;
 `ARCHITECTURE.md` Section 8.
 
@@ -1028,14 +1036,12 @@ Admin must have a verified email and two-factor authentication enabled.
   separate from tenant roles. Eligibility (verified email, 2FA enabled) is
   re-checked live on every use. Assigned with
   `pnpm proteus platform-admin:set`.
-- **Platform Admin tenant access**: an eligible Platform Admin can act in an
-  ACTIVE tenant they explicitly select, without a membership; the tenant
-  resolver and the authorization decision share the same eligibility check.
-  The same check grants every registered permission in any tenant, including
-  one where the Platform Admin is a member with a limited role.
-  *This is current behavior, and the decision has changed:* ADR-033
-  (ACCEPTED 2026-12-24, implementation pending) removes this access. After the
-  change, support will need an invitation from the tenant's administrator.
+- **No implicit tenant access for the Platform Admin** (ADR-033, Unreleased):
+  the Platform Admin reaches a tenant only through an ordinary membership and
+  holds only the roles that tenant assigned. Support access is granted by the
+  tenant's administrator through an invitation and withdrawn by removing the
+  member. *Breaking for products derived earlier:* the previous cross-tenant
+  override (ADR-019) is gone.
 - **User access scope**: each user is `SINGLE_TENANT` (default — at most one
   active membership) or `MULTI_TENANT`. Changing the scope is a server API
   (`setUserAccessScope`) restricted to the Platform Admin; there is no command
@@ -1449,9 +1455,6 @@ Verified gaps that matter when evaluating Proteus today:
 - **No update mechanism** for products already created from Proteus
   (`ARCHITECTURE.md` §18.2). A manual, whole-release process is decided in
   `docs/adr/ADR-032` (ACCEPTED — not implemented, not yet rehearsed).
-- **Members cannot be removed from a tenant** yet: only role removal and
-  invitation revocation exist (needed to end the support access described in
-  ADR-033).
 - **Version identity is inconsistent**: `proteus --version` reports `0.1.0` on
   the `v0.2.0` release (ADR-034, pending).
 - **Not production-hardened**: no backup/restore tooling, metrics, tracing,
